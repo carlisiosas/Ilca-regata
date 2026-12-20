@@ -123,7 +123,7 @@
       if (moiF) { j.moi.equipe = moiF.equipe; R.setProfil(Object.assign(ST.visuelJoueur(), { gilet: ILCA.couleursEquipes[moiF.equipe].gilet })); }
     }
     if (j.mode === "chat") initChat(j, c0);
-    if (j.mode === "survie") initSurvie(j, c0);
+    if (j.mode === "survie" || (net && net.cfg && net.cfg.jeu === "survie")) initSurvie(j, net ? net.o.centre : c0);
     j.equipeDe = id => { const e = id === "moi" ? j.moi : j.parId && j.parId[id]; return e && e.equipe; };
     j.idServeur = id => id === "moi" && net ? net.toi : id;
     j.idLocal = id => net && id === net.toi ? "moi" : id;
@@ -140,8 +140,8 @@
     // affichage
     document.body.classList.toggle("manuel", ST.options.regl === "manuel");
     $("quick").hidden = true; $("bQuick").classList.remove("on");
-    $("race").hidden = !j.C && !j.chat && !j.surv; $("rNextT").textContent = ""; $("rFl").style.display = "none"; $("rNext").classList.remove("alerte"); $("rRang").innerHTML = ""; $("band").hidden = true; $("cap").hidden = true;
-    $("classt").hidden = !(j.flotte.length > 1 && ST.options.classementVisible) || !!j.chat || !!j.surv;
+    $("race").hidden = (!j.C || j.C.libre) && !j.chat && !j.surv; $("rNextT").textContent = ""; $("rFl").style.display = "none"; $("rNext").classList.remove("alerte"); $("rRang").innerHTML = ""; $("band").hidden = true; $("cap").hidden = true;
+    $("classt").hidden = !(j.flotte.length > 1 && ST.options.classementVisible) || !!j.chat || !!j.surv || !!(j.C && j.C.libre);
     $("entrS").hidden = !j.mode.startsWith("entr");
     $("entrS").innerHTML = j.mode.startsWith("entr") ? T(j.mode === "entr-depart" ? "Mesures au coup de canon : distance à la ligne, vitesse, place sur la ligne." : j.mode === "entr-virement" ? "Vire ou empanne : le jeu mesure la vitesse perdue et les mètres perdus." : "Passages de bouées chronométrés dans le rayon de 25 m.") : "";
     $("bTours").hidden = true; $("bProt").hidden = true; $("hails").hidden = true; $("bSpect").hidden = true;
@@ -167,7 +167,9 @@
     const j = J, cfg = j.cfg, vent = j.vent;
     if (j.net) {
       const C = ILCA.course.creer(Object.assign({}, j.net.o)); C.t = j.net.cT; C.longueurReelle = j.net.o.longueurReelle;
-      j.centre = j.net.o.centre; j.C = C; R.setCourse(C); j.versionRendue = C.version; return C;
+      C.libre = ["survie", "libre", "chat"].includes(j.net.cfg && j.net.cfg.jeu);   // balade / survie : pas de parcours
+      if (C.libre) C.etat = "course";
+      j.centre = j.net.o.centre; j.C = C; if (C.libre) R.viderCourse(); else R.setCourse(C); j.versionRendue = C.version; return C;
     }
     const wdir = vent.base().dir, ok = p => ILCA.vent.estEau(vent.R, p.x, p.z) && ILCA.vent.distCote(vent.R, p.x, p.z) > 60;
     let type = cfg.parcours, tours = +cfg.tours, L = +cfg.longueur, proc = +cfg.procedure, pav = cfg.pavillon;
@@ -625,7 +627,9 @@
   function dessineCarte() {
     const j = J, W = kc.width, H = kc.height, B = j.jury && j.semi ? j.semi.Z : j.moi.s;
     let pts = [{ x: B.x, z: B.z }];
-    if (j.C) pts = pts.concat(Object.values(j.C.mk));
+    const zoneJeu = j.surv ? { c: j.surv.centre, r: MSURV().zone } : j.chat ? { c: j.chat.centre, r: MCHAT().zone } : null;   // modes sans parcours : la zone
+    if (j.C && !j.C.libre) pts = pts.concat(Object.values(j.C.mk));
+    if (zoneJeu) pts.push({ x: zoneJeu.c.x - zoneJeu.r, z: zoneJeu.c.z - zoneJeu.r }, { x: zoneJeu.c.x + zoneJeu.r, z: zoneJeu.c.z + zoneJeu.r });
     const x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), z0 = Math.min(...pts.map(p => p.z)), z1 = Math.max(...pts.map(p => p.z));
     const ext = Math.max(x1 - x0, z1 - z0, 500) * 1.25, cxm = (x0 + x1) / 2, czm = (z0 + z1) / 2;
     const sc = W / ext, X = x => W / 2 + (x - cxm) * sc, Z = z => H / 2 + (z - czm) * sc;
@@ -640,7 +644,8 @@
     }
     kx.clearRect(0, 0, W, H);
     kx.drawImage(fondCarte, 0, 0, W, H);
-    if (j.C) {
+    if (zoneJeu) { kx.strokeStyle = (ILCA.themeUI || {}).carteTrait || "rgba(255,255,255,.7)"; kx.lineWidth = 2; kx.setLineDash([4, 3]); kx.beginPath(); kx.arc(X(zoneJeu.c.x), Z(zoneJeu.c.z), zoneJeu.r * sc, 0, 6.2832); kx.stroke(); kx.setLineDash([]); }
+    if (j.C && !j.C.libre) {
       const C = j.C;
       kx.strokeStyle = (ILCA.themeUI || {}).carteTrait || "rgba(255,255,255,.7)"; kx.lineWidth = 2; kx.setLineDash([4, 3]);
       kx.beginPath(); kx.moveTo(X(C.mk.C.x), Z(C.mk.C.z)); kx.lineTo(X(C.mk.V.x), Z(C.mk.V.z)); kx.stroke();
@@ -759,7 +764,7 @@
     j.spect = i + 1 < en.length ? en[i + 1].id : null;   // après le dernier : retour sur soi
   });
   function majCourseHud() {
-    const j = J, C = j.C; if (!C) return;
+    const j = J, C = j.C; if (!C || C.libre) return;
     const P = j.moi.P, B = j.moi.s, aide = ST.options.mode === "aide";
     const pv = C.pavillons.join(",");
     if (pv !== pavPrec) { pavPrec = pv; $("rFlags").innerHTML = C.pavillons.map(k => k === "classe" ? "<b class='pv cl'>" + j.serie.replace(" ", "") + "</b>" : PAVC[k] ? "<b class='pv " + PAVC[k] + "'></b>" : "").join(""); }
@@ -973,7 +978,8 @@
   function initSurvie(j, c0) {
     const M = MSURV();
     j.surv = { centre: { x: c0.x, z: c0.z }, t0: j.t, force: M.depart, out: {}, ordre: [], hors: {}, tPrec: j.t, fin: null };
-    j.vent.forceImposee = M.depart;
+    if (j.multi) { j.surv.multi = true; j.surv.force = j.vent.forceImposee != null ? j.vent.forceImposee : M.depart; }
+    else j.vent.forceImposee = M.depart;
     j.flotte.forEach((e, i) => { if (e.I) { e.survA = j.rnd() * 6.28; e.survS = j.rnd() < 0.5 ? 1 : -1; e.I.but = () => butSurvie(j, e); } });
     majSurvieHud.r = null;
     setTimeout(() => { if (J === j) { $("rFlags").innerHTML = ""; bandeau(T("Survie : le vent monte, ne dessale pas !"), "info"); ILCA.son.corne(1); } }, 50);
@@ -995,6 +1001,11 @@
   }
   function majSurvie(j) {
     const v = j.surv, M = MSURV(); if (!v || v.fin != null) return;
+    if (v.multi) {   // multi : le serveur fait monter le vent et élimine ; on reprend son état (fiches)
+      if (j.vent.forceImposee != null) v.force = j.vent.forceImposee;
+      for (const e of j.flotte) if (e.P && e.P.statut === "ELIM" && !v.out[e.id]) { v.out[e.id] = { t: j.t - v.t0, force: v.force }; if (e.id !== "moi") bulle(e.id, j.rnd() < 0.6 ? "oups" : "Dessalé", null, {}); }
+      return;
+    }
     const dt = j.t - v.tPrec; v.tPrec = j.t;
     const f = Math.min(M.max, M.depart + Math.floor((j.t - v.t0) / M.intervalle) * M.pas);
     if (f !== v.force) { v.force = f; j.vent.forceImposee = f; if (f % 5 === 0) toast(T("Vent") + " " + f + " " + T("nds")); }
@@ -1026,12 +1037,12 @@
   }
   function majSurvieHud() {
     const j = J, v = j.surv, M = MSURV(), B = j.moi.s; if (!v) return;
-    const ec = (v.fin != null ? v.fin : j.t) - v.t0;
+    const ec = v.multi && j.C ? j.C.t : (v.fin != null ? v.fin : j.t) - v.t0;   // multi : l'horloge du serveur
     $("rT").textContent = fmtT(ec); $("rT").className = "";
     const reste = j.flotte.filter(e => !v.out[e.id] || v.out[e.id].gagne).length;
     const rang = j.flotte.length > 1 ? `${reste}<small> / ${j.flotte.length}</small>` : "";
     if (rang !== majSurvieHud.r) { $("rRang").innerHTML = rang; majSurvieHud.r = rang; }
-    const prochain = v.force < M.max ? Math.ceil(M.intervalle - ((j.t - v.t0) % M.intervalle)) : null;
+    const prochain = v.force < M.max ? Math.ceil(M.intervalle - (ec % M.intervalle)) : null;
     let txt = T("Vent") + " " + v.force + " " + T("nds") + (prochain != null && v.fin == null ? " · +" + M.pas + " " + T("dans") + " " + prochain + " s" : "");
     if (v.out.moi && v.fin == null) txt = T("Éliminé") + " · " + txt;
     const dz = Math.hypot(B.x - v.centre.x, B.z - v.centre.z), fl = $("rFl");
@@ -1153,8 +1164,8 @@
         const P = e.P;
         if (id === "moi") {
           if ((f[1] === "DNF" || f[1] === "DSQ") && P.statut === "course") P.statut = f[1];
-          if (f[1] === "ELIM" && P.statut === "course") { P.statut = "ELIM"; P.evts.push({ k: "elim", txt: "Éliminé : dernier à la bouée" }); }
-          if (f[1] === "arrive" && P.statut === "course" && j.net && j.net.cfg && j.net.cfg.jeu === "elim") { P.statut = "arrive"; P.arriveeT = f[4]; P.evts.push({ k: "arrivee" }); }
+          if (f[1] === "ELIM" && P.statut === "course") { P.statut = "ELIM"; if (!j.surv) P.evts.push({ k: "elim", txt: "Éliminé : dernier à la bouée" }); }
+          if (f[1] === "arrive" && P.statut === "course" && j.net && j.net.cfg && ["elim", "survie"].includes(j.net.cfg.jeu)) { P.statut = "arrive"; P.arriveeT = f[4]; P.evts.push({ k: "arrivee" }); }
           continue;
         }
         P.statut = f[1]; P.i = f[2]; P.penalite = f[3]; P.arriveeT = f[4]; P.ocs = !!f[5]; P.retourFait = !f[5]; P.dsq = !!f[6]; P.progres = f[7];
@@ -1173,7 +1184,7 @@
     N.sur("hail", m => { if (ok()) hailIn(TR(m.txt)); });
     N.sur("emote", m => { if (ok() && m.id !== N.id) bulle(J.idLocal(m.id), m.k); });
     N.sur("talkie", m => { if (ok() && m.id !== N.id) talkieRecu(m); });
-    N.sur("evt", m => { if (ok() && (m.k === "info" || m.k === "dnf")) bandeau(TR(m.txt), "info"); });
+    N.sur("evt", m => { if (!ok()) return; if (m.k === "info" || m.k === "dnf") bandeau(TR(m.txt), "info"); else if (m.k === "elim") { bandeau(TR(m.txt)); toast(T("Éliminé")); vibrer([150, 80, 150]); } });
     N.sur("aJuger", m => { if (ok()) ILCA.ui.aJuger(m); });
     N.sur("sono", m => { if (ok()) jouerSono(m); });
     N.sur("remorque", m => { if (!ok()) return; J.remorques = J.remorques || {}; J.remorques[m.par] = m.ids || []; if (J.jury && m.par === J.idServeur("moi")) J.maRemorque = (m.ids || []).map(id => J.idLocal(id)); });
@@ -1198,6 +1209,10 @@
     }
     for (const q of C.flotte) if (!pts[q.id]) pts[q.id] = { place: null, pts: C.flotte.length + 1, code: "DNC" };
     j.resultat = pts;
+    if (j.surv) {
+      j.surv.fin = j.surv.fin != null ? j.surv.fin : j.t;
+      j.survRes = m.lignes.map((l, i) => ({ id: j.idLocal(l.id), place: i + 1, t: l.statut === "arrive" ? l.arriveeT : l.elimT != null ? l.elimT : null, force: l.force, gagne: l.statut === "arrive", pourquoi: l.statut === "ELIM" ? "chavire" : l.statut }));
+    }
     const r = pts.moi || {};
     if (!j.jury) ST.ajouterHisto({ d: Date.now(), mode: "multi", lieu: j.cfg.lieu, place: r.place, code: r.code, n: C.flotte.length, t: j.moi.P && j.moi.P.arriveeT });
     // régate en plusieurs manches : classement général envoyé par le serveur

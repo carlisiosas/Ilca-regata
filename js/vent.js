@@ -149,10 +149,10 @@
     };
     M.fondu = p => Math.min(1, p.age / 25, (p.vie - p.age) / 25);
     // état du vent à partager (serveur → joueurs)
-    M.exporter = () => ({ t: M.t, derive: M.derive, deriveV: M.deriveV, nuage: M.nuage, grains: M.grains,
+    M.exporter = () => ({ t: M.t, fi: M.forceImposee, derive: M.derive, deriveV: M.deriveV, nuage: M.nuage, grains: M.grains,
       puffs: M.puffs.map(p => ({ x: Math.round(p.x), z: Math.round(p.z), r: Math.round(p.r), I: +p.I.toFixed(3), dd: +p.dd.toFixed(1), age: +p.age.toFixed(1), vie: Math.round(p.vie) })) });
     M.appliquer = (e, retard) => {
-      M.suiveur = true; const k = retard || 0;
+      M.suiveur = true; const k = retard || 0; if (e.fi !== undefined) M.forceImposee = e.fi;
       M.t = e.t + k; M.derive = e.derive; M.deriveV = e.deriveV; M.nuage = Object.assign({}, e.nuage); M.grains = e.grains.map(g => Object.assign({}, g));
       M.puffs = e.puffs.map(p => Object.assign({}, p)); if (k > 0) { const t = M.t; M.t -= k; M.avance(k); M.t = t; }
     };

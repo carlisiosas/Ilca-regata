@@ -129,6 +129,7 @@
   function maj(C, dt, ventMoyen) {
     const ev = C.evts, avant = C.t;
     C.t += dt;
+    if (C.libre) { if (C.etat !== "fini") C.etat = "course"; C.pavillons = []; return; }   // balade / survie / chat : pas de parcours
     const P = C.o.procedure * 60, passe = s => avant < s && C.t >= s;
     if (C.ap) {
       // report : on remouille si besoin et on repart une minute après l'affalé
@@ -217,6 +218,7 @@
 
   // Progression d'un bateau b = { x, z, cap, v } ; P = sa fiche
   function majBateau(C, P, b, dt) {
+    if (C.libre) return;
     const fx = Math.sin(b.cap), fz = -Math.cos(b.cap);
     const proue = { x: b.x + fx * 2.03, z: b.z + fz * 2.03 };
     const prev = P.prev || proue;

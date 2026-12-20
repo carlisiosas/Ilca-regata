@@ -243,12 +243,12 @@
     // modes drôles (Charles) : chat et souris, élimination (le dernier à chaque bouée sort), survie (le vent monte)
     $("blocEquipes").hidden = mode !== "regate" && mode !== "multi";
     { const el = $("p_format"), opts = [...el.options];
-      opts.forEach(o => o.hidden = mode === "multi" && ["chat", "survie"].includes(o.value) && !ILCA.modesMulti?.[o.value]);
+      opts.forEach(o => o.hidden = (mode === "multi" && o.value === "chat") || (mode !== "multi" && o.value === "libre"));   // balade : multi seulement (en solo : Navigation libre)
       if (!C.format || (opts.find(o => o.value === C.format) || {}).hidden) C.format = "flotte";
       const maj = () => {
         C.equipes = /^team/.test(C.format) ? +C.format.slice(4) : 0;
         $("p_flotte").closest("label").hidden = mode === "regate" && (C.equipes > 0 || C.format === "chat");
-        $("blocManches").hidden = (mode !== "regate" && mode !== "multi") || ["chat", "survie"].includes(C.format);
+        $("blocManches").hidden = (mode !== "regate" && mode !== "multi") || ["chat", "survie", "libre"].includes(C.format);
         ST.sauver();
       };
       el.value = C.format; el.onchange = e => { C.format = e.target.value; maj(); }; setTimeout(maj, 0); }
@@ -264,7 +264,7 @@
   $("bPartir").onclick = () => {
     const cfg = Object.assign({}, C, { mode: modePrep, serie: C.serie || ST.profil.serie });
     if (modePrep === "regate" && (C.format === "chat" || C.format === "survie")) cfg.mode = C.format;
-    if (["regate", "multi"].includes(modePrep)) { cfg.jeu = ["elim", "survie", "chat"].includes(C.format) ? C.format : ""; if (cfg.jeu) cfg.manchesEau = 1; }
+    if (["regate", "multi"].includes(modePrep)) { cfg.jeu = ["elim", "survie", "chat", "libre"].includes(C.format) ? C.format : ""; if (cfg.jeu) cfg.manchesEau = 1; }
     if (modePrep === "multi") { multi(() => ILCA.reseau.envoyer({ t: "creer", cfg: Object.assign({}, cfg, { bots: Math.max(0, Math.min(9, C.botsMulti != null ? C.botsMulti : 3)) }) })); return; }
     if (modePrep === "champ") {
       if (!ST.champ || ST.champ.manches.length >= ST.champ.nb) nouveauChamp(+$("p_manches").value);
@@ -467,9 +467,9 @@
     if (j.surv) {   // Survie : ordre inverse des dessalages, vent et temps tenus
       const R = j.survRes || [], m = R.find(x => x.id === "moi"), nom = id => { const e = id === "moi" ? j.moi : j.parId[id]; return e ? e.nom : id; };
       $("resTitre").textContent = T("Survie");
-      if (m) h += `<p><b>${m.place === 1 && R.length > 1 ? T("Tu gagnes la Survie !") : T("Tu finis") + " " + m.place + (m.place === 1 ? T("er") : T("e")) + " / " + R.length}</b> · ${T("tenu jusqu'à")} ${m.force} ${T("nds")} (${Pt.fmtT1(m.t)})</p>`;
+      if (m) h += `<p><b>${m.place === 1 && R.length > 1 ? T("Tu gagnes la Survie !") : T("Tu finis") + " " + m.place + (m.place === 1 ? T("er") : T("e")) + " / " + R.length}</b>${m.force != null ? " · " + T("tenu jusqu'à") + " " + m.force + " " + T("nds") + (m.t != null ? " (" + Pt.fmtT1(m.t) + ")" : "") : ""}</p>`;
       h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th><th>${T("Vent")}</th><th>${T("Temps")}</th><th></th></tr>` +
-        R.map(x => `<tr class="${x.id === "moi" ? "moi" : ""}"><td>${x.place}</td><td>${ligneBateau(j, x.id)}</td><td>${nom(x.id)}</td><td>${x.force} ${T("nds")}</td><td>${Pt.fmtT1(x.t)}</td><td>${x.gagne ? "" : T(x.pourquoi === "zone" ? "Hors zone" : "Dessalé")}</td></tr>`).join("") + "</table>";
+        R.map(x => `<tr class="${x.id === "moi" ? "moi" : ""}"><td>${x.place}</td><td>${j.parId[x.id] ? ligneBateau(j, x.id) : ""}</td><td>${nom(x.id)}</td><td>${x.force != null ? x.force + " " + T("nds") : ""}</td><td>${x.t != null ? Pt.fmtT1(x.t) : ""}</td><td>${x.gagne ? "" : T(x.pourquoi === "zone" ? "Hors zone" : x.pourquoi === "chavire" ? "Dessalé" : x.pourquoi || "")}</td></tr>`).join("") + "</table>";
     } else if (j.mode === "chrono") {
       $("resTitre").textContent = T("Contre-la-montre");
       if (P.statut === "arrive" && !P.dsq) {
@@ -591,7 +591,7 @@
     else if (m.prive && !chef) info += "<br>" + T("Le créateur du salon lance la course.");
     $("salonInfo").innerHTML = info;
     const L = ILCA.lieux[m.cfg.lieu];
-    $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive && !m.cfg.equipes ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive && m.cfg.equipes ? " · " + T("Team race " + m.cfg.equipes + " contre " + m.cfg.equipes) : "") + (m.cfg.jeu === "elim" ? " · " + T("Élimination") : "") + (m.prive && m.cfg.manchesEau > 1 ? " · " + m.cfg.manchesEau + " " + T("Manches").toLowerCase() : "") + (m.prive ? " · " + lienSalon(m.code) : "");
+    $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive && !m.cfg.equipes ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive && m.cfg.equipes ? " · " + T("Team race " + m.cfg.equipes + " contre " + m.cfg.equipes) : "") + (m.cfg.jeu ? " · " + T({ elim: "Élimination", survie: "Survie", libre: "Balade libre", chat: "Chat et souris" }[m.cfg.jeu] || "") : "") + (m.prive && m.cfg.manchesEau > 1 ? " · " + m.cfg.manchesEau + " " + T("Manches").toLowerCase() : "") + (m.prive ? " · " + lienSalon(m.code) : "");
     // invitation : QR code + partage (feuille de partage de l'iPhone, sinon copie du lien)
     $("salonInvite").hidden = !m.prive || enCourse;
     if (m.prive && $("salonQR").dataset.code !== m.code) {

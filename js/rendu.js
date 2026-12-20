@@ -52,6 +52,7 @@
       vvRef = { d: twd, f: Math.max(4, vvTws) };
       const wr = twd * D2R, wdx = -Math.sin(wr), wdz = Math.cos(wr);   // direction où va le vent
       for (const m of R.waterMats) m.uniforms.uWind.value.set(wdx, wdz);
+      R.UA.uVentC.value.set(wdx, wdz).normalize();
       const f = vvRef.f, hsP = hsPetites(f), L0 = 1.2, L1 = Math.min(10, 2.5 + f * 0.35);
       rides = [];
       for (let i = 0; i < 12; i++) {
@@ -106,12 +107,71 @@
   // couleurs du ciel : data/palette.js (uCielH horizon, uCielZ haut du ciel, uSol soleil, uChaud = soleil bas)
   const GLSL_SKY = `
     uniform float uCouv,uChaud;uniform vec3 uCielH,uCielZ,uSol,uSolBas;uniform vec4 uNuage;uniform vec4 uGrain[3];uniform vec3 uGradC,uGradF;uniform float uGradK;
+    uniform vec4 uCouches;uniform vec2 uVentC;   // couches de nuages : x basse (stratus/stratocumulus/cumulus), y moyenne (alto), z haute (cirrus), w convection 0 (stratus) → 1 (cumulus)
     // étalonnage par spot (valeurs linéaires, avant le tone mapping) : lumières vers le chaud, ombres vers le froid
     vec3 etalonner(vec3 c){float l=dot(c,vec3(.2126,.7152,.0722));vec3 t=mix(uGradF,uGradC,smoothstep(.04,.5,l));
       t/=max(dot(t,vec3(.2126,.7152,.0722)),1e-3);return c*mix(vec3(1.),t,uGradK);}   // teinte multipliée : garde la saturation
     // couverture d'un nuage en q (coordonnées du plan des nuages, ~1500 m d'altitude, 1 unité ≈ 1 km)
-    float nuageQ(vec2 q,out float ep){float f1=fbm(q),f2=fbm(q*2.7+3.1);ep=smoothstep(.35,.85,f1*.6+f2*.5);
-      return smoothstep(.5-.42*uCouv,.78-.2*uCouv,f1);}
+    // couche basse (~1 km) : stratus (nappe continue), stratocumulus (rouleaux serrés), cumulus (boules séparées), selon la convection
+    float nuageBas(vec2 q,out float ep){float cv=uCouches.x,cn=uCouches.w;if(cv<=.005){ep=0.;return 0.;}
+      float f1=fbm(q),f2=fbm(q*2.7+3.1),fl=fbm(q*.31+9.7);
+      float st=max(smoothstep(.66-.62*cv,.9-.52*cv,fl*.75+f1*.25),smoothstep(.75,.95,cv)*(.88+.12*f1));
+      float sc=smoothstep(.58-.52*cv,.7-.42*cv,f1*.68+f2*.3+.06*sin(dot(q,vec2(3.1,1.7))));
+      vec2 qc=q*.6;float cu=smoothstep(.67-.33*cv,.72-.33*cv,fbm(qc)*.75+fbm(qc*2.9+3.1)*.35);
+      float a=smoothstep(.2,.5,cn),b=smoothstep(.55,.85,cn);
+      ep=smoothstep(.3,.85,mix(mix(fl*.6+f1*.5,f1*.6+f2*.5,a),f1*.5+f2*.6,b));
+      return mix(mix(st,sc,a),cu,b);}
+    // la même couche sans les cumulus (le ciel dessine les cumulus en relief à part)
+    float nuageStrat(vec2 q,out float ep){float cv=uCouches.x,cn=uCouches.w;if(cv<=.005){ep=0.;return 0.;}
+      float f1=fbm(q),f2=fbm(q*2.7+3.1),fl=fbm(q*.31+9.7);
+      float st=max(smoothstep(.66-.62*cv,.9-.52*cv,fl*.75+f1*.25),smoothstep(.75,.95,cv)*(.88+.12*f1));
+      float sc=smoothstep(.58-.52*cv,.7-.42*cv,f1*.68+f2*.3+.06*sin(dot(q,vec2(3.1,1.7))));
+      float a=smoothstep(.2,.5,cn);ep=smoothstep(.3,.85,mix(fl*.6+f1*.5,f1*.6+f2*.5,a));
+      return mix(st,sc,a);}
+    // cumulus en relief : la couche est découpée en tranches de 1 à 2 km d'altitude ; plus haut, seul le cœur du nuage reste (dôme)
+    // près de l'horizon on voit leurs flancs blancs qui montent, au-dessus de nous leur base plate et grise
+    vec4 cumulus(vec3 d,float s,vec3 sn){float cv=uCouches.x;if(cv<=.005||uCouches.w<.55)return vec4(0.);
+      // le rayon monte de la base (~1 km) au sommet (~2,2 km) ; à chaque altitude, il touche le nuage si le relief du nuage (dôme) y arrive
+      vec2 q0=d.xz/(d.y+.08)*1.4,sd=normalize(sn.xz+1e-4)*.05;float th=.67-.33*cv;
+      vec3 col=vec3(0.);float acc=0.;
+      #if QUAL>0
+      const int NC=6;
+      #else
+      const int NC=2;
+      #endif
+      for(int k=0;k<NC;k++){float t=(float(k)+.5)/float(NC);
+        vec2 q=(q0*(1.+1.2*t)+uNuage.xy)*.6;
+        float f=fbm(q)*.75+fbm(q*2.9+3.1)*.35;
+        float h=(f-th)/.22;                                  // hauteur du nuage à cet endroit (0 = base, 1 = sommet)
+        float a=smoothstep(t-.12,t+.04,h)*smoothstep(0.,.04,d.y);
+        if(a<=.001)continue;
+        float fs=fbm(q+sd)*.75+fbm((q+sd)*2.9+3.1)*.35;      // vers le soleil : moins de nuage = flanc éclairé
+        float lum=clamp(.55+.45*t+(f-fs)*3.,0.,1.15);
+        vec3 ck=mix(vec3(.56,.60,.66),vec3(.98,.99,1.),lum)*(1.-.25*smoothstep(.3,.8,d.y)*(1.-t));   // base grise vue d'en dessous
+        ck+=uSol*pow(s,4.)*.35*clamp((f-fs)*6.,0.,1.);
+        col+=(1.-acc)*a*ck;acc+=(1.-acc)*a;if(acc>.98)break;}
+      col=acc>0.?col/acc:col;col*=mix(vec3(1.),uSolBas*1.25+.25,uChaud*.45);
+      return vec4(col,acc*smoothstep(.55,.85,uCouches.w));}
+    float nuageQ(vec2 q,out float ep){return nuageBas(q,ep);}
+    // couche moyenne (~3,5 km) : altocumulus (petits moutons) ou altostratus (voile gris, soleil comme derrière un verre dépoli)
+    float nuageMoyen(vec2 q){float cv=uCouches.y;if(cv<=.005)return 0.;
+      float as=smoothstep(.72-.62*cv,.96-.5*cv,fbm(q*.5+4.));
+      float ac=smoothstep(.64-.3*cv,.72-.26*cv,ns(q*7.)*.5+fbm(q*1.6+2.)*.62);
+      return mix(ac,as,smoothstep(.5,.85,cv));}
+    // couche haute (~9 km) : cirrus en filaments étirés dans le vent d'altitude, cirrostratus (voile laiteux) quand c'est plein
+    float nuageHaut(vec2 q){float cv=uCouches.z;if(cv<=.005)return 0.;vec2 w=uVentC,wp=vec2(-w.y,w.x);
+      vec2 r=vec2(dot(q,w)*.45,dot(q,wp)*3.2);
+      float ci=smoothstep(.56-.26*cv,.82-.2*cv,fbm(r+vec2(fbm(q*.8)*1.6,0.)))*(.35+.65*fbm(q*.3+1.));
+      return max(ci,smoothstep(.6,.95,cv)*.55);}
+    // couleur de la couche basse vue d'en dessous (d.y grand) ou de côté (près de l'horizon), éclairée par le soleil
+    vec3 couleurBas(float ep,float dy,float s,float bord){float cv=uCouches.x,cn=uCouches.w;
+      float a=smoothstep(.2,.5,cn),b=smoothstep(.55,.85,cn);
+      vec3 st=mix(vec3(.73,.75,.78),vec3(.39,.42,.47),ep*(.4+.6*cv));                 // stratus : gris uniforme, plus sombre s'il est épais
+      vec3 sc=mix(vec3(.85,.86,.89),vec3(.44,.47,.53),ep*(.5+.5*cv));                  // stratocumulus : cellules claires, creux gris
+      vec3 cu=mix(vec3(.98,.98,.99),vec3(.55,.58,.64),smoothstep(.04,.45,dy)*ep);      // cumulus : flancs blancs au loin, base grise au-dessus de nous
+      vec3 c=mix(mix(st,sc,a),cu,b);
+      c*=mix(vec3(1.),uSolBas*1.25+.25,uChaud*.45*(1.-.5*cv));                          // couchant : nuages dorés
+      return c+uSol*pow(s,6.)*bord*(.5+.5*b)*(1.-.6*cv);}                              // liseré lumineux côté soleil
     // grains (gros nuages noirs du modèle de vent, js/vent.js) : xy = position dans le plan des nuages, z = rayon, w = intensité
     float grainQ(vec2 q,float f){float g=0.;for(int i=0;i<3;i++){if(uGrain[i].w<=0.)continue;
       float d=length(q-uGrain[i].xy)/uGrain[i].z+(f-.5)*.7;g=max(g,smoothstep(1.25,.35,d)*uGrain[i].w);}return g;}
@@ -120,8 +180,9 @@
       for(int i=0;i<3;i++){if(uGrain[i].w<=0.)continue;vec2 c=uGrain[i].xy-uNuage.xy;float a=dot(c,h);if(a<=0.)continue;
         vec2 o=c-a*h;float ls=o.x*h.y-o.y*h.x,l=abs(ls),r=uGrain[i].z,H=a*(1500./1.4)*te,lm=ls*(1500./1.4),rm=r*(1500./1.4);
         float n=fbm(vec2(lm,H)*.0021+uGrain[i].xy*9.),n2=fbm(vec2(lm,H)*.006+3.);
-        float w=r*(.95+.55*smoothstep(1300.,2200.,H)+.4*(n-.5));
-        float corps=smoothstep(w,w*.6,l)*smoothstep(420.,620.,H+(n2-.5)*220.)*(1.-smoothstep(1900.,2500.,H+(n-.5)*900.+l/r*450.));
+        float n3=fbm(vec2(lm,H)*.0045+uGrain[i].xy*5.);
+        float w=r*(.85+.55*smoothstep(1300.,2200.,H)+.55*(n-.5)+.3*(n3-.5));   // flancs bourgeonnants
+        float corps=smoothstep(w,w*.7,l)*smoothstep(420.,620.,H+(n2-.5)*220.)*(1.-smoothstep(1900.,2500.,H+(n-.5)*900.+(n3-.5)*500.+pow(l/r,2.)*900.));   // sommet en dôme
         // rideau de pluie sous la base, jusqu'à la mer
         float pluie=.42*smoothstep(r*.75,r*.25,l+(n2-.5)*r*.3)*(1.-smoothstep(380.,560.,H))*(.6+.4*n2);
         float gi=max(corps,pluie)*uGrain[i].w;
@@ -151,7 +212,8 @@
     // couleurs d'ambiance partagées par le ciel et l'eau (remplies par R.setAmbiance depuis data/palette.js)
     R.UA = { uCielH: { value: new T.Color() }, uCielZ: { value: new T.Color() }, uSol: { value: new T.Color() }, uSolBas: { value: new T.Color() },
       uChaud: { value: 0 }, uEauBas: { value: new T.Color() }, uEcume: { value: new T.Color() },
-      uNuage: { value: new T.Vector4() }, uGrain: { value: [0, 1, 2].map(() => new T.Vector4()) }, uGradC: { value: new T.Color() }, uGradF: { value: new T.Color() }, uGradK: { value: 0 } };   // nuages ancrés au monde : xy = décalage vu de la caméra, zw = dérive avec le vent
+      uNuage: { value: new T.Vector4() }, uGrain: { value: [0, 1, 2].map(() => new T.Vector4()) }, uGradC: { value: new T.Color() }, uGradF: { value: new T.Color() }, uGradK: { value: 0 },
+      uCouches: { value: new T.Vector4(0.3, 0, 0.2, 0.7) }, uVentC: { value: new T.Vector2(1, 0) } };   // nuages ancrés au monde : xy = décalage vu de la caméra, zw = dérive avec le vent
     const fogCol = new T.Color();
     scene.fog = new T.Fog(fogCol, 1200, 20000);
     const cam = new T.PerspectiveCamera(55, 1, 0.1, 45000);
@@ -169,6 +231,7 @@
 
     // ---------- Ciel avec nuages ----------
     const skyMat = new T.ShaderMaterial({
+      defines: { QUAL: 2 },
       side: T.BackSide, depthWrite: false, fog: false,
       uniforms: Object.assign({ uSun: { value: sunDir }, uT: { value: 0 }, uCouv: { value: 0.3 } }, R.UA),
       vertexShader: "varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
@@ -177,20 +240,34 @@
         void main(){vec3 d=normalize(vD);vec3 c=skyCol(d,uSun);
           float s=max(dot(d,uSun),0.);c+=uSol*pow(s,900.)*6.;
           if(d.y>0.){vec2 p=d.xz/(d.y+.08)*1.4+uNuage.xy;
-            float ep;float cl=nuageQ(p,ep)*smoothstep(0.,.18-.12*uCouv,d.y);
-            // nuages blancs par beau temps ; gris, épais, bords éclairés par le soleil voilé quand c'est couvert
-            vec3 nb=mix(vec3(.97,.97,.98),uSolBas,uChaud*.45)*(.85+.25*pow(s,4.));
-            vec3 ng=mix(vec3(.62,.64,.67),vec3(.30,.32,.36),ep)+uSol*pow(s,6.)*(1.-ep)*.9;
-            c=mix(c,mix(nb,ng,uCouv),cl*(.85+.13*uCouv));
+            // couche haute : cirrus (et halo de 22° autour du soleil sous un voile de cirrostratus)
+            {vec2 qh=d.xz/(d.y+.03)*(1.4*1500./9000.)+uNuage.xy*.17+vec2(11.,3.);
+             float hh=nuageHaut(qh)*smoothstep(0.,.07,d.y);
+             c=mix(c,mix(vec3(.97,.97,.99),uSolBas*1.3,uChaud*.55)+uSol*pow(s,8.)*.3,hh*.7);
+             float an=acos(clamp(s,-1.,1.));c+=uSol*.07*exp(-pow((an-.384)/.022,2.))*smoothstep(.55,.9,uCouches.z)*(1.-uCouches.x)*(1.-uCouches.y);}
+            // couche moyenne : altocumulus / altostratus
+            {vec2 qm=d.xz/(d.y+.05)*(1.4*1500./3500.)+uNuage.xy*.43+vec2(5.3,1.1);
+             float mm=nuageMoyen(qm)*smoothstep(0.,.09,d.y);
+             vec3 mc=mix(vec3(.88,.89,.91),vec3(.58,.60,.64),uCouches.y)*mix(vec3(1.),uSolBas*1.3+.2,uChaud*.5)+uSol*pow(s,10.)*.25*(1.-uCouches.y);
+             c=mix(c,mc,mm*.85);}
+            // couche basse
+            float ep;float cl=nuageStrat(p,ep)*smoothstep(0.,.18-.12*uCouches.x,d.y)*(1.-smoothstep(.55,.85,uCouches.w));
+            float bord=1.-ep;
+            #if QUAL>0
+            if(cl>0.){float e2;float cs=nuageStrat(p+normalize(uSun.xz+1e-4)*.07,e2);bord=clamp(1.-cs,0.,1.);}   // bord du nuage tourné vers le soleil = plus clair
+            #endif
+            c=mix(c,couleurBas(ep,d.y,s,bord),cl*.96);
+            vec4 cu=cumulus(d,s,uSun);c=mix(c,cu.rgb,cu.a*.97);cl=max(cl,cu.a);
             // grain : masse sombre et épaisse, base presque noire, sommet gris éclairé
             // un grain est une tour (cumulonimbus) : on le projette sur 3 plans (600, 1500, 2800 m) pour qu'il monte au-dessus de l'horizon
             float base;float gr=grainCol(d,base);
             float g0=grainQ(uNuage.xy+d.xz/(d.y+.02)*.56,fbm(p*1.9))*smoothstep(.3,.6,d.y);if(g0>gr){gr=g0;base=1.;}   // dessous : la base sombre au-dessus de nous
-            gr*=smoothstep(0.,.02,d.y);
-            if(gr>0.){vec3 gc=mix(vec3(.42,.43,.46)+uSol*pow(s,5.)*.25,vec3(.10,.11,.13),clamp(base,0.,1.));c=mix(c,gc,gr*.97);}
+            gr*=smoothstep(0.,.02,d.y)*(1.-cl*.9*smoothstep(.7,.9,uCouches.x));   // derrière une couche de stratus, on ne voit pas la tour
+            if(gr>0.){vec3 haut=mix(vec3(.86,.87,.90),vec3(.52,.54,.58),uCouv)+uSol*pow(s,5.)*.3;   // sommet du cumulonimbus éclairé, base presque noire
+              vec3 gc=mix(haut,vec3(.10,.11,.13),pow(clamp(base,0.,1.),.7));c=mix(c,gc,gr*.97);}
             c+=uSol*pow(s,300.)*2.*uCouv*(1.-ep);}
           else c=uEauBas;
-          gl_FragColor=vec4(etalonner(c),1.);}`
+          gl_FragColor=vec4(mix(c,etalonner(c),.4),1.);}`   // ciel : étalonnage atténué (sinon les nuages blancs virent au rose)
     });
     const sky = new T.Mesh(new T.SphereGeometry(30000, 40, 20), skyMat);
     scene.add(sky); Object.assign(R, { sky, skyMat });
@@ -212,7 +289,7 @@
         uFP: { value: new T.Vector4(37, 1, 0.5, 0) }, uFQ: { value: new T.Vector4(5.9, 0.5, 0, 0) }, uNG: { value: 0.9 },
         uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
         uFC: { value: R.texFC }, uFCs: { value: R.texFCs }, uFR: { value: new T.Vector4(263, 0.2, 0.25, 0) }, uSSS: { value: 1 },
-        uCielH: R.UA.uCielH, uCielZ: R.UA.uCielZ, uSol: R.UA.uSol, uSolBas: R.UA.uSolBas, uChaud: R.UA.uChaud, uEcume: R.UA.uEcume, uNuage: R.UA.uNuage, uGrain: R.UA.uGrain, uGradC: R.UA.uGradC, uGradF: R.UA.uGradF, uGradK: R.UA.uGradK,
+        uCielH: R.UA.uCielH, uCielZ: R.UA.uCielZ, uSol: R.UA.uSol, uSolBas: R.UA.uSolBas, uChaud: R.UA.uChaud, uEcume: R.UA.uEcume, uNuage: R.UA.uNuage, uGrain: R.UA.uGrain, uCouches: R.UA.uCouches, uVentC: R.UA.uVentC, uGradC: R.UA.uGradC, uGradF: R.UA.uGradF, uGradK: R.UA.uGradK,
         uCote: { value: null }, uCoteP: { value: new T.Vector4(0, 0, 1, 1) }, uCoteOn: { value: 0 }
       },
       vertexShader: `
@@ -357,15 +434,15 @@
           vec3 Rn=normalize(Rf);vec3 skc=skyCol(Rn,uSun);
           // les nuages du ciel se reflètent (une seule couche de bruit : le reflet est flou de toute façon)
           #if QUAL>0
-          {float clr=smoothstep(.5-.42*uCouv,.78-.2*uCouv,fbm(Rn.xz/(Rn.y+.08)*1.4+uNuage.xy))*smoothstep(0.,.18-.12*uCouv,Rn.y);
-           vec3 ncl=mix(mix(vec3(.95,.95,.96),uSolBas,uChaud*.45),vec3(.5,.52,.56),uCouv);skc=mix(skc,ncl,clr*.6*(1.-.75*gR));
+          {float epr;float clr=nuageBas(Rn.xz/(Rn.y+.08)*1.4+uNuage.xy,epr)*smoothstep(0.,.18-.12*uCouches.x,Rn.y);
+           vec3 ncl=couleurBas(epr,Rn.y,max(dot(Rn,uSun),0.),.5);skc=mix(skc,ncl,clr*.75*(1.-.75*gR));
            vec2 qg=Rn.xz/(Rn.y+.08)*1.4+uNuage.xy;float grr=grainQ(qg,.5)*smoothstep(0.,.1,Rn.y);skc=mix(skc,vec3(.13,.14,.16),grr*.9);}
           #endif
           vec3 sk=pow(skc,vec3(2.2))*(1.-.45*gR);   // ciel en valeurs écran → linéaire ; dans la risée les rides renvoient le ciel haut, plus sombre
           // ombre des nuages sur l'eau (le nuage est entre le soleil et ce point de la mer), elle avance avec le vent
           float ombre=0.;
           #if QUAL>0
-          ombre=smoothstep(.5-.42*uCouv,.78-.2*uCouv,fbm(p*(1.4/1500.)+uSun.xz/max(uSun.y,.12)*1.4+uNuage.zw))*(1.-.75*uCouv)*smoothstep(0.,.1,uSun.y);
+          {float epo;ombre=nuageBas(p*(1.4/1500.)+uSun.xz/max(uSun.y,.12)*1.4+uNuage.zw,epo)*(.6+.4*epo)*(1.-.75*uCouv)*smoothstep(0.,.1,uSun.y);}
           {vec2 qo=p*(1.4/1500.)+uNuage.zw;ombre=max(ombre,grainQ(qo+uSun.xz/max(uSun.y,.12)*1.4,.5)*.75*smoothstep(0.,.1,uSun.y));ombre=max(ombre,grainQ(qo,.5)*.45);}   // sous un grain, même sans soleil, la mer est plus sombre
           #else
           ombre=grainQ(p*(1.4/1500.)+uNuage.zw,.5)*.5;
@@ -393,7 +470,7 @@
           float face=clamp(dot(Nh,-Ls)*2.2,0.,1.)*clamp((1.-N.y)*6.,0.,1.);
           float sss=bk*crH*crH*(.25+.75*face)*smoothstep(0.,.08,uSun.y)*(1.15-.5*sunUp)*(1.-.55*uCouv)*(.3+.7*fade);
           body+=uScat*uSol*sss*3.*uSSS;
-          body+=uScat*.45*slick*sunUp;   // eau brassée du sillage : plus claire, turquoise
+          body+=uScat*.25*slick*sunUp;   // eau brassée du sillage : plus claire, turquoise
           vec3 c=mix(body,sk*.92,fr);
           // reflet du soleil : net de près, étalé au loin et dans la brise
           float rough=clamp(.15+uChop*.25+dist/1500.+sqrt(varW)*2.5,0.,1.);
@@ -659,8 +736,18 @@
 
   // Couverture nuageuse 0..1 : ciel, reflets, lumière, brume
   R.couv = 0.3;
-  R.setCiel = function (c) {
-    c = S.clamp(c == null ? 0.3 : c, 0, 1); R.couv = c;
+  // Couches de nuages (data/palette.js ILCA.typesCiel) : { bas, moyen, haut, convection } entre 0 et 1.
+  // Sans couches données, on les déduit de la couverture : beau temps = cumulus + cirrus, moyen = stratocumulus, couvert = stratus.
+  R.couchesDepuis = function (c) {
+    const T = ILCA.typesCiel || {}, liste = T.parCouverture || [];
+    for (const e of liste) if (c <= e.jusqua) return { bas: e.bas != null ? e.bas : c, moyen: e.moyen || 0, haut: e.haut || 0, convection: e.convection };
+    return { bas: c, moyen: 0.5, haut: 0.1, convection: 0.12 };
+  };
+  R.setCiel = function (c, couches) {
+    c = S.clamp(c == null ? 0.3 : c, 0, 1);
+    const k = couches || R.couchesDepuis(c); R.couches = k;
+    R.UA.uCouches.value.set(S.clamp(k.bas, 0, 1), S.clamp(k.moyen || 0, 0, 1), S.clamp(k.haut || 0, 0, 1), S.clamp(k.convection != null ? k.convection : 0.5, 0, 1));
+    R.couv = c;
     for (const m of [R.skyMat, ...(R.waterMats || [])]) m.uniforms.uCouv.value = c;
     R.setHeure(R.heure != null ? R.heure : 14);   // recalcule lumière, brume et couleurs avec la couverture
   };
@@ -1512,6 +1599,7 @@
     R.sun.castShadow = Q.ombres > 0;
     if (Q.ombres > 0 && R.sun.shadow.mapSize.x !== Q.ombres) { R.sun.shadow.mapSize.set(Q.ombres, Q.ombres); if (R.sun.shadow.map) { R.sun.shadow.map.dispose(); R.sun.shadow.map = null; } }
     for (const m of R.waterMats) { if (m.defines.QUAL !== Q.shader || m.defines.NRIS !== Q.risees) { m.defines.QUAL = Q.shader; m.defines.NRIS = Q.risees; m.needsUpdate = true; } }
+    if (R.skyMat.defines.QUAL !== Q.shader) { R.skyMat.defines.QUAL = Q.shader; R.skyMat.needsUpdate = true; }
     R.qualiteGerbes = Q.gerbes; R.qualiteRisees = Q.risees;
   };
   R.maj = function (s, t, dt, opts) {

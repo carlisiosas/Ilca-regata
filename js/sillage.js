@@ -72,7 +72,7 @@
     // écume du tableau arrière (rouge) : plus dense quand ça va vite, au surf et quand ça tape
     // écume : presque rien dans la pétole, bien blanche quand ça va vite (surf, étrave qui tape)
     // v1.2 : traînée bien visible dès 3 nds (demande de Charles), toujours rien dans la pétole
-    const kf = Math.pow(Math.max(0, Math.min(1, (v - 0.8) / 2.2)), 1.3);
+    const kf = Math.pow(Math.max(0, Math.min(1, (v - 1.4) / 2.8)), 1.5);   // 2026-12-20 : moins de grosses taches blanches derrière le bateau (avant (v-0.8)/2.2)
     const fo = (150 + 60 * (s.surf || 0) + 60 * Math.min(1, s.choc || 0)) * kf * k;
     trait(p.ar, ar, 0.8 + 0.1 * v, fo * 0.32, 10 * kv * k);   // bord de la traînée
     trait(p.ar, ar, 0.45 + 0.05 * v, fo * 0.55, 0);               // cœur bouillonnant

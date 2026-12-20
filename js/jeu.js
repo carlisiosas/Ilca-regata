@@ -40,10 +40,12 @@
     const net = cfg.net || null;
     if (net) { j.multi = true; j.net = net; j.jury = !!net.jury; vent.appliquer(net.vent); ILCA.reseau.vider(); }
     J = j;
+    { const bv = document.getElementById("bVmg"); if (bv) bv.classList.remove("on"); }
     majMer(true);
     R.setHeure(vent.heure());
     const jr = lieu.journees && (lieu.journees[cfg.journee] || Object.values(lieu.journees)[0]);
-    R.setCiel(reel && reel.ciel != null ? reel.ciel : jr && jr.ciel != null ? jr.ciel : lieu.ciel != null ? lieu.ciel : ILCA.palette(lieu.ambiance).nuages);
+    R.setCiel(reel && reel.ciel != null ? reel.ciel : jr && jr.ciel != null ? jr.ciel : lieu.ciel != null ? lieu.ciel : ILCA.palette(lieu.ambiance).nuages,
+      (reel && reel.nuages) || (jr && jr.nuages) || null);   // couches de nuages : météo réelle, sinon la journée (lieux.js), sinon déduites
     // course
     if (!["libre", "entr-virement"].includes(j.mode)) creerCourse();
     else { j.C = null; R.viderCourse(); }
@@ -250,7 +252,7 @@
     el.addEventListener("pointerup", fin); el.addEventListener("pointercancel", fin); el.addEventListener("lostpointercapture", fin);
     return { place, get actif() { return id !== null; } };
   }
-  const cBarre = curseur($("helm"), v => { barreTouch = v; if (v != null && J) { J.auto = null; J.toursAuto = false; } });
+  const cBarre = curseur($("helm"), v => { barreTouch = v; if (v != null && J) { J.auto = null; J.toursAuto = false; vmgOff(); } });
 
   // Barre au pouce (Charles, jeu simple) : on pose le pouce n'importe où sur la moitié gauche et on glisse
   // à gauche / à droite ; on lâche = barre au centre. Marche aussi à la souris sur PC.
@@ -266,7 +268,7 @@
     el.addEventListener("pointerdown", e => {
       if (zoneB.id !== null) return;
       zoneB.id = e.pointerId; el.setPointerCapture(e.pointerId); zoneB.x0 = e.clientX; zoneB.actif = true; el.classList.add("on");
-      maj(e); if (J) { J.auto = null; J.toursAuto = false; } e.preventDefault();
+      maj(e); if (J) { J.auto = null; J.toursAuto = false; vmgOff(); } e.preventDefault();
     });
     el.addEventListener("pointermove", e => { if (e.pointerId === zoneB.id) maj(e); });
     const fin = e => { if (e.pointerId !== zoneB.id) return; zoneB.id = null; zoneB.actif = false; barreTouch = null; el.classList.remove("on"); };
@@ -371,6 +373,20 @@
   $("bTack").addEventListener("pointerdown", e => { e.preventDefault(); virer(); });
   $("bTours").addEventListener("pointerdown", e => { e.preventDefault(); tours(); });
   $("bPompe").addEventListener("pointerdown", e => { e.preventDefault(); pompeDemande = true; });
+  // VMG (Charles, comme Virtual Regatta) : le bateau tient tout seul le meilleur angle de VMG (près ou portant selon l'allure),
+  // il suit les bascules et les risées ; il reste actif après un virement ; toucher la barre l'arrête
+  function vmgOff() { if (J && J.vmg) { J.vmg = false; $("bVmg").classList.remove("on"); } }
+  function vmgBascule() { if (!J || J.mode === "vitrine") return; J.vmg = !J.vmg; $("bVmg").classList.toggle("on", J.vmg); if (J.vmg) { barreKey = 0; J.toursAuto = false; } toast(J.vmg ? T("VMG : meilleur angle") : T("VMG arrêté")); }
+  $("bVmg").addEventListener("pointerdown", e => { e.preventDefault(); vmgBascule(); });
+  addEventListener("keydown", e => { if ((e.key === "v" || e.key === "V") && !e.repeat && !/INPUT|SELECT|TEXTAREA/.test((e.target && e.target.tagName) || "")) vmgBascule(); });
+  const cacheVmg = new Map();
+  function angleVmg(serie, tws, auPres) {
+    const k = serie + (auPres ? "p" : "a") + Math.round(tws * 2);
+    if (cacheVmg.has(k)) return cacheVmg.get(k);
+    let best = auPres ? 42 : 150, bv = -1;
+    for (let a = auPres ? 28 : 110; a <= (auPres ? 70 : 180); a += 0.5) { const v = S.polaire(serie, a, tws) * Math.abs(Math.cos(a * S.D2R)); if (v > bv) { bv = v; best = a; } }
+    cacheVmg.set(k, best); return best;
+  }
   $("bProt").addEventListener("pointerdown", e => { e.preventDefault(); protester(); });
   $("bHail").onclick = () => { $("hails").hidden = !$("hails").hidden; };
   document.querySelectorAll("#hails button").forEach(b => b.onclick = () => {
@@ -836,6 +852,11 @@
       const err = S.wrap180(j.auto.cible - B.TWA), fort = vent.base().force >= (ILCA.physique.rollVentMax || 13.5);
       cible = fort ? clamp(-err * 0.06, -0.95, 0.95) : clamp(-err * 0.045, -0.85, 0.85);   // dans la brise : manœuvre classique, plus rapide
       if (Math.abs(err) < 4 || j.t - j.auto.t0 > 12) j.auto = null;
+    } else if (j.vmg && !tactile) {
+      const auPres = Math.abs(B.TWA) < 90, opt = angleVmg(j.serie || "ILCA 6", Math.max(3, B.TWS || 8), auPres);
+      const sg = B.coteBome < 0 ? 1 : B.coteBome > 0 ? -1 : Math.sign(B.TWA || 1);   // côté de la bôme = amure (évite de changer de bord au vent arrière)
+      const err = S.wrap180(sg * opt - B.TWA);
+      cible = clamp(-err * 0.05 + B.omega * 0.35, -0.6, 0.6);
     } else if (j.toursAuto) {
       cible = B.coteBome < 0 ? -0.9 : 0.9;
       if (!P || P.penalite === 0) { j.toursAuto = false; toast(T("Pénalité effectuée")); }
@@ -936,7 +957,7 @@
     const B = j.moi.s, dt = dtR;
     if (!j.pause) {
       const kd = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
-      if (kd) { barreKey = clamp(barreKey + kd * 2.2 * dt, -1, 1); j.auto = null; j.toursAuto = false; }
+      if (kd) { barreKey = clamp(barreKey + kd * 2.2 * dt, -1, 1); j.auto = null; j.toursAuto = false; vmgOff(); }
       else barreKey -= Math.sign(barreKey) * Math.min(Math.abs(barreKey), 3 * dt);
       acc += dt * j.accel;
       let n = 0;

@@ -62,6 +62,21 @@
   };
 
   // Lumière chaude du lever et du coucher (mélangée aux couleurs du spot quand le soleil est bas)
+  // ---------- Nuages (Charles 2026-12-20 : stratus, cumulus… selon la météo) ----------
+  // Trois couches : basse ~1 km (stratus / stratocumulus / cumulus), moyenne ~3,5 km (altocumulus / altostratus), haute ~9 km (cirrus).
+  // convection : 0 = nappe de stratus, 0.45 = stratocumulus, 0.85+ = cumulus séparés.
+  ILCA.typesCiel = {
+    // sans météo réelle : couches déduites de la couverture de la journée (bas = la couverture elle-même si non précisé)
+    parCouverture: [
+      { jusqua: 0.35, convection: 0.85, moyen: 0, haut: 0.3 },     // beau temps : petits cumulus et quelques cirrus
+      { jusqua: 0.7, convection: 0.45, moyen: 0.25, haut: 0.2 },   // nuageux : stratocumulus, un peu d'altocumulus
+      { jusqua: 1, convection: 0.1, moyen: 0.55, haut: 0 }          // couvert : couche de stratus grise
+    ],
+    // météo réelle (Open-Meteo, code WMO du temps) → convection de la couche basse
+    convectionParCode: { 0: 0.85, 1: 0.85, 2: 0.75, 3: 0.3, 45: 0, 48: 0, 51: 0.15, 53: 0.12, 55: 0.1, 56: 0.1, 57: 0.1,
+      61: 0.2, 63: 0.15, 65: 0.1, 66: 0.1, 67: 0.1, 71: 0.2, 73: 0.15, 75: 0.1, 80: 0.9, 81: 0.95, 82: 1, 95: 1, 96: 1, 99: 1 },
+    convectionCouvert: 0.3    // couche basse presque pleine (> 80 %) : jamais plus convectif que ça (c'est une couche, pas des cumulus)
+  };
   ILCA.lumiereBasse = { soleil: "#FF9B4A", horizon: "#FFB27A", ciel: "#7F9FC4" };
 
   // Interface (menus, HUD) : style iOS, monochrome + UNE couleur d'accent, mode clair et mode sombre.

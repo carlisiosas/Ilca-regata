@@ -16,7 +16,7 @@
   async function conditions(lieu) {
     if (lieu.lat == null) throw new Error("lieu sans coordonnées");
     const q = "latitude=" + lieu.lat + "&longitude=" + lieu.lon + "&timezone=auto";
-    const vent = await json("https://api.open-meteo.com/v1/forecast?" + q + "&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover&wind_speed_unit=kn");
+    const vent = await json("https://api.open-meteo.com/v1/forecast?" + q + "&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,weather_code&wind_speed_unit=kn");
     const c = vent.current;
     const out = {
       dir: c.wind_direction_10m, force: c.wind_speed_10m,
@@ -25,6 +25,13 @@
       ciel: c.cloud_cover != null ? c.cloud_cover / 100 : null,
       source: "Open-Meteo"
     };
+    // nuages par couche (basse / moyenne / haute) et type de temps → stratus, stratocumulus ou cumulus
+    if (c.cloud_cover_low != null) {
+      const TC = ILCA.typesCiel || {}, bas = c.cloud_cover_low / 100;
+      let conv = TC.convectionParCode && TC.convectionParCode[c.weather_code] != null ? TC.convectionParCode[c.weather_code] : 0.5;
+      if (bas > 0.8) conv = Math.min(conv, TC.convectionCouvert != null ? TC.convectionCouvert : 0.3);
+      out.nuages = { bas: c.weather_code === 45 || c.weather_code === 48 ? 1 : bas, moyen: (c.cloud_cover_mid || 0) / 100, haut: (c.cloud_cover_high || 0) / 100, convection: conv, code: c.weather_code };
+    }
     // Mer : seulement en mer (pas sur un lac)
     if (lieu.relief !== "garda") {
       try {

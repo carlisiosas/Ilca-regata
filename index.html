@@ -134,6 +134,8 @@ body:not(.calib) #tele{display:none}
 #colD{display:flex;flex-direction:column;gap:8px;align-items:stretch}
 #bChoq{height:44px;min-height:44px;border-radius:22px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
 #bChoq.on{background:var(--ink);color:var(--glass2)}
+#bVmg{height:44px;min-height:44px;border-radius:22px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
+#bVmg.on{background:var(--accent,#E4570B);color:#fff}
 #zbTrace{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:var(--glass);box-shadow:inset 0 0 0 .5px var(--line);opacity:0;transition:opacity .15s;pointer-events:none}
 #zoneBarre.on #zbTrace{opacity:.55}
 #acts{left:calc(var(--m) + var(--sl));bottom:calc(72px + var(--sb));display:flex;gap:8px;flex-wrap:wrap;max-width:46vw}
@@ -348,6 +350,7 @@ details.plus[open] summary::after{transform:rotate(45deg)}
   <div class="hud jeu" id="rt">
     <canvas class="v" id="penons" width="176" height="100"></canvas>
     <div id="colD">
+    <button id="bVmg" title="VMG : meilleur angle automatique (V)"><svg class="i" viewBox="0 0 24 24"><path d="M12 20V4"/><path d="M6 10l6-6 6 6"/></svg><span>VMG</span></button>
     <button id="bChoq" title="Choquer (flèche bas)"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg><span data-t="Choquer">Choquer</span></button>
     <button id="bTack"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg><span id="bTackT" data-t="Virer">Virer</span></button>
     </div>
@@ -376,7 +379,7 @@ details.plus[open] summary::after{transform:rotate(45deg)}
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.16</small></h1>
+      <h1>Régate ILCA<small>v1.17</small></h1>
       <p id="accSous"></p>
       <p id="accProfil"></p>
     </div>

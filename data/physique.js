@@ -84,6 +84,8 @@ ILCA.physique = {
   // --- Portant ---
   surfVitesseMin: 0.8,       // fraction de la vitesse de la vague à atteindre pour partir au surf [H]
   surfRaideurMin: 0.8,       // seules les vagues au moins aussi raides que 80 % de la plus raide portent le bateau (au largue aussi) [H]
+  penteMontee: 0,            // part de la montée de vague qui freine (Charles 20/12 20h10 : les vagues ne ralentissent JAMAIS) [H]
+  chocFrein: 0,              // part du choc d'étrave qui freine (0 : effets seulement) [H]
   penteDescente: 0.3,        // au portant hors surf, part de la descente de vague qui pousse (la montée ne freine presque plus : moyenne = polaire, Charles 20/12) [H]
   surfPente: 0.5,            // même chose quand le bateau surfe : il part bien au surf mais la moyenne reste sur la polaire [H]
   surfGain: 0.05,            // (0.22 avant le 20/12 : moyenne au portant au-dessus de la polaire) vitesse en plus (fraction de la vitesse cible) quand le bateau surfe à fond [H]

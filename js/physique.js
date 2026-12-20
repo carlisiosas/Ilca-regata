@@ -421,8 +421,10 @@
     B.vCible = vt;
     // dans les vagues le vent apparent et la gîte font varier la vitesse cible à chaque vague : on la lisse,
     // le bateau garde son erre (Charles : jamais plus de 0,4 nd de perte en haut des vagues)
-    B.vtL = B.vtL == null || B.chavire ? vt : B.vtL + (vt - B.vtL) * Math.min(1, dt / (vt < B.vtL ? (P.vagueLissage || 1.5) : 0.5));
-    const vtF = B.manEnCours ? vt : Math.max(vt, B.vtL - (P.vaguePerteMax != null ? P.vaguePerteMax : 99) * KN);
+    // Charles 20/12 20h10 : les vagues ne doivent JAMAIS ralentir le bateau. Le bateau suit la vitesse cible lissée
+    // (les variations vague par vague du vent apparent et de la gîte s'effacent) ; manœuvre, Choquer et dessalage restent immédiats.
+    B.vtL = B.vtL == null || B.chavire ? vt : B.vtL + (vt - B.vtL) * Math.min(1, dt / (P.vagueLissage || 1.5));
+    const vtF = B.manEnCours || B.choque || inp.choquer ? vt : B.vtL;
     const m = P.masseCoque + P.masseAjoutee + W;
     const k2 = P.inertie.trainee2, k1 = P.inertie.trainee1;
     let F = k2 * (vtF * vtF - B.v * Math.abs(B.v)) + k1 * (vtF - B.v);   // (v·|v| : la traînée freine aussi en marche arrière)
@@ -439,11 +441,12 @@
     const fGrav = m * g * Math.sin(B.pente) * P.effetPenteVague * fPente;
     // descente : sans surf, la vague rend ce que la montée a pris (moyenne = polaire, Charles 20/12) ; au surf la pente porte à fond
     const kD0 = P.penteDescente != null ? P.penteDescente + ((P.surfPente != null ? P.surfPente : 1) - P.penteDescente) * B.surf : 1;
-    const kD = 1 - (1 - kD0) * clamp((Math.abs(TWA) - 90) / 30, 0, 1);
-    F -= fGrav > 0 ? fGrav * kV : fGrav * kD;
+    // montée : ne freine plus jamais ; descente : ne pousse qu'au portant (surf), pour que la moyenne reste la polaire
+    const kD = kD0 * clamp((Math.abs(TWA) - 90) / 30, 0, 1);
+    F -= fGrav > 0 ? fGrav * (P.penteMontee || 0) : fGrav * kD;
     const pr = Math.max(0, tangage);
     const choc = P.chocVague * m * Math.max(0, B.v) * pr * (1 + 3 * pr) * (1 + 0.4 * Rg.position) * kV;
-    F -= choc;
+    F -= choc * (P.chocFrein || 0);   // l'étrave tape (effets, son, caméra) mais ne freine plus (Charles)
     B.choc = choc / m;
     // pompage (règle 42 : autorisé seulement sous pavillon O) : un coup d'écoute relance surtout pour partir au surf
     if (inp.pompe && !B.chavire && B.t - (B.tPompe || -9) > P.pompageIntervalle) {

@@ -16,13 +16,15 @@
   async function conditions(lieu) {
     if (lieu.lat == null) throw new Error("lieu sans coordonnées");
     const q = "latitude=" + lieu.lat + "&longitude=" + lieu.lon + "&timezone=auto";
-    const vent = await json("https://api.open-meteo.com/v1/forecast?" + q + "&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,weather_code&wind_speed_unit=kn");
+    const vent = await json("https://api.open-meteo.com/v1/forecast?" + q + "&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,weather_code,visibility&wind_speed_unit=kn");
     const c = vent.current;
     const out = {
       dir: c.wind_direction_10m, force: c.wind_speed_10m,
       rafales: c.wind_speed_10m > 0.5 ? Math.max(0.08, Math.min(0.45, (c.wind_gusts_10m - c.wind_speed_10m) / c.wind_speed_10m * 0.6)) : 0.2,
       heure: (() => { const m = /T(\d\d):(\d\d)/.exec(c.time || ""); return m ? +m[1] + +m[2] / 60 : null; })(),
       ciel: c.cloud_cover != null ? c.cloud_cover / 100 : null,
+      // brouillard (Charles : seulement s'il y en a vraiment) : visibilité en m ; codes 45/48 = brouillard
+      visibilite: c.visibility != null ? c.visibility : c.weather_code === 45 || c.weather_code === 48 ? 500 : null,
       source: "Open-Meteo"
     };
     // nuages par couche (basse / moyenne / haute) et type de temps → stratus, stratocumulus ou cumulus

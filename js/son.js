@@ -73,6 +73,50 @@
       f.connect(g); g.connect(S.master);
     }
   };
+  // Ambiance de port dans les menus (Charles : pas de musique) : clapot contre les coques, drisses qui tintent sur les mâts, mouettes.
+  // Tout est synthétisé ; volume : ILCA.volumesSon.port.
+  S.port = function (on) {
+    if (!S.actif) return;
+    const ctx = S.ctx, P = S.portE || (S.portE = {});
+    if (!P.g) {
+      P.g = ctx.createGain(); P.g.gain.value = 0; P.g.connect(S.master);
+      // clapot : bruit grave modulé lentement
+      const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 520; f.Q.value = 0.4;
+      const cg = ctx.createGain(); cg.gain.value = 0.16;
+      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.37; lg.gain.value = 0.1; lfo.connect(lg); lg.connect(cg.gain);
+      src.connect(f); f.connect(cg); cg.connect(P.g); src.start(); lfo.start();
+    }
+    const vol = (ILCA.volumesSon && ILCA.volumesSon.port != null ? ILCA.volumesSon.port : 0.5);
+    P.g.gain.setTargetAtTime(on && !S.coupe ? vol : 0, ctx.currentTime, 0.6);
+    if (on && !P.on) { P.on = true; tinter(); mouette(true); } else if (!on) P.on = false;
+    function tinter() {   // drisse contre le mât : 1 à 3 « tink » métalliques
+      if (!P.on) return;
+      const t0 = ctx.currentTime, n = 1 + Math.floor(Math.random() * 3), f0 = 1900 + Math.random() * 1600;
+      for (let i = 0; i < n; i++) {
+        const ti = t0 + i * (0.09 + Math.random() * 0.12), a = 0.05 + Math.random() * 0.05;
+        [1, 2.76, 5.4].forEach((h, k) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "sine"; o.frequency.value = f0 * h; g.gain.setValueAtTime(0.0001, ti); g.gain.exponentialRampToValueAtTime(a / (k + 1), ti + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, ti + 0.35 / (k + 1)); o.connect(g); g.connect(P.g); o.start(ti); o.stop(ti + 0.4); });
+      }
+      setTimeout(tinter, 700 + Math.random() * 2600);
+    }
+    function mouette(premiere) {   // cri de mouette : glissando descendant, 2 à 4 fois
+      if (!P.on) return;
+      if (!premiere) {
+        const t0 = ctx.currentTime, n = 2 + Math.floor(Math.random() * 3), f0 = 1250 + Math.random() * 350;
+        for (let i = 0; i < n; i++) {
+          const ti = t0 + i * (0.32 + Math.random() * 0.1), o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain(), vib = ctx.createOscillator(), vg = ctx.createGain();
+          o.type = "sawtooth"; o.frequency.setValueAtTime(f0, ti); o.frequency.exponentialRampToValueAtTime(f0 * 0.62, ti + 0.26);
+          vib.frequency.value = 24; vg.gain.value = 35; vib.connect(vg); vg.connect(o.frequency);
+          fl.type = "bandpass"; fl.frequency.value = 1500; fl.Q.value = 1.2;
+          g.gain.setValueAtTime(0.0001, ti); g.gain.exponentialRampToValueAtTime(0.05, ti + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, ti + 0.28);
+          o.connect(fl); fl.connect(g); g.connect(P.g); o.start(ti); vib.start(ti); o.stop(ti + 0.3); vib.stop(ti + 0.3);
+        }
+      }
+      setTimeout(() => mouette(false), 6000 + Math.random() * 14000);
+    }
+  };
   // applaudissements à l'arrivée (Charles) : claquements de mains synthétisés une fois, rejoués ; k = 0..1 (force)
   S.applaudir = function (k) {
     if (!S.actif || S.coupe) return;

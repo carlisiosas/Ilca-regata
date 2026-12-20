@@ -47,6 +47,7 @@
     const jr = lieu.journees && (lieu.journees[cfg.journee] || Object.values(lieu.journees)[0]);
     R.setCiel(reel && reel.ciel != null ? reel.ciel : jr && jr.ciel != null ? jr.ciel : lieu.ciel != null ? lieu.ciel : ILCA.palette(lieu.ambiance).nuages,
       (reel && reel.nuages) || (jr && jr.nuages) || null);   // couches de nuages : météo réelle, sinon la journée (lieux.js), sinon déduites
+    R.setBrouillard(reel && reel.visibilite != null && reel.visibilite < 8000 ? reel.visibilite : null);   // brouillard : météo réelle seulement
     // course
     if (!["libre", "entr-virement", "chat", "survie"].includes(j.mode)) creerCourse();
     else { j.C = null; R.viderCourse(); }
@@ -198,10 +199,11 @@
     }
     j.centre = centre;
     let C;
+    const BL = ILCA.physique.biaisLigne || [0, 0], biaisLigne = j.mode.startsWith("entr") ? 0 : +((j.rnd() < 0.5 ? -1 : 1) * (BL[0] + j.rnd() * (BL[1] - BL[0]))).toFixed(1);   // comité jamais parfait
     for (let k = 0; k < 14; k++) {
       C = ILCA.course.creer({ type, tours, longueur: L, procedure: proc, pavillon: pav, ventDir: wdir, centre, limite: ILCA.physique.limiteArrivee || 120,
         nbBateaux: 1 + (["regate", "champ", "entr-depart"].includes(j.mode) ? +cfg.flotte : 0), serie: j.serie,
-        O: cfg.O === "oui" ? true : cfg.O === "non" ? false : "auto" });
+        O: cfg.O === "oui" ? true : cfg.O === "non" ? false : "auto", biais: biaisLigne });
       if (Object.values(C.mk).every(ok)) break;
       L = Math.max(200, L * 0.85);
     }
@@ -1641,6 +1643,8 @@
     else { if (j.vuRemorque) { j.vuRemorque = false; B.remorque = false; bandeau(T("Remorque larguée"), "info"); }
     S.pas(B, dt, { assiste: true, choquer: choquerTenu || !!keys.ArrowDown, ecoute: 0, pompe: pompeDemande, surfer: surfDemande, manoeuvre: !!j.auto, empanner: !!(j.auto && j.auto.type === "empannage"), courant: vent.courant(B.x, B.z) }, w, j.mer, { poids: ST.profil.poids }); }
     pompeDemande = false; surfDemande = false;
+    // vibrations (Charles) : l'étrave qui tape dans une vague, plus fort quand ça tape fort (B.choc : 0,1 à 0,2 au près dans la mer)
+    { const ch = B.choc || 0; if (ch > 0.1 && !j.chocHaut && j.t - (j.tChocV == null ? -9 : j.tChocV) > 0.7) { vibrer(Math.round(18 + 250 * Math.min(0.12, ch - 0.1))); j.tChocV = j.t; } j.chocHaut = ch > 0.08; }
     if (C && P) ILCA.course.majBateau(C, P, B, dt);
     if (!estEau(B.x + Math.sin(B.cap) * 2, B.z - Math.cos(B.cap) * 2)) { B.x = px; B.z = pz; B.v = 0; if (!j.echoue) { j.echoue = true; toast(T("Échoué ! Abats ou vire pour repartir")); vibrer(200); } }
     else j.echoue = false;
@@ -1696,7 +1700,7 @@
         if (j.mode === "entr-bouee") { finBouee(); setTimeout(() => { if (J === j) ILCA.ui.recommencer(); }, 4000); }
         else if (j.flotte.length > 1) { toast(T("Arrivé !")); j.accel = j.multi ? 1 : ILCA.physique.accelSpectateur || 3; }
       }
-      else if (e.k === "passage") { if (j.mode === "entr-bouee" && /Bouée|Porte/.test(e.txt)) finBouee(); if (!/Départ/.test(e.txt)) toast(txt); }
+      else if (e.k === "passage") { if (j.mode === "entr-bouee" && /Bouée|Porte/.test(e.txt)) finBouee(); if (!/Départ/.test(e.txt)) { toast(txt); vibrer(40); } }
       else if (e.k === "tour") toast(txt);
       else if (txt) bandeau(txt, "info");
     }

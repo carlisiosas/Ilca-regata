@@ -35,8 +35,11 @@
     const p = { x: -u.z, z: u.x };                             // à droite en regardant le vent
     const M = o.centre, L = o.longueur;
     const mk = {};
-    mk.C = Object.assign(add(M, p, o.ligne / 2), { type: "comite", nom: "Comité" });
-    mk.V = Object.assign(add(M, p, -o.ligne / 2), { type: "viseur", nom: "Viseur" });
+    // biais de la ligne (o.biais, en degrés, + = bateau comité plus au vent) : tiré au hasard à la création de la course
+    const bi = (o.biais || 0) * D2R, pl = { x: p.x * Math.cos(bi) + u.x * Math.sin(bi), z: p.z * Math.cos(bi) + u.z * Math.sin(bi) };
+    mk.C = Object.assign(add(M, pl, o.ligne / 2), { type: "comite", nom: "Comité" });
+    mk.V = Object.assign(add(M, pl, -o.ligne / 2), { type: "viseur", nom: "Viseur" });
+    C.nL = { x: pl.z, z: -pl.x };   // normale à la ligne, vers le parcours
     mk["1"] = Object.assign(add(M, u, L), { type: "bouee", nom: "1" });
     const legs = [{ type: "depart" }];
     if (o.type === "trapeze") {
@@ -98,7 +101,7 @@
     C.flotte.push(P); return P;
   }
 
-  function cote(C, pt) { const M = { x: (C.mk.C.x + C.mk.V.x) / 2, z: (C.mk.C.z + C.mk.V.z) / 2 }; return (pt.x - M.x) * C.u.x + (pt.z - M.z) * C.u.z; }
+  function cote(C, pt) { const M = { x: (C.mk.C.x + C.mk.V.x) / 2, z: (C.mk.C.z + C.mk.V.z) / 2 }, n = C.nL || C.u; return (pt.x - M.x) * n.x + (pt.z - M.z) * n.z; }
   function dansTriangle(C, pt) {
     const a = C.mk.C, b = C.mk.V, c = C.mk["1"];
     const s = (p1, p2, p3) => (p1.x - p3.x) * (p2.z - p3.z) - (p2.x - p3.x) * (p1.z - p3.z);

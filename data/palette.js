@@ -129,7 +129,8 @@
   ILCA.palettes.manche.etalonnage = { chaud: "#F2D6A8", froid: "#4E7F86", force: 0.08, vignette: 0.24 };
   ILCA.palettes.mediterranee.etalonnage = { chaud: "#FFB060", froid: "#3F86B8", force: 0.11, vignette: 0.18 };
   // Team race : couleurs des deux équipes (gilets, classement, résultats)
-  ILCA.couleursEquipes = {
+  ILCA.brouillard = { couleur: "#e2e6ea", ciel: 1 };   // brouillard (météo réelle seulement) : couleur de l'air ; ciel = gris du ciel par rapport à l'air
+ILCA.couleursEquipes = {
     A: { nom: "Bleus", nomEn: "Blue", gilet: "#1d58b0", ui: "#2E6BD6" },
     B: { nom: "Rouges", nomEn: "Red", gilet: "#d8342b", ui: "#E0483E" }
   };

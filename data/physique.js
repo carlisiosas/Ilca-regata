@@ -140,6 +140,7 @@ ILCA.physique = {
   rollGiteEmpannage: 0.5,    // à l'empannage la bascule est moitié moins forte (sinon dessalage après le passage de bôme)
   rollTenue: 0.3,            // s pendant lesquelles la gîte reste après le passage de bôme, avant la remise à plat
   // --- Fin de course ---
+  biaisLigne: [2, 9],        // degrés : le comité ne mouille jamais une ligne parfaite (Charles) ; biais tiré au hasard dans [min, max], d'un côté ou de l'autre
   limiteArrivee: 120,        // s : après le premier arrivé, la ligne ferme au bout de 2 min (ensuite DNF) (Charles)
   accelSpectateur: 3,        // une fois arrivé : le temps passe ×3 pendant qu'on regarde les autres finir
   // --- Vent tactique (brief 23h37) ---
@@ -176,7 +177,7 @@ ILCA.physique = {
 };
 
 // Volumes des sons d'eau (0 = coupé). Charles 20/12 : le son de l'eau était horrible → doux et bas.
-ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35 };
+ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35, port: 0.5 };   // port : ambiance des menus (clapot, drisses, mouettes)
 // Modes drôles (Charles 20/12) :
 // chat et souris : la souris gagne si elle tient `duree` s ; le chat attrape à moins de `rayonPrise` m ;
 //   on reste dans un cercle de `zone` m autour du départ ; les souris ont `avance` s d'avance ; puis on inverse les rôles.

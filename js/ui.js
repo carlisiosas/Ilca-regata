@@ -55,6 +55,10 @@
     else if (hap) { try { hap.click(); } catch (e) {} }
   };
   document.addEventListener("pointerdown", e => { const b = e.target.closest && e.target.closest("button"); if (b && !b.disabled && b.id !== "bIn" && b.id !== "bOut") ILCA.haptique(6); }, true);
+  // ambiance de port dans les menus : le son démarre au premier appui (règle des navigateurs)
+  function majPort() { if (ST.options.son && ILCA.son.actif) ILCA.son.port(document.body.classList.contains("menu") && !(Pt.J && !Pt.J.fini && Pt.J.mode !== "vitrine" && $("m_pause") && !$("m_pause").hidden)); }
+  document.addEventListener("pointerdown", () => { if (ST.options.son) { ILCA.son.demarrer(); setTimeout(majPort, 50); } }, { once: true });
+  new MutationObserver(majPort).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   function jouer() { MENUS.forEach(m => $(m).hidden = true); document.body.classList.remove("menu"); Pt.pause(false); if (ST.options.son) ILCA.son.demarrer(); }
 
   // ---------------- Langue ----------------

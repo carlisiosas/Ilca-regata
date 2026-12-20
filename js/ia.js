@@ -90,7 +90,14 @@
       if (I.tPrec != null && C.t < I.tPrec - 5) I.lance = false;     // nouvelle procédure (rappel général, report)
       I.tPrec = C.t;
       const A = C.mk.V, Bm = C.mk.C;
-      const pl = { x: lerp(A.x, Bm.x, I.posLigne), z: lerp(A.z, Bm.z, I.posLigne) };
+      // ligne biaisée : les bons bots se décalent vers le bout favorisé (vent du moment), jusqu'à 1 min du départ
+      if (C.t < -60 || I.posL == null) {
+        const lx = Bm.x - A.x, lz = Bm.z - A.z, ll = Math.hypot(lx, lz) || 1, wd = vent.dir * D2R;
+        const fav = (lx * Math.sin(wd) - lz * Math.cos(wd)) / ll;   // sinus de l'angle : + = bateau comité au vent
+        const k = Math.min(1, Math.abs(fav) / 0.14) * I.niv;
+        I.posL = lerp(I.posLigne, fav > 0 ? 0.88 : 0.12, k);
+      }
+      const pl = { x: lerp(A.x, Bm.x, I.posL), z: lerp(A.z, Bm.z, I.posL) };
       const vPres = S.polaire(b.serie, ang.pres, vent.force) * S.KN * 0.8;
       // point d'attente : sur la route tribord amures qui mène à pl, 30 s avant
       const hd = (vent.dir - ang.pres) * D2R, hx = Math.sin(hd), hz = -Math.cos(hd);

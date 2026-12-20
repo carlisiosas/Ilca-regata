@@ -313,7 +313,7 @@
         uT: { value: 0 }, uW: { value: Array.from({ length: MAXO }, () => new T.Vector4()) },
         uP: { value: Array.from({ length: MAXO }, () => new T.Vector4()) },
         uS: { value: Array.from({ length: NS }, () => new T.Vector4()) }, uSP: { value: Array.from({ length: NS }, () => new T.Vector4()) },
-        uAmpTot: { value: 0.3 }, uCam: { value: new T.Vector3() }, uSun: { value: sunDir }, uFog: { value: fogCol },
+        uAmpTot: { value: 0.3 }, uCam: { value: new T.Vector3() }, uSun: { value: sunDir }, uFog: { value: fogCol }, uFogNF: { value: new T.Vector3(900, 16000, 0.92) },
         uFoam: { value: 0.3 }, uMerFx: { value: (ILCA.effetsMer && ILCA.effetsMer.ecume) || 0 }, uChop: { value: 1 }, uG: { value: Array.from({ length: 24 }, () => new T.Vector4(0, 0, 1, 0)) },
         uHole: { value: new T.Vector3(0, 0, 99) }, uLoin: { value: loin ? 1 : 0 }, uWind: { value: new T.Vector2(0, 1) }, uFlux: { value: new T.Vector2(0, 0) },
         uDeep: { value: new T.Color() }, uScat: { value: new T.Color() }, uCouv: { value: 0.3 },
@@ -359,7 +359,7 @@
           vW=P;vN=normalize(N);vJ=J;vH=P.y/max(uAmpTot,.05);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
       fragmentShader: GLSL_NOISE + GLSL_SKY + `
-        uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uHole,uDeep,uScat,uEcume;uniform vec2 uWind,uFlux;
+        uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uFogNF,uHole,uDeep,uScat,uEcume;uniform vec2 uWind,uFlux;
         varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;
         vec2 wv(vec2 p,vec2 d,float k,float a){float ph=k*dot(d,p)-sqrt(9.81*k)*uT;return d*k*a*cos(ph);}
         void main(){
@@ -568,7 +568,7 @@
           foam=max(foam,clamp(fTr,0.,1.));
           c=mix(c,uEcume*(.75+.25*sunUp),foam*.9);
           // brume vers l'horizon
-          c=mix(c,uFog,smoothstep(900.,16000.,dist)*.92);
+          c=mix(c,uFog,smoothstep(uFogNF.x,uFogNF.y,dist)*uFogNF.z);
           gl_FragColor=vec4(etalonner(c),1.);
           #include <tonemapping_fragment>
           #include <encodings_fragment>
@@ -807,6 +807,7 @@
     for (const e of liste) if (c <= e.jusqua) return { bas: e.bas != null ? e.bas : c, moyen: e.moyen || 0, haut: e.haut || 0, convection: e.convection };
     return { bas: c, moyen: 0.5, haut: 0.1, convection: 0.12 };
   };
+  R.setBrouillard = function (vis) { R.visibilite = vis; R.setHeure(R.heure != null ? R.heure : 14); };
   R.setCiel = function (c, couches) {
     c = S.clamp(c == null ? 0.3 : c, 0, 1);
     const k = couches || R.couchesDepuis(c); R.couches = k;
@@ -851,6 +852,18 @@
     // brume : couleur entre horizon et ciel, plus proche quand l'air est chargé ou le ciel couvert
     hexLin(P.horizon, R.fogCol).lerp(hexLin(P.ciel), 0.35).lerp(new T.Color(0.33, 0.35, 0.37), 0.5 * c).lerp(hexLin(L.horizon), 0.4 * w2);
     if (R.scene.fog) { R.scene.fog.color.copy(R.fogCol); R.scene.fog.near = (1200 - 900 * (P.brume || 0)) * (1 - 0.45 * c); R.scene.fog.far = 16000 - 9000 * (P.brume || 0); }
+    // brouillard : seulement quand la météo réelle en annonce (Charles), visibilité en mètres (R.setBrouillard)
+    { const v = R.visibilite != null && R.visibilite < 8000 ? Math.max(80, R.visibilite) : null, F = ILCA.brouillard || {};
+      for (const m of R.waterMats || []) if (m.uniforms.uFogNF) m.uniforms.uFogNF.value.set(v ? v * 0.04 : 900, v ? v * 1.3 : 16000, v ? 1 : 0.92);
+      if (v) {
+        const k = Math.min(1, Math.max(0, 1 - v / 8000));
+        R.fogCol.lerp(hexEcran(F.couleur || "#c3c9cf"), 0.5 + 0.5 * k);   // (three r128 : le brouillard s'applique après la conversion d'écran)
+        if (R.scene.fog) { R.scene.fog.color.copy(R.fogCol); R.scene.fog.near = Math.min(R.scene.fog.near, v * 0.04); R.scene.fog.far = Math.min(R.scene.fog.far, v * 1.3); }
+        const fc = hexEcran(F.couleur || "#c3c9cf").multiplyScalar(F.ciel || 1);   // ciel : même gris que l'air (le shader du ciel éclaircit un peu)
+        U.uCielH.value.lerp(fc, 0.6 + 0.4 * k); U.uCielZ.value.lerp(fc, 0.6 + 0.4 * k);
+        R.sun.intensity *= 1 - 0.65 * k;
+      }
+    }
     hexLin(P.ciel, R.hemi.color).lerp(new T.Color(0.6, 0.62, 0.65), 0.4 * c);
     hexLin(P.eauProfonde, R.hemi.groundColor);
     R.hemi.intensity = (0.9 + 0.25 * c) * (1 - 0.3 * w2);

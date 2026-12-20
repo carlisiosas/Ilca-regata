@@ -26,9 +26,10 @@
       if (best) centre = best;
     }
     let L = +cfg.longueur || 250, o = null;
+    const BL = ILCA.physique.biaisLigne || [0, 0], rb = vent.r || Math.random, biais = (rb() < 0.5 ? -1 : 1) * (BL[0] + rb() * (BL[1] - BL[0]));
     for (let k = 0; k < 14; k++) {
       o = { type: cfg.parcours || "trapeze", tours: +cfg.tours || 1, longueur: L, procedure: +cfg.procedure || 3, pavillon: cfg.pavillon || "P",
-        ventDir: wdir, centre, limite: ILCA.physique.limiteArrivee || 120, nbBateaux, serie: cfg.serie || "ILCA 6", O: "auto" };
+        ventDir: wdir, centre, limite: ILCA.physique.limiteArrivee || 120, nbBateaux, serie: cfg.serie || "ILCA 6", O: "auto", biais: +biais.toFixed(1) };
       const C = ILCA.course.creer(Object.assign({}, o));
       if (Object.values(C.mk).every(ok)) break;
       L = Math.max(200, L * 0.85);

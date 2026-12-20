@@ -411,9 +411,13 @@
     B.pompeK = Math.max(0, (B.pompeK || 0) - (P.pompageBoostBaisse || 0.25) * dt);
     const vt = vPol * fBtl * (1 + (B.pompeK || 0)) * (1 + (P.surfGain || 0) * B.surf) * Math.pow(Prel, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
     B.vCible = vt;
+    // dans les vagues le vent apparent et la gîte font varier la vitesse cible à chaque vague : on la lisse,
+    // le bateau garde son erre (Charles : jamais plus de 0,4 nd de perte en haut des vagues)
+    B.vtL = B.vtL == null || B.chavire ? vt : B.vtL + (vt - B.vtL) * Math.min(1, dt / (vt < B.vtL ? (P.vagueLissage || 1.5) : 0.5));
+    const vtF = B.manEnCours ? vt : Math.max(vt, B.vtL - (P.vaguePerteMax != null ? P.vaguePerteMax : 99) * KN);
     const m = P.masseCoque + P.masseAjoutee + W;
     const k2 = P.inertie.trainee2, k1 = P.inertie.trainee1;
-    let F = k2 * (vt * vt - B.v * Math.abs(B.v)) + k1 * (vt - B.v);   // (v·|v| : la traînée freine aussi en marche arrière)
+    let F = k2 * (vtF * vtF - B.v * Math.abs(B.v)) + k1 * (vtF - B.v);   // (v·|v| : la traînée freine aussi en marche arrière)
     // MARCHE ARRIÈRE (Charles) : arrêté face au vent, la voile qui faseye et le marin font prise au vent, le bateau recule
     if (!B.chavire && absA < 40) F -= (P.priseAuVent || 0.25) * AWS * AWS * Math.cos(absA * D2R) * (1 - clamp(Prel, 0, 1)) * clamp(1 - B.v / 1.5, 0, 1);
     if (F < 0) F *= 1 - (P.surfTrainee || 0) * B.surf;     // au surf, le bateau plane : il garde sa vitesse
@@ -422,7 +426,8 @@
     // Les pertes dues aux vagues (montée, étrave qui tape) s'effacent quand le bateau est déjà ralenti :
     // il ralentit dans la vague mais ne s'arrête jamais, même barré approximativement (data : vagueVitesseMin).
     const vMinV = P.vagueVitesseMin != null ? P.vagueVitesseMin : 0.6;
-    const kV = vt > 0.3 ? clamp((B.v / vt - vMinV) / 0.25, 0, 1) : 1;
+    const pMax = (P.vaguePerteMax != null ? P.vaguePerteMax : 99) * KN;   // perte maximale due aux vagues (Charles : 0,4 nd)
+    const kV = vt > 0.3 ? Math.min(clamp((B.v / vt - vMinV) / 0.25, 0, 1), clamp((B.v - Math.max(vt, B.vtL) + pMax) / (pMax * 0.5), 0, 1)) : 1;
     const fGrav = m * g * Math.sin(B.pente) * P.effetPenteVague * fPente;
     F -= fGrav > 0 ? fGrav * kV : fGrav;
     const pr = Math.max(0, tangage);

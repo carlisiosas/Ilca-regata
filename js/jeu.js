@@ -898,15 +898,20 @@
     if (Z.touche) Z.touche = Math.max(0, Z.touche - dt);
     const w = vent.a(Z.x, Z.z); Z.TWS = w.force; Z.TWA = S.wrap180(w.dir - Z.cap * R2D); j.ventLocal = w;
   }
+  // manette de hors-bord vue de côté : levier qui pivote, poussé vers l'avant = marche avant, vers l'arrière = marche arrière
+  const ANG_GAZ = 55;
   function placerGaz(g) {
     const el = $("jGaz"); if (!el) return;
-    const th = el.querySelector(".th"), H = el.clientHeight || 200;
-    th.style.top = (22 + (1 - g) / 2 * (H - 44) - 15) + "px";
-    el.classList.toggle("ar", g < 0); el.classList.toggle("av", g > 0);
+    el.querySelector("#jLevier").setAttribute("transform", "rotate(" + (g * ANG_GAZ).toFixed(1) + " 50 150)");
+    el.classList.toggle("ar", g < -0.01); el.classList.toggle("av", g > 0.01);
+    const t = el.querySelector("#jGazV"); if (t) t.textContent = g > 0.01 ? Math.round(g * 100) + " %" : g < -0.01 ? T("AR") + " " + Math.round(-g * 100) + " %" : T("N");
   }
   {
     const el = $("jGaz"); let id = null;
-    const lire = e => { const r = el.getBoundingClientRect(); let g = clamp(1 - 2 * ((e.clientY - r.top) - 22) / (r.height - 44), -1, 1); if (Math.abs(g) < 0.08) g = 0; return g; };
+    const lire = e => {   // angle du doigt autour du pivot de la manette (cran du point mort au milieu)
+      const r = el.getBoundingClientRect(), px = r.left + r.width * 0.5, py = r.top + r.height * 0.75;
+      let g = clamp(Math.atan2(e.clientX - px, py - e.clientY) * 180 / Math.PI / ANG_GAZ, -1, 1); if (Math.abs(g) < 0.1) g = 0; return g;
+    };
     el.addEventListener("pointerdown", e => { id = e.pointerId; el.setPointerCapture(id); if (J) { J.gaz = lire(e); placerGaz(J.gaz); } e.preventDefault(); });
     el.addEventListener("pointermove", e => { if (e.pointerId !== id || !J) return; J.gaz = lire(e); placerGaz(J.gaz); });
     const fin = e => { if (e.pointerId === id) id = null; };   // la manette reste où on l'a laissée
@@ -923,6 +928,8 @@
     const CJ = ILCA.couleursJury || {};
     document.documentElement.style.setProperty("--drRouge", CJ.drapeauRouge || "red");
     document.documentElement.style.setProperty("--drVert", CJ.drapeauVert || "green");
+    document.documentElement.style.setProperty("--levier", CJ.levier || "grey");
+    document.documentElement.style.setProperty("--boitierManette", CJ.boitierManette || "black");
   }
   // bateau visé : le plus proche devant le semi-rigide (ou celui choisi avec la pastille, 10 s)
   function candidatsJury() { const j = J; return j.flotte.filter(e => !e.joueur && e.P && e.P.statut === "course"); }
@@ -1167,7 +1174,7 @@
     for (const q of semis) q.Z.evts.length = 0;
     tHud += dt; tCarte += dt;
     if (tHud > 0.1) { tHud = 0; if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); majIdeal(); dessineCompas(B); } }
-    if (j.jury && j.semi) $("jVolSvg").style.transform = "rotate(" + (j.semi.Z.volant * 140).toFixed(1) + "deg)";
+    if (j.jury && j.semi) $("jVolSvg").style.transform = "rotate(" + (j.semi.Z.volant * 540).toFixed(1) + "deg)";   // comme un vrai volant : 1,5 tour de chaque côté
     if (tCarte > 0.25 && ST.options.carteVisible) { tCarte = 0; dessineCarte(); }
     // penons seulement au près : ailleurs la voile se règle seule, ils ne serviraient à rien (Charles)
     const aT = j.jury ? 999 : Math.abs(B.TWA), pres = pc.hidden ? aT < (ILCA.physique.penonsPresMax || 62) : aT < (ILCA.physique.penonsPresMax || 62) + 8;

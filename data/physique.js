@@ -7,7 +7,7 @@ ILCA.physique = {
   // --- Bateau ---
   priseAuVent: 0.25,         // N par (m/s)² : arrêté face au vent, la voile qui faseye fait reculer le bateau (marche arrière, Charles) [H]
   marcheArriereMax: 1.0,     // m/s : vitesse maxi en marche arrière (~2 nds)
-  facteurVitesse: 1.5,       // JEU FUN (Charles) : le bateau avance 1,5 fois plus vite qu'en vrai (1 = réaliste). Vitesse affichée aussi.
+  facteurVitesse: 1,         // 1 = vitesses de la polaire ILCA (Charles 20/12 19h45 : « suis parfaitement les polaires », avant 1.5 pour le jeu FUN)
   masseCoque: 59,            // kg, coque gréée
   masseAjoutee: 30,          // kg, eau entraînée + matériel [H]
   inertie: { trainee2: 9.6, trainee1: 8 }, // relance/freinage : plus grand = réagit plus vite [H]
@@ -69,6 +69,7 @@ ILCA.physique = {
   // --- Vagues ---
   effetPenteVague: 0.35,     // (Charles 2026-12-20 : on s'arrête trop en montant les vagues au près, avant 0.5) part de la gravité ressentie dans la pente (monter freine, descendre accélère / surf) [H]
   fluxEau: 0.6,              // image seulement : les petites rides défilent 60 % plus vite que le bateau (sensation de vitesse ; 0 = réaliste)
+  vaguePerteMax: 0.4,        // nœuds : les vagues (montée, étrave qui tape) ne font jamais perdre plus que ça (Charles 20/12 19h45)
   vagueVitesseMin: 0.86,     // dans les vagues, le bateau ne descend pas sous 86 % (avant 72 %) de sa vitesse cible à cause d'elles (Charles : « même si t'es pas pixel, tu avances »)
   decelMaxPortant: 0.45,     // m/s² : au portant le bateau ne ralentit jamais plus vite que ça (fin de surf, bas de vague : il glisse au lieu de s'arrêter)
   chocVague: 0.08,           // (avant 0.12) perte quand l'étrave tape dans la vague (plus grand = ça tape plus) [H]

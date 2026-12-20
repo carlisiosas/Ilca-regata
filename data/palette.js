@@ -118,7 +118,7 @@
   ILCA.couleursJury = {
     coque: "#E9ECEE", boudin: "#3A3F44", pont: "#5E656B", console: "#F2F3F4", vitre: "#1C2833", moteur: "#1B1D1F",
     pilote: "#1D3F73", juge: "#D9480F", peau: "#E0B394", drapeauRouge: "#D7261E", drapeauVert: "#1FA84F",
-    pavillonJury: "#FFFFFF", texteJury: "#1D3F73", cible: "#E4570B"
+    pavillonJury: "#FFFFFF", texteJury: "#1D3F73", cible: "#E4570B", levier: "#9AA1A6", boitierManette: "#2A2E32"
   };
 
   // ÉTALONNAGE (« look film ») : lumières un peu plus chaudes, ombres un peu plus froides, légère vignette.

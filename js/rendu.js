@@ -141,8 +141,9 @@
       #else
       const int NC=2;
       #endif
+      float par=1.2*smoothstep(.03,.3,d.y);   // près de l'horizon, pas de décalage entre tranches (sinon on voit des « assiettes » empilées)
       for(int k=0;k<NC;k++){float t=(float(k)+.5)/float(NC);
-        vec2 q=(q0*(1.+1.2*t)+uNuage.xy)*.6;
+        vec2 q=(q0*(1.+par*t)+uNuage.xy)*.6;
         float f=fbm(q)*.75+fbm(q*2.9+3.1)*.35;
         float h=(f-th)/.22;                                  // hauteur du nuage à cet endroit (0 = base, 1 = sommet)
         float a=smoothstep(t-.12,t+.04,h)*smoothstep(0.,.04,d.y);
@@ -537,7 +538,7 @@
           moutons+=smoothstep(seuil-.07,seuil,mm)*.18*smoothstep(.05,.3,uFoam)*smoothstep(.4,.7,ns(p*2.7));
           float trainees=0.;
           #if QUAL>0
-          trainees=smoothstep(.68,.9,fbm(vec2(dot(p,wd)*.04,dot(p,wp)*1.6)))*smoothstep(.2,.7,uFoam)*.22*smoothstep(.3,.7,fbm(p*.6));
+          trainees=smoothstep(.68,.9,fbm(vec2(dot(p,wd)*.04,dot(p,wp)*1.6)))*smoothstep(.2,.7,uFoam)*.3*smoothstep(.3,.7,fbm(p*.6));
           #endif
           float tex=smoothstep(.35,.75,fbm(p*2.3+vec2(uT*.4,0.)));
           // écume de la mer FFT : née où la vague se replie, elle reste en dentelle derrière la crête qui avance (on la voit déferler)
@@ -1446,7 +1447,7 @@
   }
   function majFlocons(F, s, t) {
     // seulement quand il y a de vrais moutons (dès ~15 nds) : avant, des points blancs partout même dans la pétole
-    const kf = (R.Q && !R.Q.flocons) ? 0 : S.clamp(((s.TWS || 0) - 15) / 9, 0, 1); F.mat.opacity = 0.55 * kf; F.pts.visible = kf > 0.01; if (!F.pts.visible) return;
+    const kf = 0 *  S.clamp(((s.TWS || 0) - 15) / 9, 0, 1); F.mat.opacity = 0.55 * kf; F.pts.visible = kf > 0.01; if (!F.pts.visible) return;
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap);
     F.P.forEach((p, i) => {
       const dx = p.x - s.x, dz = p.z - s.z;
@@ -1504,22 +1505,22 @@
       p.life = 0.4 + Math.random() * 0.5; p.taille = 0.1 + Math.random() * 0.18;
     });
     // 5) brise (> 18 nds) : embruns arrachés aux crêtes par le vent, autour du bateau et surtout devant la caméra
-    const ke = S.clamp((tws - 18) / 8, 0, 1.5);
+    const ke = S.clamp((tws - 21) / 8, 0, 1) * 0.5;   // Charles 20/12 soir : les particules de la mer faisaient « collées » → rares, fines, au ras de l'eau
     if (ke > 0) {
       const cy = camYaw != null ? camYaw : s.cap, cfx = Math.sin(cy), cfz = -Math.cos(cy);
       const nT = Math.floor(40 * Math.pow(ke, 1.3) * dt * 4 * qual + Math.random());
       for (let k = 0; k < nT; k++) {
-        const d = 6 + Math.random() * 50, a = (Math.random() - 0.5) * 2.2;
+        const d = 5 + Math.random() * 22, a = (Math.random() - 0.5) * 2.2;
         const x = s.x + (cfx * Math.cos(a) - cfz * Math.sin(a)) * d, z = s.z + (cfz * Math.cos(a) + cfx * Math.sin(a)) * d, h = R.hauteur(x, z, t);
         E.hMoy = (E.hMoy || 0.2) * 0.995 + Math.abs(h) * 0.005;
         if (h < 1.1 * E.hMoy) continue;   // pas une crête : rien (on tire ~4 points pour en garder ~1)
         // une bouffée : une petite nappe de gouttes arrachée à la crête, qui file sous le vent
-        const nb = 5 + Math.floor(Math.random() * 6), vy0 = 0.5 + Math.random() * 0.9;
+        const nb = 3 + Math.floor(Math.random() * 4), vy0 = 0.25 + Math.random() * 0.45;
         for (let q = 0; q < nb; q++) {
           const p = E.P[E.i]; E.i = (E.i + 1) % E.P.length;
           p.x = x + (Math.random() - 0.5) * 1.2; p.z = z + (Math.random() - 0.5) * 1.2; p.y = h + 0.05 + Math.random() * 0.15;
           const kv2 = 0.35 + Math.random() * 0.5; p.vx = wx * kv2; p.vz = wz * kv2; p.vy = vy0 * (0.6 + Math.random() * 0.7);
-          p.life = 0.5 + Math.random() * 0.7; p.taille = (0.12 + Math.random() * 0.22) * (1 + d / 30); p.l0 = p.life;
+          p.life = 0.3 + Math.random() * 0.4; p.taille = 0.06 + Math.random() * 0.1; p.l0 = p.life;
         }
       }
     }
@@ -1657,7 +1658,7 @@
     V.bobY = Z.y + 0.9;
     V.root.position.set(Z.x, Z.y, Z.z);
     V.root.rotation.set(Z.p, -Z.cap, -Z.th);
-    V.volant.rotation.z = -Z.volant * 2.2;
+    V.volant.rotation.z = -Z.volant * 3 * Math.PI;   // 1,5 tour de chaque côté
     V.manette.rotation.x = -Z.gaz * 0.7;
     for (const m of V.moteurs) { m.trim.rotation.x = -(Z.trim * 0.35 - 0.05); m.dir.rotation.y = -Z.volant * 0.45; }
     V.rotH += dt * (8 + 60 * Z.rpm) * (Z.gaz < -0.05 ? -1 : 1);

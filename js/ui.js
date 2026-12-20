@@ -243,7 +243,7 @@
     // modes drôles (Charles) : chat et souris, élimination (le dernier à chaque bouée sort), survie (le vent monte)
     $("blocEquipes").hidden = mode !== "regate" && mode !== "multi";
     { const el = $("p_format"), opts = [...el.options];
-      opts.forEach(o => o.hidden = (mode === "multi" && o.value === "chat") || (mode !== "multi" && o.value === "libre"));   // balade : multi seulement (en solo : Navigation libre)
+      opts.forEach(o => o.hidden = mode !== "multi" && o.value === "libre");   // balade : multi seulement (en solo : Navigation libre)
       if (!C.format || (opts.find(o => o.value === C.format) || {}).hidden) C.format = "flotte";
       const maj = () => {
         C.equipes = /^team/.test(C.format) ? +C.format.slice(4) : 0;

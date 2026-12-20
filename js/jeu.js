@@ -123,6 +123,7 @@
       if (moiF) { j.moi.equipe = moiF.equipe; R.setProfil(Object.assign(ST.visuelJoueur(), { gilet: ILCA.couleursEquipes[moiF.equipe].gilet })); }
     }
     if (j.mode === "chat") initChat(j, c0);
+    else if (net && net.cfg && net.cfg.jeu === "chat") initChatMulti(j, net);
     if (j.mode === "survie" || (net && net.cfg && net.cfg.jeu === "survie")) initSurvie(j, net ? net.o.centre : c0);
     j.equipeDe = id => { const e = id === "moi" ? j.moi : j.parId && j.parId[id]; return e && e.equipe; };
     j.idServeur = id => id === "moi" && net ? net.toi : id;
@@ -887,6 +888,32 @@
     for (const e of j.flotte) if (e.I) e.I.but = () => butChat(j, e);
     majChatHud.r = null; setTimeout(() => { if (J === j) { $("rFlags").innerHTML = ""; mancheChat(j); } }, 50);   // après la mise en place du HUD
   }
+  // multi : le serveur tient les rôles, les prises et le score ; on affiche
+  function initChatMulti(j, net) {
+    j.chat = { multi: true, centre: { x: net.o.centre.x, z: net.o.centre.z }, manche: 0, score: { moi: 0, eux: 0 }, roles: {}, pris: {}, t0: 0, fin: null, hors: {} };
+    majChatHud.r = null; setTimeout(() => { if (J === j) { $("rFlags").innerHTML = ""; if (net.chat) appliquerChat(j, net.chat); } }, 50);
+  }
+  function appliquerChat(j, m) {
+    const c = j.chat; if (!c || !c.multi) return;
+    const L = o => { const r = {}; for (const k in o) r[j.idLocal(k)] = o[k]; return r; };
+    const roles = L(m.roles), pris = L(m.pris), moiS = j.idServeur("moi");
+    const nouvelle = m.manche !== c.manche;
+    for (const id in pris) if (!c.pris[id] && !nouvelle) {   // nouvelle prise
+      if (id === "moi") { vibrer(200); toast(T("Attrapé !")); }
+      else if (pris[id] === moiS) { vibrer(80); const e = j.parId[id]; toast(T("Attrapé !") + " " + (e ? e.numero : "")); }
+      ILCA.son.sifflet && ILCA.son.sifflet(1);
+    }
+    const finNouvelle = m.fin != null && c.fin == null && !nouvelle;
+    c.roles = roles; c.pris = pris; c.t0 = m.t0; c.fin = m.fin; c.manche = m.manche;
+    const sc = m.score || {}; c.score.moi = sc[moiS] || 0; c.score.eux = Math.max(0, ...Object.keys(sc).filter(k => k !== moiS).map(k => sc[k]));
+    j.flotte.forEach(e => etiquetteChat(j, e));
+    if (nouvelle) { majChatHud.r = null; bandeau(texteMancheChat(j), "info"); ILCA.son.corne(1); }
+    if (finNouvelle) { const gagne = roles.moi === m.gagnant; bandeau((m.gagnant === "chat" ? T("Les chats gagnent !") : T("Les souris gagnent !")) + " · " + T("on inverse les rôles"), gagne ? "ok" : "info"); ILCA.son.corne(2); }
+  }
+  function texteMancheChat(j) {
+    const c = j.chat, M = MCHAT(), r = c.roles.moi;
+    return T("Manche") + " " + c.manche + " · " + (r === "chat" ? T("Tu es le chat : attrape les souris !") + " (" + T("départ dans") + " " + M.avance + " s)" : T("Tu es une souris : fuis et tiens 3 min !"));
+  }
   function etiquetteChat(j, e) {
     const c = j.chat, r = c.roles[e.id];
     if (e.id === "moi") return;
@@ -896,8 +923,7 @@
     const c = j.chat, M = MCHAT();
     c.manche++; c.pris = {}; c.hors = {}; c.t0 = j.t; c.fin = null;
     j.flotte.forEach(e => etiquetteChat(j, e));
-    const r = c.roles.moi;
-    bandeau(T("Manche") + " " + c.manche + " · " + (r === "chat" ? T("Tu es le chat : attrape les souris !") + " (" + T("départ dans") + " " + M.avance + " s)" : T("Tu es une souris : fuis et tiens 3 min !")), "info");
+    bandeau(texteMancheChat(j), "info");
     ILCA.son.corne(1);
   }
   function plusProche(j, e, role) {
@@ -925,7 +951,7 @@
     return pt;
   }
   function majChat(j, dt) {
-    const c = j.chat, M = MCHAT(); if (!c) return;
+    const c = j.chat, M = MCHAT(); if (!c || c.multi) return;
     if (c.fin) { if (j.t > c.fin + M.pause) { for (const id in c.roles) c.roles[id] = c.roles[id] === "chat" ? "souris" : "chat"; mancheChat(j); } return; }
     const ecoule = j.t - c.t0;
     for (const e of j.flotte) {   // hors zone plus de 5 s : une souris est prise, un chat est prévenu
@@ -954,21 +980,21 @@
     ILCA.son.corne(2);
   }
   function majChatHud() {
-    const j = J, c = j.chat, M = MCHAT(), B = j.moi.s, r = c.roles.moi, ec = j.t - c.t0;
-    const reste = c.fin ? Math.max(0, c.fin + M.pause - j.t) : ec < M.avance ? M.avance - ec : M.avance + M.duree - ec;
-    $("rT").textContent = fmtT(reste); $("rT").className = c.fin ? "" : ec < M.avance ? "avance" : "";
+    const j = J, c = j.chat, M = MCHAT(), B = j.moi.s, r = c.roles.moi, tc = c.multi && j.C ? j.C.t : j.t, ec = tc - c.t0;   // multi : horloge du serveur
+    const reste = c.fin != null ? Math.max(0, c.fin + M.pause - tc) : ec < M.avance ? M.avance - ec : M.avance + M.duree - ec;
+    $("rT").textContent = fmtT(reste); $("rT").className = c.fin != null ? "" : ec < M.avance ? "avance" : "";
     const rang = `${c.score.moi}<small> – </small>${c.score.eux}`;
     if (rang !== majChatHud.r) { $("rRang").innerHTML = rang; majChatHud.r = rang; }
     const q = plusProche(j, j.moi, r === "chat" ? "souris" : "chat"), fl = $("rFl");
-    let txt = c.fin ? T("Nouvelle manche dans") + " " + Math.ceil(reste) + " s" : r === "chat" ? T("Chat") + (ec < M.avance ? " · " + T("attends") : " · " + T("attrape les souris")) : c.pris.moi ? T("Attrapé") + " · " + T("encourage les autres") : T("Souris") + " · " + T("fuis !");
-    if (q && !c.fin) {
+    let txt = c.fin != null ? T("Nouvelle manche dans") + " " + Math.ceil(reste) + " s" : r === "chat" ? T("Chat") + (ec < M.avance ? " · " + T("attends") : " · " + T("attrape les souris")) : c.pris.moi ? T("Attrapé") + " · " + T("encourage les autres") : T("Souris") + " · " + T("fuis !");
+    if (q && c.fin == null) {
       txt += " · " + Math.round(q.d) + " m";
       const brg = Math.atan2(q.e.s.x - B.x, -(q.e.s.z - B.z)) * R2D, rel = ((brg - B.cap * R2D + 540) % 360) - 180;
       fl.style.display = ""; fl.style.transform = "rotate(" + rel.toFixed(0) + "deg)";
     } else fl.style.display = "none";
     const dz = Math.hypot(B.x - c.centre.x, B.z - c.centre.z);
     if (dz > M.zone * 0.85) txt += " · " + T("bord de zone") + " " + Math.round(M.zone - dz) + " m";
-    $("rNextT").textContent = txt; $("rNext").classList.toggle("alerte", dz > M.zone || (r === "souris" && !!q && q.d < 25 && !c.fin));
+    $("rNextT").textContent = txt; $("rNext").classList.toggle("alerte", dz > M.zone || (r === "souris" && !!q && q.d < 25 && c.fin == null));
   }
 
   // Survie (Charles) : le vent monte de 1 nd toutes les 20 s ; dessaler = éliminé ; le dernier debout gagne.
@@ -1184,6 +1210,7 @@
     N.sur("hail", m => { if (ok()) hailIn(TR(m.txt)); });
     N.sur("emote", m => { if (ok() && m.id !== N.id) bulle(J.idLocal(m.id), m.k); });
     N.sur("talkie", m => { if (ok() && m.id !== N.id) talkieRecu(m); });
+    N.sur("chat", m => { if (ok() && J.chat) appliquerChat(J, m); });
     N.sur("evt", m => { if (!ok()) return; if (m.k === "info" || m.k === "dnf") bandeau(TR(m.txt), "info"); else if (m.k === "elim") { bandeau(TR(m.txt)); toast(T("Éliminé")); vibrer([150, 80, 150]); } });
     N.sur("aJuger", m => { if (ok()) ILCA.ui.aJuger(m); });
     N.sur("sono", m => { if (ok()) jouerSono(m); });

@@ -240,9 +240,35 @@ function recevoir(m, msg) {
 }
 
 // ---------------------------------------------------------------- réseau
+// le serveur sert aussi le jeu lui-même : un seul lien pour jouer (https://ton-adresse/) et pour le multijoueur (wss://ton-adresse)
+const zlib = require("zlib");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
+  ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
+const INTERDIT = /^(serveur|node_modules|\.git)(\/|$)|^package(-lock)?\.json$|(^|\/)\./;
+const cacheFichiers = new Map();   // fichier → { brut, gz } (les fichiers ne changent qu'au redéploiement)
+// quand le jeu est servi d'ici, il se connecte au serveur qui l'a servi
+const RESEAU_JS = 'window.ILCA = window.ILCA || {};\nILCA.serveurMulti = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;\n';
 const serveurHttp = http.createServer((req, res) => {
-  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" });
-  res.end("Régate ILCA : serveur multijoueur en marche. Salons : " + salons.size + "\n");
+  let p = decodeURIComponent((req.url || "/").split("?")[0]);
+  if (p === "/etat") { res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }); res.end("Régate ILCA : serveur multijoueur en marche. Salons : " + salons.size + "\n"); return; }
+  if (p.endsWith("/")) p += "index.html";
+  const rel = path.posix.normalize(p).replace(/^\/+/, "");
+  const fichier = path.join(RACINE, rel);
+  const ext = path.extname(rel).toLowerCase();
+  if (!fichier.startsWith(RACINE + path.sep) || INTERDIT.test(rel) || !TYPES[ext]) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }); res.end("introuvable\n"); return; }
+  let c = cacheFichiers.get(rel);
+  if (!c) {
+    let brut;
+    if (rel === "data/reseau.js") brut = Buffer.from(RESEAU_JS);
+    else { try { brut = fs.readFileSync(fichier); } catch (e) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }); res.end("introuvable\n"); return; } }
+    c = { brut, gz: /\.(png|jpg|ico)$/.test(ext) ? null : zlib.gzipSync(brut) };
+    cacheFichiers.set(rel, c);
+  }
+  const gz = c.gz && /\bgzip\b/.test(req.headers["accept-encoding"] || "");
+  const corps = gz ? c.gz : c.brut;
+  const h = { "Content-Type": TYPES[ext], "Content-Length": corps.length, "Cache-Control": "no-cache", "Vary": "Accept-Encoding" };
+  if (gz) h["Content-Encoding"] = "gzip";
+  res.writeHead(200, h); res.end(req.method === "HEAD" ? undefined : corps);
 });
 const wss = new WebSocketServer({ server: serveurHttp, maxPayload: 64 * 1024 });
 wss.on("connection", ws => {

@@ -134,8 +134,10 @@
       // le rayon monte de la base (~1 km) au sommet (~2,2 km) ; à chaque altitude, il touche le nuage si le relief du nuage (dôme) y arrive
       vec2 q0=d.xz/(d.y+.08)*1.4,sd=normalize(sn.xz+1e-4)*.05;float th=.67-.33*cv;
       vec3 col=vec3(0.);float acc=0.;
-      #if QUAL>0
-      const int NC=6;
+      #if QUAL>1
+      const int NC=7;
+      #elif QUAL>0
+      const int NC=4;
       #else
       const int NC=2;
       #endif
@@ -175,19 +177,48 @@
     // grains (gros nuages noirs du modèle de vent, js/vent.js) : xy = position dans le plan des nuages, z = rayon, w = intensité
     float grainQ(vec2 q,float f){float g=0.;for(int i=0;i<3;i++){if(uGrain[i].w<=0.)continue;
       float d=length(q-uGrain[i].xy)/uGrain[i].z+(f-.5)*.7;g=max(g,smoothstep(1.25,.35,d)*uGrain[i].w);}return g;}
-    // grain vu de loin : une tour (base sombre vers 500 m, sommet en enclume vers 2,5-3 km) autour de chaque centre
-    float grainCol(vec3 d,out float base){float g=0.;base=0.;float dl=max(length(d.xz),1e-4);vec2 h=d.xz/dl;float te=d.y/dl;
+    // grain vu de loin : un cumulonimbus. Base plate et sombre vers 550 m, tour bourgeonnante, enclume plate vers 2,7 km
+    // étirée sous le vent, rideau de pluie strié jusqu'à la mer. Éclairé par le soleil (bourgeons, liseré argenté à contre-jour).
+    // Renvoie couleur (écran) + opacité.
+    vec4 grainCol(vec3 d,vec3 sn){vec4 R=vec4(0.);float dl=max(length(d.xz),1e-4);vec2 h=d.xz/dl,hp=vec2(h.y,-h.x);float te=d.y/dl;
+      vec2 sl=normalize(sn.xz+1e-4);float sLat=dot(sl,hp),sFace=dot(sl,h);   // soleil sur le côté / derrière le nuage (contre-jour) / dans notre dos
+      float wl=dot(normalize(uVentC+1e-4),hp);   // vent vu de côté : l'enclume et la pluie partent de ce côté
       for(int i=0;i<3;i++){if(uGrain[i].w<=0.)continue;vec2 c=uGrain[i].xy-uNuage.xy;float a=dot(c,h);if(a<=0.)continue;
-        vec2 o=c-a*h;float ls=o.x*h.y-o.y*h.x,l=abs(ls),r=uGrain[i].z,H=a*(1500./1.4)*te,lm=ls*(1500./1.4),rm=r*(1500./1.4);
-        float n=fbm(vec2(lm,H)*.0021+uGrain[i].xy*9.),n2=fbm(vec2(lm,H)*.006+3.);
-        float n3=fbm(vec2(lm,H)*.0045+uGrain[i].xy*5.);
-        float w=r*(.85+.55*smoothstep(1300.,2200.,H)+.55*(n-.5)+.3*(n3-.5));   // flancs bourgeonnants
-        float corps=smoothstep(w,w*.7,l)*smoothstep(420.,620.,H+(n2-.5)*220.)*(1.-smoothstep(1900.,2500.,H+(n-.5)*900.+(n3-.5)*500.+pow(l/r,2.)*900.));   // sommet en dôme
-        // rideau de pluie sous la base, jusqu'à la mer
-        float pluie=.42*smoothstep(r*.75,r*.25,l+(n2-.5)*r*.3)*(1.-smoothstep(380.,560.,H))*(.6+.4*n2);
-        float gi=max(corps,pluie)*uGrain[i].w;
-        if(gi>g){g=gi;base=corps>pluie?1.-smoothstep(500.,1700.,H+(n-.5)*700.):.55;}}
-      return g;}
+        vec2 o=c-a*h;float ls=o.x*h.y-o.y*h.x;
+        float X=ls/uGrain[i].z,Y=a*(1500./1.4)*te/1000.,rk=uGrain[i].z*(1500./1.4)/1000.;   // X en rayons, Y en km
+        vec2 sd=uGrain[i].xy*7.;
+        vec2 P=vec2(X*rk,Y)*1.7+sd;
+        float b=fbm(P),b2=fbm(P*2.6+3.3),b3=ns(P*7.+1.7);
+        float anv=smoothstep(1.85,2.45,Y);                               // enclume : s'élargit en haut, surtout sous le vent
+        float Xa=X-wl*.9*anv;
+        float amp=.35+.4*smoothstep(.6,1.6,Y);                           // bourgeons plus gros en haut de la tour (chou-fleur)
+        float W=mix(1.-.04*smoothstep(.8,2.,Y),1.45+.5*abs(wl),anv)+((b-.5)*.6+(b2-.5)*.26)*amp/.6+(b3-.5)*.05;
+        float top=2.78+(b2-.5)*.14;
+        float dome=2.78-1.1*pow(clamp(abs(Xa)/max(W,.2),0.,1.),2.2)*(1.-anv);   // la tour finit en dôme si l'enclume ne la couvre pas
+        top=min(top,max(dome,2.2+(b-.5)*.3));
+        float base=.55+(b2-.5)*.05+.22*pow(clamp(abs(X)/max(W,.2),0.,1.),6.);   // base plate, coins arrondis
+        W*=.94+.06*smoothstep(base,base+.3,Y);
+        float corps=smoothstep(W,W-.06,abs(Xa))*smoothstep(base-.015,base+.035,Y)*smoothstep(top+.02,top-.05,Y);
+        // éclairage : tour blanche au soleil, base grise sombre ; à contre-jour tout s'assombrit sauf un liseré argenté sur les bords
+        float bs=fbm(P+vec2(sLat*.09,.07));float bump=clamp(.5+(b-bs)*5.,0.,1.);
+        float ep=clamp((W-abs(Xa))/max(W,.2),0.,1.);                     // épaisseur traversée
+        float cj=smoothstep(-.2,.8,sFace);                                // contre-jour
+        float lum=(.38+.62*smoothstep(.5,2.1,Y))*(.45+.55*smoothstep(.55,1.25,Y))*(.62+.38*bump)*(.85+.3*(b2-.5));
+        lum*=mix(1.,.42+.4*(1.-ep),cj);
+        lum+=.18*smoothstep(.2,1.,sign(Xa)*sLat)*(1.-ep)*(1.-cj);         // flanc tourné vers le soleil
+        float argent=cj*pow(1.-ep,5.)*smoothstep(.7,1.4,Y);
+        vec3 sombre=vec3(.15,.16,.185),clair=mix(vec3(.94,.95,.97),vec3(.68,.70,.74),uCouv);
+        vec3 col=mix(sombre,clair,clamp(lum,0.,1.))+uSol*argent*.5+uSolBas*uChaud*lum*.2;
+        // rideau de pluie : stries verticales, penchées sous le vent, plus claires que la base, jusqu'à la mer
+        float xr=X+wl*.22*(base-Y);
+        float st=fbm(vec2(xr*rk*6.+sd.x,Y*.45+sd.y)),st2=ns(vec2(xr*rk*22.,Y*1.3));
+        float pluie=.6*smoothstep(.8,.25,abs(xr)+(b2-.5)*.25)*(.55+.45*smoothstep(.3,.7,st*.8+st2*.3))*(1.-smoothstep(base-.06,base+.01,Y))*(.75+.25*smoothstep(0.,.35,Y));
+        vec3 pc=mix(vec3(.34,.36,.39),clair*.6,.2);
+        float al=max(corps,pluie);if(al<=0.)continue;
+        vec3 cc=corps>=pluie?col:pc;
+        float brume=1.-exp(-a*(1500./1.4)/30000.);cc=mix(cc,uCielH,brume*.5);
+        al*=uGrain[i].w;if(al>R.a)R=vec4(cc,al);}
+      return R;}
     vec3 skyCol(vec3 d,vec3 sun){float y=max(d.y,0.);
       vec3 c=mix(uCielH,uCielZ,1.-exp(-y*9.));c*=1.-.18*y*y;
       float gh=dot(uCielH,vec3(.333)),gz=dot(uCielZ,vec3(.333));
@@ -212,6 +243,7 @@
     // couleurs d'ambiance partagées par le ciel et l'eau (remplies par R.setAmbiance depuis data/palette.js)
     R.UA = { uCielH: { value: new T.Color() }, uCielZ: { value: new T.Color() }, uSol: { value: new T.Color() }, uSolBas: { value: new T.Color() },
       uChaud: { value: 0 }, uEauBas: { value: new T.Color() }, uEcume: { value: new T.Color() },
+      uRefl: { value: null }, uRefM: { value: new T.Matrix4() }, uRefOn: { value: 0 }, uRefH: { value: 0 },
       uNuage: { value: new T.Vector4() }, uGrain: { value: [0, 1, 2].map(() => new T.Vector4()) }, uGradC: { value: new T.Color() }, uGradF: { value: new T.Color() }, uGradK: { value: 0 },
       uCouches: { value: new T.Vector4(0.3, 0, 0.2, 0.7) }, uVentC: { value: new T.Vector2(1, 0) } };   // nuages ancrés au monde : xy = décalage vu de la caméra, zw = dérive avec le vent
     const fogCol = new T.Color();
@@ -260,11 +292,10 @@
             vec4 cu=cumulus(d,s,uSun);c=mix(c,cu.rgb,cu.a*.97);cl=max(cl,cu.a);
             // grain : masse sombre et épaisse, base presque noire, sommet gris éclairé
             // un grain est une tour (cumulonimbus) : on le projette sur 3 plans (600, 1500, 2800 m) pour qu'il monte au-dessus de l'horizon
-            float base;float gr=grainCol(d,base);
-            float g0=grainQ(uNuage.xy+d.xz/(d.y+.02)*.56,fbm(p*1.9))*smoothstep(.3,.6,d.y);if(g0>gr){gr=g0;base=1.;}   // dessous : la base sombre au-dessus de nous
-            gr*=smoothstep(0.,.02,d.y)*(1.-cl*.9*smoothstep(.7,.9,uCouches.x));   // derrière une couche de stratus, on ne voit pas la tour
-            if(gr>0.){vec3 haut=mix(vec3(.86,.87,.90),vec3(.52,.54,.58),uCouv)+uSol*pow(s,5.)*.3;   // sommet du cumulonimbus éclairé, base presque noire
-              vec3 gc=mix(haut,vec3(.10,.11,.13),pow(clamp(base,0.,1.),.7));c=mix(c,gc,gr*.97);}
+            vec4 gv=grainCol(d,uSun);
+            float g0=grainQ(uNuage.xy+d.xz/(d.y+.02)*.56,fbm(p*1.9))*smoothstep(.3,.6,d.y);if(g0>gv.a)gv=vec4(vec3(.09,.10,.12)*(.8+.4*fbm(p*3.1)),g0);   // dessous : la base sombre au-dessus de nous
+            gv.a*=smoothstep(-.01,.01,d.y)*(1.-cl*.9*smoothstep(.7,.9,uCouches.x));   // derrière une couche de stratus, on ne voit pas la tour
+            if(gv.a>0.)c=mix(c,gv.rgb,gv.a*.97);
             c+=uSol*pow(s,300.)*2.*uCouv*(1.-ep);}
           else c=uEauBas;
           gl_FragColor=vec4(mix(c,etalonner(c),.4),1.);}`   // ciel : étalonnage atténué (sinon les nuages blancs virent au rose)
@@ -290,7 +321,8 @@
         uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
         uFC: { value: R.texFC }, uFCs: { value: R.texFCs }, uFR: { value: new T.Vector4(263, 0.2, 0.25, 0) }, uSSS: { value: 1 },
         uCielH: R.UA.uCielH, uCielZ: R.UA.uCielZ, uSol: R.UA.uSol, uSolBas: R.UA.uSolBas, uChaud: R.UA.uChaud, uEcume: R.UA.uEcume, uNuage: R.UA.uNuage, uGrain: R.UA.uGrain, uCouches: R.UA.uCouches, uVentC: R.UA.uVentC, uGradC: R.UA.uGradC, uGradF: R.UA.uGradF, uGradK: R.UA.uGradK,
-        uCote: { value: null }, uCoteP: { value: new T.Vector4(0, 0, 1, 1) }, uCoteOn: { value: 0 }
+        uCote: { value: null }, uCoteP: { value: new T.Vector4(0, 0, 1, 1) }, uCoteOn: { value: 0 },
+        uRefl: R.UA.uRefl, uRefM: R.UA.uRefM, uRefOn: R.UA.uRefOn, uRefH: R.UA.uRefH
       },
       vertexShader: `
         #if __VERSION__ >= 300
@@ -325,7 +357,7 @@
           vW=P;vN=normalize(N);vJ=J;vH=P.y/max(uAmpTot,.05);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
       fragmentShader: GLSL_NOISE + GLSL_SKY + `
-        uniform float uT,uFoam,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote;uniform vec4 uCoteP;uniform float uCoteOn;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uHole,uDeep,uScat,uEcume;uniform vec2 uWind,uFlux;
+        uniform float uT,uFoam,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uHole,uDeep,uScat,uEcume;uniform vec2 uWind,uFlux;
         varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;
         vec2 wv(vec2 p,vec2 d,float k,float a){float ph=k*dot(d,p)-sqrt(9.81*k)*uT;return d*k*a*cos(ph);}
         void main(){
@@ -439,6 +471,12 @@
            vec2 qg=Rn.xz/(Rn.y+.08)*1.4+uNuage.xy;float grr=grainQ(qg,.5)*smoothstep(0.,.1,Rn.y);skc=mix(skc,vec3(.13,.14,.16),grr*.9);}
           #endif
           vec3 sk=pow(skc,vec3(2.2))*(1.-.45*gR);   // ciel en valeurs écran → linéaire ; dans la risée les rides renvoient le ciel haut, plus sombre
+          // qualité haute : reflets des bateaux, bouées et comité (image en miroir basse définition, brouillée par les vagues)
+          #if QUAL>1
+          if(uLoin<.5&&uRefOn>.5&&dist<420.){vec4 rc=uRefM*vec4(vW.x,uRefH,vW.z,1.);vec2 ru=rc.xy/rc.w+vec2(N.x,N.z)*(.045+.04*chopK)*(1.-smoothstep(40.,300.,dist)*.6);
+            vec4 rr=texture2D(uRefl,clamp(ru,.001,.999));float ra=rr.a*(1.-smoothstep(220.,420.,dist))*(1.-.6*gR);
+            sk=mix(sk,pow(rr.rgb,vec3(2.2))*.85,ra);}
+          #endif
           // ombre des nuages sur l'eau (le nuage est entre le soleil et ce point de la mer), elle avance avec le vent
           float ombre=0.;
           #if QUAL>0
@@ -478,6 +516,11 @@
           // reflet du soleil : seulement sur sa vraie traînée (avant, chaque petite facette s'allumait = points blancs partout),
           // plus large quand la mer est formée, et une traînée dorée quand le soleil est bas
           c+=(uSol*(pow(sd,mix(2600.,420.,rough))*5.+pow(sd,mix(160.,40.,rough))*.17*(1.-.6*gR))+uSolBas*pow(sd,18.)*uChaud*.55)*smoothstep(0.,.1,uSun.y)*(1.-.35*uCouv)*(1.-ombre);
+          // qualité haute : paillettes qui scintillent sur la traînée du soleil
+          #if QUAL>1
+          {float gl=ns(p*7.3+uT*vec2(1.7,.9))*ns(p*11.1-uT*vec2(.8,1.5));
+           c+=uSol*smoothstep(.5,.72,gl)*pow(sd,mix(260.,60.,rough))*2.6*(1.-smoothstep(40.,420.,dist))*smoothstep(0.,.1,uSun.y)*(1.-.5*uCouv)*(1.-ombre)*(1.-.6*gR);}
+          #endif
           // écume : crêtes qui déferlent, moutons dans la brise, traînées dans le lit du vent
           float fn=fbm(p*.55+wd*uT*.3);
           float crest=smoothstep(.84+.06*uFoam,.52,vJ+fn*.16);   // crêtes des grandes vagues qui déferlent (plus tôt dans la brise)
@@ -1588,19 +1631,64 @@
       R.fps = fps;
     }
   }
+  // ---------- Reflets (qualité haute) : bateaux, bouées et comité vus dans un miroir posé à la surface ----------
+  // Une image basse définition (1/4 des pixels) avec seulement ces objets, que l'eau lit en la brouillant avec ses vagues.
+  // Coût : une passe de rendu des bateaux en plus (ni ciel, ni mer, ni côte, ni ombres).
+  const REF = { rt: null, cam: null, n: 0 };
+  function marquerReflets(cx, cz) {   // calque 1 = objets qui se reflètent (et les lumières, sinon ils seraient noirs)
+    R.hemi.layers.enable(1); R.sun.layers.enable(1);
+    const exclus = new Set(R.reperes || []);
+    const marquer = (o, on) => { if (exclus.has(o)) return; if (o.isMesh) { if (on && !(o.material && (o.material.depthWrite === false || (o.material.opacity != null && o.material.opacity < 0.9)))) o.layers.enable(1); else o.layers.disable(1); } for (const k of o.children) marquer(k, on); };
+    // seulement les bateaux à moins de 180 m (plus loin le reflet est trop petit pour se voir, et chaque bateau coûte des appels de dessin)
+    const proche = V => V && V.root && Math.hypot(V.root.position.x - cx, V.root.position.z - cz) < 180;
+    if (R.bateau) marquer(R.bateau.root, true); for (const V of R.flotte) marquer(V.root, proche(V)); if (R.courseG) marquer(R.courseG, true);
+  }
+  const _rv = new T.Vector3(), _rt = new T.Vector3(), _rq = new T.Vector4(), _rp = new T.Vector4(), _rm = new T.Matrix4();
+  function rendreReflets(c, s, t) {
+    const rd = R.renderer, Q = R.Q, k = Q.reflets;
+    const w = Math.max(64, Math.round(rd.domElement.width * k)), h = Math.max(32, Math.round(rd.domElement.height * k));
+    if (!REF.rt) { REF.rt = new T.WebGLRenderTarget(w, h, { format: T.RGBAFormat, depthBuffer: true }); REF.rt.texture.encoding = T.sRGBEncoding; REF.rt.texture.generateMipmaps = false; REF.cam = new T.PerspectiveCamera(); REF.cam.layers.set(1); R.UA.uRefl.value = REF.rt.texture; }
+    if (REF.rt.width !== w || REF.rt.height !== h) REF.rt.setSize(w, h);
+    if (REF.n++ % 30 === 0) marquerReflets(c.position.x, c.position.z);
+    // miroir horizontal à la hauteur de l'eau sous le bateau suivi
+    const hy = R.surface ? R.surface(s.x, s.z, t) : 0, cam = REF.cam;
+    c.updateMatrixWorld();
+    _rv.setFromMatrixPosition(c.matrixWorld); if (_rv.y <= hy + 0.05) { R.UA.uRefOn.value = 0; return; }
+    _rt.set(0, 0, -1).transformDirection(c.matrixWorld).add(_rv);
+    cam.position.set(_rv.x, 2 * hy - _rv.y, _rv.z);
+    cam.up.set(0, 1, 0).transformDirection(c.matrixWorld); cam.up.y = -cam.up.y;
+    cam.lookAt(_rt.x, 2 * hy - _rt.y, _rt.z);
+    cam.near = c.near; cam.far = 3000; cam.updateMatrixWorld();
+    cam.projectionMatrix.copy(c.projectionMatrix);
+    // plan de coupe oblique : rien sous la surface (dérive, safran, bas de coque) n'apparaît dans le reflet
+    _rp.set(0, 1, 0, -hy); _rm.copy(cam.matrixWorld).transpose(); _rp.applyMatrix4(_rm);   // plan → repère caméra
+    const e = cam.projectionMatrix.elements;
+    _rq.set((Math.sign(_rp.x) + e[8]) / e[0], (Math.sign(_rp.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    _rp.multiplyScalar(2 / _rp.dot(_rq));
+    e[2] = _rp.x; e[6] = _rp.y; e[10] = _rp.z + 1 - 0.003; e[14] = _rp.w;
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    R.UA.uRefM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    R.UA.uRefH.value = hy;
+    const auto = rd.shadowMap.autoUpdate, cc = rd.getClearColor(new T.Color()), ca = rd.getClearAlpha(), fog = R.scene.fog;
+    rd.shadowMap.autoUpdate = false; rd.setRenderTarget(REF.rt); rd.setClearColor(0x000000, 0); rd.clear();
+    rd.render(R.scene, cam);
+    rd.setRenderTarget(null); rd.setClearColor(cc, ca); rd.shadowMap.autoUpdate = auto;
+    R.UA.uRefOn.value = 1;
+  }
   // Qualité graphique (data/qualite.js) : résolution, ombres, effets de l'eau, longues vagues, gerbes
   R.setQualite = function (nom) {
     const QS = ILCA.qualites || {}, tel = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
     const n = nom && nom !== "auto" && QS[nom] ? nom : (tel ? "moyenne" : "haute"), Q = QS[n];
     if (!Q || !R.renderer) return;
     R.qualite = n; R.Q = Q;
-    perf.max = Math.min(window.devicePixelRatio || 1, Q.resolutionMax); perf.pr = perf.max; perf.bons = 0;
+    perf.max = Math.min(window.devicePixelRatio || 1, tel && Q.resolutionMaxTel ? Q.resolutionMaxTel : Q.resolutionMax); perf.pr = perf.max; perf.bons = 0;
     R.renderer.setPixelRatio(perf.max); if (R.resize) R.resize();
     R.sun.castShadow = Q.ombres > 0;
     if (Q.ombres > 0 && R.sun.shadow.mapSize.x !== Q.ombres) { R.sun.shadow.mapSize.set(Q.ombres, Q.ombres); if (R.sun.shadow.map) { R.sun.shadow.map.dispose(); R.sun.shadow.map = null; } }
     for (const m of R.waterMats) { if (m.defines.QUAL !== Q.shader || m.defines.NRIS !== Q.risees) { m.defines.QUAL = Q.shader; m.defines.NRIS = Q.risees; m.needsUpdate = true; } }
     if (R.skyMat.defines.QUAL !== Q.shader) { R.skyMat.defines.QUAL = Q.shader; R.skyMat.needsUpdate = true; }
     R.qualiteGerbes = Q.gerbes; R.qualiteRisees = Q.risees;
+    if (!Q.reflets) R.UA.uRefOn.value = 0;
   };
   R.maj = function (s, t, dt, opts) {
     nImg++;
@@ -1738,6 +1826,7 @@
     c.lookAt(camLook);
     if (roll) c.rotateZ(roll);
     for (const m of R.waterMats) m.uniforms.uCam.value.copy(c.position);
+    if (R.Q && R.Q.reflets && !V.top) rendreReflets(c, s, t); else R.UA.uRefOn.value = 0;
     R.renderer.render(R.scene, c);
   };
 

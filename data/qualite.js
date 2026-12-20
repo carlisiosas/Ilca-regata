@@ -8,12 +8,17 @@ ILCA.qualites = {
   basse: {
     resolutionMax: 1,      // pixels par point d'écran (le plus gros gain sur iPhone)
     ombres: 0,             // ombres portées du bateau sur l'eau et le pont : coupées (une passe de rendu en moins)
-    shader: 0,             // eau : sans reflet des nuages, ombres de nuages, caustiques, traînées d'écume, dévent de la côte
+    shader: 0,             // eau : sans reflet des nuages, ombres de nuages, caustiques, traînées d'écume, dévent de la côte ; cumulus en 2 tranches
     risees: 12,            // risées dessinées sur l'eau (sur 24)
     houleLarge: false,     // 3e cascade FFT (longues vagues de 26-250 m) : coupée, calcul CPU en moins
     gerbes: 0.4,           // part des gouttes de gerbes et d'embruns
-    flocons: false         // flocons d'écume autour du bateau dans la brise
+    flocons: false,        // flocons d'écume autour du bateau dans la brise
+    reflets: 0             // reflets des bateaux/bouées/comité dans l'eau : coupés
   },
-  moyenne: { resolutionMax: 1.5, ombres: 1024, shader: 1, risees: 24, houleLarge: true, gerbes: 0.7, flocons: true },
-  haute:   { resolutionMax: 2,   ombres: 2048, shader: 2, risees: 24, houleLarge: true, gerbes: 1,   flocons: true }
+  // moyenne : tous les effets de l'eau, cumulus en 4 tranches, pas de reflets d'objets
+  moyenne: { resolutionMax: 1.5, ombres: 1024, shader: 1, risees: 24, houleLarge: true, gerbes: 0.7, flocons: true, reflets: 0 },
+  // haute : en plus, reflets des bateaux dans l'eau (image à 1/2 de la définition = 1/4 des pixels), paillettes sur la traînée
+  // du soleil, cumulus en 7 tranches, ombres fines. Sur téléphone la définition reste à 1,5 (à 2 elle coûte ~80 % d'images
+  // en plus pour une différence invisible sur un petit écran : c'était la « giga baisse de fps » sans gain).
+  haute:   { resolutionMax: 2, resolutionMaxTel: 1.5, ombres: 2048, shader: 2, risees: 24, houleLarge: true, gerbes: 1, flocons: true, reflets: 0.5 }
 };

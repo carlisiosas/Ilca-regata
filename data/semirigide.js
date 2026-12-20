@@ -8,8 +8,8 @@ ILCA.semirigideData = {
   masse: 1600,              // kg en charge [H]
   pousseeMax: 9000,         // N : poussée des deux hélices plein gaz, à l'arrêt [H]
   pousseeArriere: 3500,     // N : en marche arrière [H]
-  vMax: 23.6,               // m/s (≈ 46 nds) : vitesse de pointe en eau plate, trim bien réglé [H]
-  traineeQ: 8.0,            // N/(m/s)² : traînée à grande vitesse (calée pour vMax) [H]
+  vMax: 30.9,               // m/s (≈ 60 nds, Charles 20/12 ; avant 46 nds) : vitesse de pointe en eau plate, trim bien réglé [H]
+  traineeQ: 4.7,            // N/(m/s)² : traînée à grande vitesse (calée pour vMax : 4500 N à 30,9 m/s) [H]
   traineeCoupure: 1.2,      // gaz coupés : la coque s'assoit dans l'eau et freine (× traînée)… [H]
   freinCoupure: 1800,       // … + N : de 46 nds à l'arrêt en ~7 s au point mort, ~4 s en marche arrière [H]
   bosse: 2600,              // N : traînée de « bosse » avant de déjauger [H]
@@ -56,5 +56,9 @@ ILCA.semirigideData = {
   piqueVol: 0.4,            // rad/s² : en l'air l'étrave retombe (moins avec du trim : on le lève dans les vagues)
   marsouinageAmpl: 0.05,    // rad : rebond de l'étrave quand le trim est trop sorti à grande vitesse
   perteChoc: 0.05,          // perte de vitesse par m/s d'impact au-delà de chocMin : ~1 % pour une étrave qui tape, jusqu'à 30 % si elle pique dans la vague [H]
-  chocMin: 1.2              // m/s : en dessous, la retombée ne se sent pas
+  chocMin: 1.2,             // m/s : en dessous, la retombée ne se sent pas
+  // jury IA (solo et compétition) : place derrière le joueur et délais avant le drapeau rouge
+  juryIA: { distance: 45, cote: 22, porteeDrapeau: 60, delaiJoueur: 6, delaiBot: 3, abandon: 40 },
+  // remorquage par le jury : bateaux pris à moins de portee m de l'arrière, jusqu'à max, en train, remorques de corde m
+  remorque: { portee: 25, max: 6, corde: 8, accrocheSemi: 3.3, accrocheVoilier: 2.1 },
 };

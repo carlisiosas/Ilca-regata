@@ -313,7 +313,7 @@
         uP: { value: Array.from({ length: MAXO }, () => new T.Vector4()) },
         uS: { value: Array.from({ length: NS }, () => new T.Vector4()) }, uSP: { value: Array.from({ length: NS }, () => new T.Vector4()) },
         uAmpTot: { value: 0.3 }, uCam: { value: new T.Vector3() }, uSun: { value: sunDir }, uFog: { value: fogCol },
-        uFoam: { value: 0.3 }, uChop: { value: 1 }, uG: { value: Array.from({ length: 24 }, () => new T.Vector4(0, 0, 1, 0)) },
+        uFoam: { value: 0.3 }, uMerFx: { value: (ILCA.effetsMer && ILCA.effetsMer.ecume) || 0 }, uChop: { value: 1 }, uG: { value: Array.from({ length: 24 }, () => new T.Vector4(0, 0, 1, 0)) },
         uHole: { value: new T.Vector3(0, 0, 99) }, uLoin: { value: loin ? 1 : 0 }, uWind: { value: new T.Vector2(0, 1) }, uFlux: { value: new T.Vector2(0, 0) },
         uDeep: { value: new T.Color() }, uScat: { value: new T.Color() }, uCouv: { value: 0.3 },
         uDet: { value: R.texDet },
@@ -358,7 +358,7 @@
           vW=P;vN=normalize(N);vJ=J;vH=P.y/max(uAmpTot,.05);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
       fragmentShader: GLSL_NOISE + GLSL_SKY + `
-        uniform float uT,uFoam,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uHole,uDeep,uScat,uEcume;uniform vec2 uWind,uFlux;
+        uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uHole,uDeep,uScat,uEcume;uniform vec2 uWind,uFlux;
         varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;
         vec2 wv(vec2 p,vec2 d,float k,float a){float ph=k*dot(d,p)-sqrt(9.81*k)*uT;return d*k*a*cos(ph);}
         void main(){
@@ -543,7 +543,7 @@
           float tex=smoothstep(.35,.75,fbm(p*2.3+vec2(uT*.4,0.)));
           // écume de la mer FFT : née où la vague se replie, elle reste en dentelle derrière la crête qui avance (on la voit déferler)
           float fFFT=fJ*(.35+.65*lace)*(.45+.55*tex);
-          float foam=clamp(fFFT+(crest*(.2+.8*uFoam)*(.25+.75*lace)*.4+trainees)*(.45+.55*tex)+moutons*.45*(.3+.7*lace)*(.75+.25*tex),0.,1.)*(.4+.6*fade);
+          float foam=clamp(fFFT+(crest*(.2+.8*uFoam)*(.25+.75*lace)*.4+trainees)*(.45+.55*tex)+moutons*.45*(.3+.7*lace)*(.75+.25*tex),0.,1.)*(.4+.6*fade)*uMerFx;   // Charles 20/12 : pas d'écume de mer, seulement celle des bateaux
           // écume du sillage : se défait en dentelle en vieillissant (la valeur baisse, les trous s'agrandissent)
           float bul=smoothstep(.25,.75,ns(p*3.3+uT*.12)*.6+ns(p*9.1-uT*.25)*.4);
           float fTr=(smoothstep(.06,.45,trF)*(.3+.7*bul)*(.55+.45*lace)+fK*(.5+.5*lace))*.85;
@@ -790,7 +790,7 @@
   R.setCiel = function (c, couches) {
     c = S.clamp(c == null ? 0.3 : c, 0, 1);
     const k = couches || R.couchesDepuis(c); R.couches = k;
-    R.UA.uCouches.value.set(S.clamp(k.bas, 0, 1), S.clamp(k.moyen || 0, 0, 1), S.clamp(k.haut || 0, 0, 1), S.clamp(k.convection != null ? k.convection : 0.5, 0, 1));
+    R.UA.uCouches.value.set(S.clamp(k.bas * (ILCA.cielReglages && ILCA.cielReglages.nuagesBas != null ? ILCA.cielReglages.nuagesBas : 1), 0, 1), S.clamp(k.moyen || 0, 0, 1), S.clamp(k.haut || 0, 0, 1), S.clamp(k.convection != null ? k.convection : 0.5, 0, 1));
     R.couv = c;
     for (const m of [R.skyMat, ...(R.waterMats || [])]) m.uniforms.uCouv.value = c;
     R.setHeure(R.heure != null ? R.heure : 14);   // recalcule lumière, brume et couleurs avec la couverture
@@ -1505,7 +1505,7 @@
       p.life = 0.4 + Math.random() * 0.5; p.taille = 0.1 + Math.random() * 0.18;
     });
     // 5) brise (> 18 nds) : embruns arrachés aux crêtes par le vent, autour du bateau et surtout devant la caméra
-    const ke = S.clamp((tws - 21) / 8, 0, 1) * 0.5;   // Charles 20/12 soir : les particules de la mer faisaient « collées » → rares, fines, au ras de l'eau
+    const ke = S.clamp((tws - 21) / 8, 0, 1) * 0.5 * ((ILCA.effetsMer && ILCA.effetsMer.embrunsCretes) || 0);   // Charles 20/12 soir : les particules de la mer faisaient « collées » → rares, fines, au ras de l'eau
     if (ke > 0) {
       const cy = camYaw != null ? camYaw : s.cap, cfx = Math.sin(cy), cfz = -Math.cos(cy);
       const nT = Math.floor(40 * Math.pow(ke, 1.3) * dt * 4 * qual + Math.random());
@@ -1660,7 +1660,7 @@
     V.root.rotation.set(Z.p, -Z.cap, -Z.th);
     V.volant.rotation.z = -Z.volant * 3 * Math.PI;   // 1,5 tour de chaque côté
     V.manette.rotation.x = -Z.gaz * 0.7;
-    for (const m of V.moteurs) { m.trim.rotation.x = -(Z.trim * 0.35 - 0.05); m.dir.rotation.y = -Z.volant * 0.45; }
+    for (const m of V.moteurs) { m.trim.rotation.x = -(Z.trim * 0.35 - 0.05); m.dir.rotation.y = Z.volant * 0.45; }   // virage à gauche : l'arrière des moteurs part à gauche (la poussée pousse le tableau arrière à droite)
     V.rotH += dt * (8 + 60 * Z.rpm) * (Z.gaz < -0.05 ? -1 : 1);
     for (const h of V.helices) h.rotation.z = V.rotH;
     // drapeau du juge (6 s)
@@ -1697,6 +1697,16 @@
     }
   };
   // repère au-dessus du bateau visé par le jury
+  // remorques du jury : segments [chef, accroche, bateau] posés sur l'eau, couleur ILCA.couleursJury.remorque
+  R.cordes = function (L, t) {
+    if (!R.cordeL) {
+      const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(6 * 16), 3));
+      R.cordeL = new T.LineSegments(g, new T.LineBasicMaterial({ color: (ILCA.couleursJury || {}).remorque || "#E8C547" })); R.cordeL.frustumCulled = false; R.scene.add(R.cordeL);
+    }
+    const a = R.cordeL.geometry.attributes.position, n = Math.min(16, L.length);
+    for (let i = 0; i < n; i++) { const c = L[i]; a.array.set([c[0], R.surface(c[0], c[1], t) + 0.45, c[1], c[2], R.surface(c[2], c[3], t) + 0.35, c[3]], i * 6); }
+    R.cordeL.geometry.setDrawRange(0, n * 2); a.needsUpdate = true; R.cordeL.visible = n > 0;
+  };
   R.marquerCible = function (s) {
     if (!R.cibleG) {
       const g = new T.Group(), mat = new T.MeshBasicMaterial({ color: ILCA.couleursJury.cible, transparent: true, opacity: 0.85, depthWrite: false });
@@ -1822,6 +1832,7 @@
   // Qualité graphique (data/qualite.js) : résolution, ombres, effets de l'eau, longues vagues, gerbes
   R.setQualite = function (nom) {
     const QS = ILCA.qualites || {}, tel = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
+    nom = ILCA.qualiteUnique || nom;   // Charles : une seule qualité, pas de choix
     const n = nom && nom !== "auto" && QS[nom] ? nom : (tel ? "moyenne" : "haute"), Q = QS[n];
     if (!Q || !R.renderer) return;
     R.qualite = n; R.Q = Q;
@@ -1838,7 +1849,7 @@
     nImg++;
     adapterResolution();
     // mer FFT (option « Vagues ») : grande cascade à chaque image, petite une image sur deux
-    const fft = (opts.mer || "fft") !== "classique";
+    const fft = true;   // Charles : toujours la mer FFT
     if (fft !== R.fftOn) { R.fftOn = fft; vvRef = null; }
     if (R.fftOn && R.ocean && R.ocean.ref) {
       R.ocean.A.calculer(t, R.ocean.lambda, dt); R.texFA.needsUpdate = true; R.texFAs.needsUpdate = true;

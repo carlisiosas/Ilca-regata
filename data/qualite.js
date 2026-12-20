@@ -1,10 +1,13 @@
 // =====================================================================
-// NIVEAUX DE QUALITÉ GRAPHIQUE — Options > Qualité (auto / basse / moyenne / haute).
+// NIVEAUX DE QUALITÉ GRAPHIQUE. Le jeu utilise toujours ILCA.qualiteUnique (plus de menu). Les autres niveaux restent pour essais.
 // « auto » : moyenne sur téléphone, haute sur ordinateur, puis la résolution s'adapte à la fluidité.
 // Priorité : 60 images/s sur iPhone. Chaque ligne dit ce que l'effet coûte.
 // =====================================================================
 window.ILCA = window.ILCA || {};
 ILCA.qualites = {
+  // UNIQUE (Charles 20/12 20h28 : plus de choix de qualité, toujours la mer FFT, un mode simple qui tourne partout)
+  // pas d'ombres portées, définition 1,25, eau QUAL 1 (sans reflets d'objets ni paillettes), 2 cascades FFT sur 3, gerbes allégées
+  unique: { resolutionMax: 1.25, ombres: 0, shader: 1, risees: 16, houleLarge: false, gerbes: 0.6, flocons: false, reflets: 0 },
   basse: {
     resolutionMax: 1,      // pixels par point d'écran (le plus gros gain sur iPhone)
     ombres: 0,             // ombres portées du bateau sur l'eau et le pont : coupées (une passe de rendu en moins)
@@ -22,3 +25,11 @@ ILCA.qualites = {
   // en plus pour une différence invisible sur un petit écran : c'était la « giga baisse de fps » sans gain).
   haute:   { resolutionMax: 2, resolutionMaxTel: 1.5, ombres: 2048, shader: 2, risees: 24, houleLarge: true, gerbes: 1, flocons: true, reflets: 0.5 }
 };
+
+// Effets propres à la mer (Charles 20/12 20h26 : « je ne veux plus d'effet sur l'eau à part ceux du bateau » : traînée,
+// sillage, gerbes, éclaboussures restent). 0 = coupé, 1 = comme avant (moutons, écume des crêtes, traînées de vent, embruns arrachés).
+ILCA.effetsMer = { ecume: 0, embrunsCretes: 0 };
+ILCA.qualiteUnique = "unique";
+// Ciel (Charles 20/12 20h35) : nuages bas (stratus, stratocumulus, cumulus) retirés, ils faisaient « beugés ».
+// Les grains et leur rideau de pluie restent. 1 = nuages bas comme avant.
+ILCA.cielReglages = { nuagesBas: 0 };

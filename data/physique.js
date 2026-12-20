@@ -84,6 +84,8 @@ ILCA.physique = {
   // --- Portant ---
   surfVitesseMin: 0.8,       // fraction de la vitesse de la vague à atteindre pour partir au surf [H]
   surfRaideurMin: 0.8,       // seules les vagues au moins aussi raides que 80 % de la plus raide portent le bateau (au largue aussi) [H]
+  penaliteDelai: 6,          // s : une pénalité non lancée par le joueur part toute seule (360° obligatoire, Charles 20/12)
+  polaireStricte: true,      // Charles 20/12 20h24 : vitesse = polaire exacte quelle que soit la mer (pas de perte ni de gain dans les vagues, surf compris)
   penteMontee: 0,            // part de la montée de vague qui freine (Charles 20/12 20h10 : les vagues ne ralentissent JAMAIS) [H]
   chocFrein: 0,              // part du choc d'étrave qui freine (0 : effets seulement) [H]
   penteDescente: 0.3,        // au portant hors surf, part de la descente de vague qui pousse (la montée ne freine presque plus : moyenne = polaire, Charles 20/12) [H]
@@ -166,3 +168,6 @@ ILCA.physique = {
   // --- Poids du marin ---
   effetPoidsPetitTemps: 0.0035 // perte de vitesse par kg au-dessus du poids de référence, en petit temps [H]
 };
+
+// Volumes des sons d'eau (0 = coupé). Charles 20/12 : le son de l'eau était horrible → doux et bas.
+ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35 };

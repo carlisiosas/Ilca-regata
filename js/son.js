@@ -20,8 +20,8 @@
       S.ventG = ctx.createGain(); S.ventG.gain.value = 0;
       bruit().connect(S.ventF); S.ventF.connect(S.ventG); S.ventG.connect(S.master);
       // eau le long de la coque
-      S.eauF = ctx.createBiquadFilter(); S.eauF.type = "highpass"; S.eauF.frequency.value = 900;
-      S.eauF2 = ctx.createBiquadFilter(); S.eauF2.type = "lowpass"; S.eauF2.frequency.value = 4500;
+      S.eauF = ctx.createBiquadFilter(); S.eauF.type = "highpass"; S.eauF.frequency.value = 150;
+      S.eauF2 = ctx.createBiquadFilter(); S.eauF2.type = "lowpass"; S.eauF2.frequency.value = 800;
       S.eauG = ctx.createGain(); S.eauG.gain.value = 0;
       bruit().connect(S.eauF); S.eauF.connect(S.eauF2); S.eauF2.connect(S.eauG); S.eauG.connect(S.master);
       // faseyement
@@ -47,15 +47,17 @@
     S.ventG.gain.setTargetAtTime(Math.min(0.5, (aws / 22) ** 2 * 0.5), now, 0.15);
     S.ventF.frequency.setTargetAtTime(300 + aws * 28, now, 0.2);
     const v = b.v / 0.514;
-    S.eauG.gain.setTargetAtTime(Math.min(0.35, (v / 7) ** 2 * 0.35), now, k);
-    S.eauF.frequency.setTargetAtTime(700 + v * 120, now, 0.2);
+    // eau le long de la coque (Charles 20/12 : « horrible ») : souffle doux et grave qui ondule, bien plus bas qu'avant
+    const VS = ILCA.volumesSon || {}, ond = 0.7 + 0.3 * Math.sin(t * 1.3) * Math.sin(t * 0.37 + 1);
+    S.eauG.gain.setTargetAtTime(Math.min(1, (v / 7) ** 2) * (VS.eau != null ? VS.eau : 0.07) * ond, now, k);
+    S.eauF2.frequency.setTargetAtTime(600 + v * 70, now, 0.3);
     const fas = Math.max(0, Math.min(1, (7 - b.incidence) / 7)) * Math.min(1, aws / 6);
     const flap = Math.pow(0.5 + 0.5 * Math.sin(t * 2 * Math.PI * (6 + aws * 0.25)), 3);
     S.fasG.gain.setTargetAtTime(fas * flap * 0.45, now, 0.02);
-    if (S.surfG) { S.surfG.gain.setTargetAtTime(Math.min(1, b.surf || 0) * Math.min(0.5, v / 18), now, 0.12); S.surfF.frequency.setTargetAtTime(900 + v * 90, now, 0.2); }
+    if (S.surfG) { S.surfG.gain.setTargetAtTime(Math.min(1, b.surf || 0) * Math.min(1, v / 18) * (VS.surf != null ? VS.surf : 0.12), now, 0.12); S.surfF.frequency.setTargetAtTime(450 + v * 40, now, 0.2); }
     if (b.choc > 0.35 && t - S.dernierChoc > 0.35) {
       S.dernierChoc = t;
-      const g = S.chocG.gain; g.cancelScheduledValues(now); g.setValueAtTime(Math.min(0.9, b.choc * 0.7), now); g.exponentialRampToValueAtTime(0.0001, now + 0.25);
+      const g = S.chocG.gain; g.cancelScheduledValues(now); g.setValueAtTime(Math.min(1, b.choc) * (VS.choc != null ? VS.choc : 0.35), now); g.exponentialRampToValueAtTime(0.0001, now + 0.25);
     }
   };
   // corne du comité : n coups

@@ -199,8 +199,20 @@
 
   const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
   // état envoyé au serveur 10 fois par seconde
+  // REMORQUAGE (Charles) : le bateau s est tiré par chef (le semi-rigide, ou le bateau devant lui dans le train),
+  // au bout d'une remorque de longueur corde accrochée à arr mètres derrière le chef. Partagé jeu / serveur.
+  function remorquer(s, chef, dt, arr, corde) {
+    const ax = chef.x - Math.sin(chef.cap) * arr, az = chef.z + Math.cos(chef.cap) * arr;
+    const capV = Math.atan2(ax - s.x, -(az - s.z));
+    let dc = capV - s.cap; while (dc > Math.PI) dc -= 2 * Math.PI; while (dc < -Math.PI) dc += 2 * Math.PI;
+    s.cap += dc * Math.min(1, dt * 2.5);
+    const x0 = s.x, z0 = s.z, bx = s.x + Math.sin(s.cap) * 2, bz = s.z - Math.cos(s.cap) * 2, d = Math.hypot(ax - bx, az - bz);
+    if (d > corde) { const k = (d - corde) / d; s.x += (ax - bx) * k; s.z += (az - bz) * k; }
+    if (dt > 0) { s.vx = (s.x - x0) / dt; s.vz = (s.z - z0) / dt; s.v = Math.hypot(s.vx, s.vz); s.sog = s.v; }
+    s.ecoute = 0; s.barre = 0; s.th = (s.th || 0) * 0.9; s.thd = 0; s.omega = 0; s.surf = 0; s.remorque = true;
+  }
   function etatReseau(Z) { return [r2(Z.x), r2(Z.z), r3(Z.cap), r2(Z.v), r2(Z.trim), r2(Z.gaz), r2(Z.volant), Z.drapeau || 0]; }
   function lireReseau(a) { return { x: +a[0] || 0, z: +a[1] || 0, cap: +a[2] || 0, v: +a[3] || 0, trim: clamp(+a[4] || 0, 0, 1), gaz: clamp(+a[5] || 0, -1, 1), volant: clamp(+a[6] || 0, -1, 1), drapeau: a[7] | 0 }; }
 
-  ILCA.semirigide = { creer, pas, suivre, merFormee, etatReseau, lireReseau };
+  ILCA.semirigide = { creer, pas, suivre, merFormee, etatReseau, lireReseau, remorquer };
 })(typeof window !== "undefined" ? window : globalThis);

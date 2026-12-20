@@ -396,7 +396,7 @@
     const fPoids = 1 - P.effetPoidsPetitTemps * (W - Pol.marinRef) * leger;
     // dérive : relevée = moins de traînée au portant, plus de dérive au près
     const dw = clamp((Math.abs(TWA) - 70) / 110, 0, 1), charge = clamp(Fh / 250, 0, 1.5), d = Rg.derive;
-    const fDerive = 1 - P.perteDeriveBasseAuPortant * clamp((d - 0.3) / 0.7, 0, 1) * dw - 0.35 * (1 - d) * (1 - d) * charge * (1 - dw);
+    const fDerive = 1 - P.perteDeriveBasseAuPortant * clamp((d - (1 - 0.7 * dw)) / 0.7, 0, 1) * dw - 0.35 * (1 - d) * (1 - d) * charge * (1 - dw);
     // position du marin : avancé au près, reculé au portant et dans la brise
     const pOpt = lerp(0.35, -0.5, clamp((Math.abs(TWA) - 50) / 110, 0, 1)) - 0.25 * clamp((vent.force - 12) / 8, 0, 1);
     const fPos = 1 - P.pertePosition * (Rg.position - pOpt) ** 2;
@@ -417,7 +417,12 @@
     const fRoul = 1 - 0.22 * clamp(B.roulis || 0, 0, 1) * clamp(Math.abs(B.thd) / 0.5, 0, 1);
     const fBtl = fRoul * (1 + (P.byTheLeeBonus || 0) * Math.sin(clamp((B.btl - 2) / 16, 0, 1) * Math.PI)) * (1 - (P.byTheLeePerte || 0) * Math.max(0, B.btl - 22));
     B.pompeK = Math.max(0, (B.pompeK || 0) - (P.pompageBoostBaisse || 0.25) * dt);
-    const vt = vPol * fBtl * (1 + (B.pompeK || 0)) * (1 + (P.surfGain || 0) * B.surf) * Math.pow(Prel, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
+    // POLAIRE STRICTE (Charles 20/12 20h24) : avec l'écoute auto, la vitesse est exactement celle de la polaire,
+    // quels que soient la mer, la houle, la gîte ou le roulis. Restent : l'angle au vent, la force du vent, les manœuvres,
+    // Choquer, le pompage, les réglages et le coup de barre.
+    const strict = P.polaireStricte && inp.assiste && !inp.choquer && !B.choque && !B.chavire && !croise;
+    const PrelV = strict ? 1 : Prel, fBtlV = strict ? fBtl / fRoul : fBtl;
+    const vt = vPol * fBtlV * (1 + (B.pompeK || 0)) * (1 + (strict ? 0 : (P.surfGain || 0)) * B.surf) * Math.pow(PrelV, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
     B.vCible = vt;
     // dans les vagues le vent apparent et la gîte font varier la vitesse cible à chaque vague : on la lisse,
     // le bateau garde son erre (Charles : jamais plus de 0,4 nd de perte en haut des vagues)
@@ -443,7 +448,7 @@
     const kD0 = P.penteDescente != null ? P.penteDescente + ((P.surfPente != null ? P.surfPente : 1) - P.penteDescente) * B.surf : 1;
     // montée : ne freine plus jamais ; descente : ne pousse qu'au portant (surf), pour que la moyenne reste la polaire
     const kD = kD0 * clamp((Math.abs(TWA) - 90) / 30, 0, 1);
-    F -= fGrav > 0 ? fGrav * (P.penteMontee || 0) : fGrav * kD;
+    if (!P.polaireStricte) F -= fGrav > 0 ? fGrav * (P.penteMontee || 0) : fGrav * kD;
     const pr = Math.max(0, tangage);
     const choc = P.chocVague * m * Math.max(0, B.v) * pr * (1 + 3 * pr) * (1 + 0.4 * Rg.position) * kV;
     F -= choc * (P.chocFrein || 0);   // l'étrave tape (effets, son, caméra) mais ne freine plus (Charles)
@@ -505,11 +510,13 @@
     B.derive = lw * R2D;
     const lat = B.coteBome * Math.tan(lw) * B.v;
     const cu = inp.courant || { x: 0, z: 0 };
-    B.vx = fx * B.v + sx * lat + c0.ux + cu.x; B.vz = fz * B.v + sz * lat + c0.uz + cu.z;
+    // vitesse orbitale des vagues : en polaire stricte elle ne fait ni varier la vitesse affichée ni le vent apparent
+    const kO = P.polaireStricte ? 0 : 1, oux = c0.ux * kO, ouz = c0.uz * kO;
+    B.vx = fx * B.v + sx * lat + oux + cu.x; B.vz = fz * B.v + sz * lat + ouz + cu.z;
     // jeu FUN (Charles) : le bateau avance plus vite que la réalité (facteurVitesse), sans toucher au vent apparent
     // ni aux réglages (la voile travaille à la vitesse « vraie »). Le courant n'est pas accéléré.
     const fV = B.fV = P.facteurVitesse || 1;
-    const gx = (fx * B.v + sx * lat + c0.ux) * fV + cu.x, gz = (fz * B.v + sz * lat + c0.uz) * fV + cu.z;
+    const gx = (fx * B.v + sx * lat + oux) * fV + cu.x, gz = (fz * B.v + sz * lat + ouz) * fV + cu.z;
     B.sog = Math.hypot(gx, gz);
     B.x += gx * dt; B.z += gz * dt;
   }

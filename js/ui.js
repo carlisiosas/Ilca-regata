@@ -334,7 +334,7 @@
   // ---------------- Options ----------------
   function options() {
     const o = ST.options;
-    $("o_regl").value = o.regl; $("o_mode").value = o.mode; $("o_mer").value = o.mer || "fft"; $("o_qualite").value = o.qualite || "auto"; $("o_son").checked = o.son; $("o_vib").checked = o.vibrations;
+    $("o_regl").value = o.regl; $("o_mode").value = o.mode; $("o_son").checked = o.son; $("o_vib").checked = o.vibrations;
     $("o_classt").checked = o.classementVisible; $("o_calib").checked = o.calib; $("o_langue").value = ST.profil.langue;
     seg("o_theme", o.theme || "auto", v => { o.theme = v; appliquerTheme(); ST.sauver(); });
     dessinePolaire();
@@ -347,7 +347,7 @@
   }
   $("bOptionsOk").onclick = () => {
     const o = ST.options;
-    o.regl = $("o_regl").value; o.mode = $("o_mode").value; o.mer = $("o_mer").value; o.qualite = $("o_qualite").value; if (ILCA.rendu && ILCA.rendu.setQualite) ILCA.rendu.setQualite(o.qualite); o.son = $("o_son").checked; o.vibrations = $("o_vib").checked;
+    o.regl = $("o_regl").value; o.mode = $("o_mode").value; o.mer = "fft"; o.son = $("o_son").checked; o.vibrations = $("o_vib").checked;
     o.classementVisible = $("o_classt").checked; o.calib = $("o_calib").checked;
     const lg = $("o_langue").value, chg = lg !== ST.profil.langue; ST.profil.langue = lg;
     ST.sauver(); majModes(); Pt.majSon(); if (chg) appliquerLangue();

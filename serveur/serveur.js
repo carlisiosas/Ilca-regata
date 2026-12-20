@@ -13,9 +13,9 @@ const path = require("path"), http = require("http"), fs = require("fs"), crypto
 const { WebSocketServer } = require("ws");
 
 const RACINE = path.join(__dirname, "..");
-const MODULES = ["data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js"]
+const MODULES = ["data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js"]
   .concat(fs.readdirSync(path.join(RACINE, "data")).filter(f => f.startsWith("relief-")).map(f => "data/" + f))
-  .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js"]);
+  .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/semirigide.js"]);
 for (const f of MODULES) require(path.join(RACINE, f));
 const ILCA = globalThis.ILCA, S = ILCA.sim;
 
@@ -120,9 +120,17 @@ function pasPartie(s) {
   ILCA.course.maj(C, dt, { dir: b0.dir, force: b0.force });
   while (C.evts.length) { const e = C.evts.shift(); if (e.k !== "fin" && e.txt) diffuser(s, { t: "evt", k: e.k, txt: e.txt }); }
   const now = Date.now();
+  // bateaux en remorque derrière un semi-rigide du jury : les bots suivent ici (les joueurs suivent chez eux)
+  const enRemorque = new Map(), R0 = ILCA.semirigideData.remorque || {};
+  for (const m of s.membres.values()) if (m.jury && m.semi && m.remorque && m.remorque.length) {
+    let chef = { x: m.semi[0], z: m.semi[1], cap: m.semi[2], v: m.semi[3] }, arr = R0.accrocheSemi || 3.3;
+    for (const id of m.remorque) { const b = p.bateaux.get(id); if (!b) continue; enRemorque.set(id, { chef, arr }); chef = b.s; arr = R0.accrocheVoilier || 2.1; }
+  }
   for (const b of p.bateaux.values()) {
     const sb = b.s, P = b.P;
-    if (b.bot) {
+    const rq = enRemorque.get(b.id);
+    if (rq && b.bot) { ILCA.semirigide.remorquer(sb, rq.chef, dt, rq.arr, R0.corde || 8); sb.evts.length = 0; ILCA.course.majBateau(C, P, sb, dt); }
+    else if (b.bot) {
       for (let k = 0; k < 3; k++) {   // bots : 3 sous-pas de 1/60 s (même pas que dans le jeu)
         const d2 = dt / 3, we = ventBateau(p, sb);
         const inp = ILCA.ia.piloter(b.I, sb, { C, P, vent: we, flotte: p.etats, t: p.t, dt: d2, estEau: p.estEau, modele: vent });
@@ -247,6 +255,14 @@ function recevoir(m, msg) {
         p.juryTxt.push("Drapeau rouge du jury pour " + nomB(p, b.id) + " : 360°.");
       } else if (!rouge && !b.bot) envoyer(s.membres.get(b.id), { t: "evt", k: "info", txt: "Drapeau vert du jury : pas de pénalité" });
       diffuser(s, { t: "drapeau", c: rouge ? "rouge" : "vert", cible: b.id, par: m.id });
+      break;
+    }
+    case "remorque": {   // le jury prend en remorque un ou plusieurs bateaux (ids dans l'ordre du train), ou largue tout (ids vide)
+      if (!p || !m.jury || !Array.isArray(msg.ids)) break;
+      const ids = [], R0 = ILCA.semirigideData.remorque || {};
+      for (const id of msg.ids.slice(0, R0.max || 6)) { const b = p.bateaux.get(id); if (b && !ids.includes(id)) ids.push(id); }
+      m.remorque = ids;
+      diffuser(s, { t: "remorque", par: m.id, ids });
       break;
     }
     case "verdict": if (p && m.jury) { const pr = p.protets.find(q => q.n === msg.n); if (pr) rendreVerdict(s, pr, !!msg.sanction, msg.sanction ? "360° imposé par le jury." : "Pas de sanction (jury)."); } break;

@@ -269,6 +269,12 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 #jCol button{height:44px;min-height:44px;border-radius:22px;display:flex;align-items:center;gap:8px;font-size:15px}
 #jCible{font-size:13px!important;max-width:42vw;white-space:nowrap}
 #jCibleT{overflow:hidden;text-overflow:ellipsis}
+#jListe{position:absolute;right:0;bottom:calc(100% + 8px);min-width:200px;max-height:58vh;overflow-y:auto;padding:6px;border-radius:18px;display:flex;flex-direction:column;gap:4px;z-index:5}
+#jListe[hidden]{display:none}
+#jListe button{height:38px;min-height:38px;border-radius:12px;font-size:14px;justify-content:space-between;padding:0 12px;background:transparent}
+#jListe button.on{background:var(--acc);color:var(--acc-ink)}
+#jListe small{opacity:.7}
+#jCol{position:relative}
 .dr{width:18px;height:13px;border-radius:2px;display:inline-block;box-shadow:inset 0 0 0 .5px var(--line)}
 .dr.r{background:var(--drRouge)}.dr.g{background:var(--drVert)}
 #bRouge{box-shadow:inset 0 0 0 1.5px var(--drRouge),0 6px 20px var(--shadow)}
@@ -394,6 +400,8 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
     <div id="jDroite">
       <div id="jCol">
         <button id="jCible" title="Bateau visé (N)"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span id="jCibleT"></span></button>
+        <div id="jListe" class="v" hidden></div>
+        <button id="bRemorque" title="Prendre en remorque les bateaux derrière le semi-rigide, ou larguer (G)"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h6M15 12h6"/><circle cx="12" cy="12" r="3"/><path d="M21 9v6M3 9v6"/></svg><span id="bRemorqueT" data-t="Remorquer">Remorquer</span></button>
         <button id="bRouge" title="Drapeau rouge : 360° (R)"><i class="dr r"></i><span data-t="Rouge">Rouge</span></button>
         <button id="bVert" title="Drapeau vert : pas de pénalité (V)"><i class="dr g"></i><span data-t="Vert">Vert</span></button>
       </div>
@@ -432,7 +440,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.22</small></h1>
+      <h1>Régate ILCA<small>v1.23</small></h1>
       <p id="accSous"></p>
       <p id="accProfil"></p>
     </div>
@@ -523,8 +531,6 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <label class="f" hidden><span data-t="Affichage">Affichage</span> <select id="o_mode"><option value="aide" data-t="Aide (vitesse, girouette, laylines)">Aide (vitesse, girouette, laylines)</option><option value="expert" data-t="Expert (penons et compas)">Expert (penons et compas)</option></select><span></span></label>
       <label class="f"><span data-t="Apparence">Apparence</span> <span class="seg" id="o_theme"><button data-v="auto" data-t="Auto">Auto</button><button data-v="clair" data-t="Clair">Clair</button><button data-v="sombre" data-t="Sombre">Sombre</button></span><span></span></label>
       <label class="f"><span data-t="Plein écran">Plein écran</span> <button class="bPlein" type="button" data-t="Plein écran">Plein écran</button><span></span></label>
-      <label class="f"><span data-t="Qualité">Qualité</span> <select id="o_qualite"><option value="auto" data-t="Auto (conseillé)">Auto (conseillé)</option><option value="basse" data-t="Basse (plus fluide)">Basse (plus fluide)</option><option value="moyenne" data-t="Moyenne">Moyenne</option><option value="haute" data-t="Haute">Haute</option></select><span></span></label>
-      <label class="f"><span data-t="Vagues">Vagues</span> <select id="o_mer"><option value="fft" data-t="Mer FFT réaliste (conseillé)">Mer FFT réaliste (conseillé)</option><option value="classique" data-t="Classiques (plus léger)">Classiques (plus léger)</option></select><span></span></label>
       <label class="c"><input type="checkbox" id="o_son"> <span data-t="Son">Son</span></label>
       <label class="c"><input type="checkbox" id="o_vib"> <span data-t="Vibrations (téléphone)">Vibrations (téléphone)</span></label>
       <label class="c"><input type="checkbox" id="o_classt"> <span data-t="Classement en direct">Classement en direct</span></label>

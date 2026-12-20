@@ -91,13 +91,13 @@
       verre: "rgba(255,255,255,.72)", verreFort: "rgba(248,248,250,.86)", texte: "#1C1C1E", texte2: "#6E6E73",
       trait: "rgba(60,60,67,.16)", remplissage: "rgba(118,118,128,.12)", remplissageFort: "rgba(118,118,128,.22)",
       bouton: "#FFFFFF", ombre: "rgba(0,0,0,.12)", voile: "rgba(242,242,247,.25)", degrade: "rgba(255,255,255,.6)",
-      carteTerre: "rgba(120,130,105,.55)", carteTrait: "rgba(28,28,30,.55)"
+      carteTerre: "rgba(120,130,105,.55)", carteTrait: "rgba(28,28,30,.55)", carteParcours: "rgba(28,28,30,.45)"
     },
     sombre: {
       verre: "rgba(28,28,30,.58)", verreFort: "rgba(28,28,30,.84)", texte: "#FFFFFF", texte2: "rgba(235,235,245,.62)",
       trait: "rgba(235,235,245,.14)", remplissage: "rgba(118,118,128,.24)", remplissageFort: "rgba(118,118,128,.36)",
       bouton: "#FFFFFF", ombre: "rgba(0,0,0,.35)", voile: "rgba(0,0,0,.28)", degrade: "rgba(0,0,0,.55)",
-      carteTerre: "rgba(170,180,150,.55)", carteTrait: "rgba(255,255,255,.7)"
+      carteTerre: "rgba(170,180,150,.55)", carteTrait: "rgba(255,255,255,.7)", carteParcours: "rgba(255,255,255,.5)"
     }
   };
 
@@ -118,7 +118,7 @@
   ILCA.couleursJury = {
     coque: "#E9ECEE", boudin: "#3A3F44", pont: "#5E656B", console: "#F2F3F4", vitre: "#1C2833", moteur: "#1B1D1F",
     pilote: "#1D3F73", juge: "#D9480F", peau: "#E0B394", drapeauRouge: "#D7261E", drapeauVert: "#1FA84F",
-    pavillonJury: "#FFFFFF", texteJury: "#1D3F73", cible: "#E4570B", levier: "#9AA1A6", boitierManette: "#2A2E32"
+    pavillonJury: "#FFFFFF", texteJury: "#1D3F73", cible: "#E4570B", levier: "#9AA1A6", remorque: "#E8C547", boitierManette: "#2A2E32"
   };
 
   // ÉTALONNAGE (« look film ») : lumières un peu plus chaudes, ombres un peu plus froides, légère vignette.

@@ -1,0 +1,8 @@
+{
+  "name": "regate-ilca",
+  "private": true,
+  "description": "Régate ILCA : le jeu (GitHub Pages) et son serveur multijoueur (Railway ou tout hébergeur Node)",
+  "scripts": { "start": "node serveur/serveur.js" },
+  "dependencies": { "ws": "^8.18.0" },
+  "engines": { "node": ">=18" }
+}

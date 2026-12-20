@@ -1004,6 +1004,58 @@
   const unitCyl = (r0, r1, seg) => new T.CylinderGeometry(r0, r1 == null ? r0 : r1, 1, seg || 8);
 
   // o = { numero, nation, drapeau (couleurs), gilet (couleur), fantome }
+  // Fusion des pièces fixes d'un bateau : les maillages frères (même parent) qui partagent la même matière deviennent
+  // un seul maillage. Les pièces animées ou modifiées par le code (tout ce qui est rangé dans B ou B.M) ne sont pas touchées.
+  // Les petits détails restent à part (userData.detail) pour pouvoir les cacher au loin. Même rendu, moins d'appels de dessin.
+  function fusionnerStatiques(B) {
+    const garde = new Set();
+    const noter = v => { if (v && v.isObject3D) garde.add(v); else if (Array.isArray(v)) v.forEach(x => x && x.isObject3D && garde.add(x)); };
+    for (const v of Object.values(B)) { noter(v); if (v && !v.isObject3D && !Array.isArray(v) && typeof v === "object") Object.values(v).forEach(noter); }
+    B.root.updateMatrixWorld(true);
+    // matières identiques (souvent recréées pièce par pièce) : même lot ; la matière du gilet (changée plus tard) reste à part
+    const uid = x => x ? x.uuid : "", c = x => x ? x.getHex() : "";
+    const sigMat = m => m === B.matGilet ? m.uuid : [m.type, c(m.color), c(m.emissive), m.roughness, m.metalness, m.clearcoat, m.clearcoatRoughness, uid(m.map), uid(m.normalMap), uid(m.roughnessMap), uid(m.alphaMap),
+      m.transparent, m.opacity, m.side, m.flatShading, m.depthWrite, m.vertexColors, m.envMapIntensity, m.polygonOffset, m.alphaTest].join(";");
+    const lots = new Map(), ws = new T.Vector3();
+    B.root.traverse(q => {
+      if (!q.isMesh || q.isInstancedMesh || garde.has(q) || q.children.length || !q.visible || !q.parent || q.userData.base) return;
+      const g = q.geometry, m = q.material;
+      if (!g || !g.attributes.position || !g.attributes.normal || Array.isArray(m) || m.isShaderMaterial || q.morphTargetInfluences) return;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      q.getWorldScale(ws);
+      const detail = g.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z) < 0.22;
+      const attrs = Object.keys(g.attributes).sort().join(",");
+      const cle = q.parent.uuid + "|" + sigMat(m) + "|" + q.castShadow + q.receiveShadow + q.renderOrder + q.frustumCulled + "|" + detail + "|" + attrs;
+      if (!lots.has(cle)) lots.set(cle, { parent: q.parent, m, detail, liste: [] });
+      lots.get(cle).liste.push(q);
+    });
+    for (const L of lots.values()) {
+      if (L.liste.length < 2) { L.liste[0].userData.detail = L.detail; continue; }
+      const noms = Object.keys(L.liste[0].geometry.attributes);
+      const parts = L.liste.map(q => {
+        q.updateMatrix();
+        const g = (q.geometry.index ? q.geometry.toNonIndexed() : q.geometry.clone());
+        g.applyMatrix4(q.matrix);
+        if (q.matrix.determinant() < 0) {   // miroir : on retourne les triangles pour garder les bonnes faces
+          for (const k of noms) { const a = g.attributes[k], n = a.itemSize, arr = a.array; for (let i = 0; i < a.count; i += 3) for (let c = 0; c < n; c++) { const t = arr[(i + 1) * n + c]; arr[(i + 1) * n + c] = arr[(i + 2) * n + c]; arr[(i + 2) * n + c] = t; } }
+        }
+        return g;
+      });
+      const fus = new T.BufferGeometry();
+      for (const k of noms) {
+        const n = parts[0].attributes[k].itemSize, tot = parts.reduce((s, g) => s + g.attributes[k].count, 0), arr = new Float32Array(tot * n);
+        let o = 0; for (const g of parts) { arr.set(g.attributes[k].array, o); o += g.attributes[k].array.length; }
+        fus.setAttribute(k, new T.BufferAttribute(arr, n));
+      }
+      fus.computeBoundingSphere();
+      const q0 = L.liste[0], mesh = new T.Mesh(fus, L.m);
+      mesh.castShadow = q0.castShadow; mesh.receiveShadow = q0.receiveShadow; mesh.renderOrder = q0.renderOrder; mesh.frustumCulled = q0.frustumCulled;
+      mesh.userData.detail = L.detail;
+      for (const q of L.liste) L.parent.remove(q);   // (géométries parfois partagées : pas de dispose)
+      parts.forEach(g => g.dispose());
+      L.parent.add(mesh);
+    }
+  }
   function construireBateau(scene, o) {
     o = o || {};
     const root = new T.Group(); root.rotation.order = "YXZ";
@@ -1216,7 +1268,8 @@
     M.torse.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     // bout de réglage que le marin tire (cunningham, hale-bas, bordure) pendant l'animation
     B.tire = new T.Mesh(unitCyl(0.005), cordeR); B.tire.visible = false; root.add(B.tire);
-    B.M = M;
+    B.M = M; B.matGilet = gilet;
+    fusionnerStatiques(B);   // optimisation : pièces fixes de même matière fusionnées (beaucoup moins d'appels de dessin)
     if (o.fantome) root.traverse(q => {
       if (!q.isMesh) return;
       q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false;
@@ -1753,7 +1806,9 @@
     pj.position.set(0, 2.05, 2.55); root.add(pj);
     root.traverse(q => { if (q.isMesh && q.castShadow !== true && !q.material.transparent) q.castShadow = true; });
     R.scene.add(root);
-    return { root, M: { torse: pilote }, bobY: 0, volant, manette, moteurs, helices, bras, drapR, drapV, pj, semi: true, rotH: 0, tDrap: -9, coulDrap: 0, tGerbe: 0 };
+    const S = { root, M: { torse: pilote }, bobY: 0, volant, manette, moteurs, helices, bras, drapR, drapV, pj, semi: true, rotH: 0, tDrap: -9, coulDrap: 0, tGerbe: 0 };
+    fusionnerStatiques(S);
+    return S;
   }
   function pavillonCouleur(col) {
     const g = new T.PlaneGeometry(0.6, 0.4, 6, 1); g.translate(0.3, 0, 0);
@@ -1850,7 +1905,7 @@
     if (o && o.sansOmbre) V.root.traverse(q => { if (q.isMesh) q.castShadow = false; });
     // détails (poulies, bouts, accastillage, mains…) : cachés quand le bateau est loin (optimisation v1.25, beaucoup moins d'appels de dessin)
     V.details = []; V.root.updateMatrixWorld(true);
-    V.root.traverse(q => { if (!q.isMesh || q === V.voile || !q.visible) return; if (!q.geometry.boundingSphere) q.geometry.computeBoundingSphere(); const sc = q.getWorldScale(new T.Vector3()); if (q.geometry.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z) < 0.22) V.details.push(q); });
+    V.root.traverse(q => { if (!q.isMesh || q === V.voile || !q.visible) return; if (q.userData.detail != null) { if (q.userData.detail) V.details.push(q); return; } if (!q.geometry.boundingSphere) q.geometry.computeBoundingSphere(); const sc = q.getWorldScale(new T.Vector3()); if (q.geometry.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z) < 0.22) V.details.push(q); });
     V.detailsVus = true;
     R.flotte.push(V); return V;
   };
@@ -1877,7 +1932,7 @@
     if (!R.bateau) return;
     const m = R.bateau.voile.material; if (m.map) m.map.dispose(); m.map = texVoile(o); m.needsUpdate = true;
     R.bateau.o = Object.assign(R.bateau.o || {}, o);
-    if (o.gilet != null) R.bateau.M.torse.children.forEach(c => { if (c.material && c.material.color && c.geometry.type === "CylinderGeometry" && c.position.y > 0.3 && c.position.y < 0.4) c.material.color.set(o.gilet); });
+    if (o.gilet != null && R.bateau.matGilet) R.bateau.matGilet.color.set(o.gilet);
   };
 
   // =================================================================

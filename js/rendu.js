@@ -270,7 +270,7 @@
             if(cuv.x>0.&&cuv.y>0.&&cuv.x<1.&&cuv.y<1.){vec4 tc=texture2D(uCote,cuv);if(tc.r<.02){float L=clamp(tc.g*510.*8.,250.,1400.);lee=max(lee,1.-du/L);}}}
             gs-=lee*lee*.5*(.7+.6*ns(p*.02+wd*uT*.04));}
           #endif
-          float chopK=uChop*(1.+2.4*max(gs,0.)+1.7*min(gs,0.));
+          float chopK=uChop*(1.+.9*max(gs,0.)+1.7*min(gs,0.));   // risée : un peu plus de relief seulement (trop de pente = faces qui renvoient l'horizon clair = risées blanches)
           // petites rides de vent (orientées avec le vent) + irrégularités
           // détail : 4 couches de la texture de petites vagues, alignées sur le vent, qui défilent
           // uFlux : les petites rides défilent un peu plus vite que le bateau (sensation de vitesse, voulue)
@@ -350,16 +350,18 @@
           float cosV=max(dot(N,V),0.);
           float fr=.02+.98*pow(1.-cosV,5.);
           fr=mix(fr,min(fr,.6),smoothstep(500.,4000.,dist));
-          fr*=1.-.32*clamp(gs,0.,1.)+.18*clamp(-gs,0.,1.);   // risée : eau mate qui reflète moins le ciel (plus sombre) ; molle : plus brillante
+          float gR=smoothstep(0.,.4,gs),gM=smoothstep(0.,.4,-gs);   // une risée de +5 nds est déjà bien marquée
+          fr*=1.-.5*gR+.2*gM;
+          fr=mix(fr,min(fr,.16),gR);   // eau mate : plus de miroir de l'horizon dans la risée   // risée : eau mate qui reflète moins le ciel (plus sombre) ; molle : plus brillante (Charles : les risées doivent être foncées, pas blanches)
           vec3 Rf=reflect(-V,N);Rf.y=abs(Rf.y)+.02;
           vec3 Rn=normalize(Rf);vec3 skc=skyCol(Rn,uSun);
           // les nuages du ciel se reflètent (une seule couche de bruit : le reflet est flou de toute façon)
           #if QUAL>0
           {float clr=smoothstep(.5-.42*uCouv,.78-.2*uCouv,fbm(Rn.xz/(Rn.y+.08)*1.4+uNuage.xy))*smoothstep(0.,.18-.12*uCouv,Rn.y);
-           vec3 ncl=mix(mix(vec3(.95,.95,.96),uSolBas,uChaud*.45),vec3(.5,.52,.56),uCouv);skc=mix(skc,ncl,clr*.85);
+           vec3 ncl=mix(mix(vec3(.95,.95,.96),uSolBas,uChaud*.45),vec3(.5,.52,.56),uCouv);skc=mix(skc,ncl,clr*.6*(1.-.75*gR));
            vec2 qg=Rn.xz/(Rn.y+.08)*1.4+uNuage.xy;float grr=grainQ(qg,.5)*smoothstep(0.,.1,Rn.y);skc=mix(skc,vec3(.13,.14,.16),grr*.9);}
           #endif
-          vec3 sk=pow(skc,vec3(2.2));   // ciel en valeurs écran → linéaire (sinon reflets délavés)
+          vec3 sk=pow(skc,vec3(2.2))*(1.-.45*gR);   // ciel en valeurs écran → linéaire ; dans la risée les rides renvoient le ciel haut, plus sombre
           // ombre des nuages sur l'eau (le nuage est entre le soleil et ce point de la mer), elle avance avec le vent
           float ombre=0.;
           #if QUAL>0
@@ -370,7 +372,7 @@
           #endif
           // corps de l'eau : bleu profond, éclairci en crête quand le soleil passe à travers
           float sunUp=clamp(uSun.y*1.6,.25,1.);
-          vec3 body=uDeep*(.55+.6*sunUp)*(1.-.35*max(gs,0.)+.3*max(-gs,0.))*(1.-.45*ombre);
+          vec3 body=uDeep*(.55+.6*sunUp)*(1.-.4*gR+.25*gM)*(1.-.45*ombre);
           // près des côtes : eau peu profonde plus claire, fond deviné et caustiques qui dansent (distance à la terre)
           if(uCoteOn>.5){vec2 cuv=(p-uCoteP.xy)/uCoteP.zw;
             if(cuv.x>0.&&cuv.y>0.&&cuv.x<1.&&cuv.y<1.){float dC=texture2D(uCote,cuv).r*2550.,sh=1.-smoothstep(10.,200.,dC);
@@ -398,7 +400,7 @@
           float sd=max(dot(normalize(Rf),uSun),0.);
           // reflet du soleil : seulement sur sa vraie traînée (avant, chaque petite facette s'allumait = points blancs partout),
           // plus large quand la mer est formée, et une traînée dorée quand le soleil est bas
-          c+=(uSol*(pow(sd,mix(2600.,420.,rough))*5.+pow(sd,mix(160.,40.,rough))*.17)+uSolBas*pow(sd,18.)*uChaud*.55)*smoothstep(0.,.1,uSun.y)*(1.-.35*uCouv)*(1.-ombre);
+          c+=(uSol*(pow(sd,mix(2600.,420.,rough))*5.+pow(sd,mix(160.,40.,rough))*.17*(1.-.6*gR))+uSolBas*pow(sd,18.)*uChaud*.55)*smoothstep(0.,.1,uSun.y)*(1.-.35*uCouv)*(1.-ombre);
           // écume : crêtes qui déferlent, moutons dans la brise, traînées dans le lit du vent
           float fn=fbm(p*.55+wd*uT*.3);
           float crest=smoothstep(.84+.06*uFoam,.52,vJ+fn*.16);   // crêtes des grandes vagues qui déferlent (plus tôt dans la brise)
@@ -406,7 +408,7 @@
           // allongés le long de la crête (perpendiculaires au vent), bords nets et déchiquetés
           vec2 qm=vec2(dot(p,wd)*1.5,dot(p,wp)*.6)-vec2(uT*.9,0.);
           float mc=fbm(qm)+.22*ns(p*4.1+uT*.6)-.11,mv=fbm(p*.07-wp*uT*.02+3.7);
-          float seuil=.87-.2*uFoam-.08*max(gs,0.);   // Charles 23h47 : un peu moins de mousse
+          float seuil=.87-.2*uFoam-.03*max(gs,0.);   // Charles 23h47 : un peu moins de mousse
           float mm=mc*(.8+.4*mv);
           // dentelle : bulles et trous dans l'écume, plus dense au cœur
           float lace=smoothstep(.35,.65,ns(p*7.3+uT*.3)*.65+ns(p*15.7-uT*.2)*.35);
@@ -1510,7 +1512,7 @@
     R.sun.castShadow = Q.ombres > 0;
     if (Q.ombres > 0 && R.sun.shadow.mapSize.x !== Q.ombres) { R.sun.shadow.mapSize.set(Q.ombres, Q.ombres); if (R.sun.shadow.map) { R.sun.shadow.map.dispose(); R.sun.shadow.map = null; } }
     for (const m of R.waterMats) { if (m.defines.QUAL !== Q.shader || m.defines.NRIS !== Q.risees) { m.defines.QUAL = Q.shader; m.defines.NRIS = Q.risees; m.needsUpdate = true; } }
-    R.qualiteGerbes = Q.gerbes;
+    R.qualiteGerbes = Q.gerbes; R.qualiteRisees = Q.risees;
   };
   R.maj = function (s, t, dt, opts) {
     nImg++;
@@ -1585,7 +1587,10 @@
       const L = [], b = opts.risees.base ? opts.risees.base() : null, wd = b ? b.dir * Math.PI / 180 : 0, wx = -Math.sin(wd), wz = Math.cos(wd);
       for (const g of G.slice(0, 3)) { const gx = g.x0 + N.x, gz = g.z0 + N.z;
         L.push([gx + wx * g.r * 0.3, gz + wz * g.r * 0.3, g.r, 0.35 * g.I], [gx - wx * g.r * 1.4, gz - wz * g.r * 1.4, g.r * 1.18, -0.22 * g.I]); }
-      for (const p of P) { if (L.length >= 24) break; L.push([p.x, p.z, p.r, p.I * F(p)]); }
+      // les risées les plus proches d'abord (avant : les 24 premières de la liste, celles près du bateau pouvaient ne pas s'afficher)
+      const nq = Math.min(24, (R.qualiteRisees || 24)) - L.length, bx = s.x || 0, bz = s.z || 0;
+      const proches = P.map(p => [p, Math.max(0, Math.hypot(p.x - bx, p.z - bz) - p.r)]).sort((u, v) => u[1] - v[1]);
+      for (let i = 0; i < proches.length && i < nq; i++) { const p = proches[i][0]; L.push([p.x, p.z, p.r, p.I * F(p)]); }
       for (const m of R.waterMats) for (let i = 0; i < 24; i++) {
         const p = L[i]; m.uniforms.uG.value[i].set(p ? p[0] : 0, p ? p[1] : 0, p ? p[2] : 1, p ? p[3] : 0);
       }

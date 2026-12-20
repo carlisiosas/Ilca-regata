@@ -267,6 +267,24 @@
   $("bRecommencer").onclick = () => lancer(cfgCourant);
   $("bAbandon").onclick = () => { Pt.abandonner(); jouer(); };
   $("bPauseOptions").onclick = () => { menuPrec = "m_pause"; options(); };
+  // plein écran (Charles) : API Fullscreen sur PC, Android et iPad ; sur iPhone, Safari ne le permet pas pour une page :
+  // seule l'app installée sur l'écran d'accueil s'ouvre en plein écran (manifest display fullscreen)
+  const D = document, estPlein = () => !!(D.fullscreenElement || D.webkitFullscreenElement);
+  const estApp = () => navigator.standalone === true || matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
+  function majPlein() { document.querySelectorAll(".bPlein").forEach(b => { const k = estPlein() ? "Quitter le plein écran" : "Plein écran"; b.dataset.t = b.dataset.fr = k; b.textContent = T(k); b.hidden = estApp(); }); }
+  function pleinEcran() {
+    const el = D.documentElement;
+    if (estPlein()) { (D.exitFullscreen || D.webkitExitFullscreen).call(D); return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) {
+      try { const r = req.call(el, { navigationUI: "hide" }); if (r && r.then) r.then(() => { try { screen.orientation.lock("landscape").catch(() => {}); } catch (e) {} }).catch(() => Pt.bandeau(T("Plein écran refusé par le navigateur."), "info")); }
+      catch (e) { Pt.bandeau(T("Plein écran refusé par le navigateur."), "info"); }
+      return;
+    }
+    Pt.bandeau(T("Sur iPhone, Safari ne permet pas le plein écran d'une page. Installe le jeu : bouton Partager, puis « Sur l'écran d'accueil ». Il s'ouvrira en plein écran."), "info");
+  }
+  document.querySelectorAll(".bPlein").forEach(b => b.onclick = pleinEcran);
+  D.addEventListener("fullscreenchange", majPlein); D.addEventListener("webkitfullscreenchange", majPlein); majPlein();
   // Quitter : la partie est libérée (scène, flotte, parcours) et l'accueil retrouve son bateau au calme
   async function quitter() {
     if (ILCA.reseau && (ILCA.reseau.salon || ILCA.reseau.voulu)) { ILCA.reseau.envoyer({ t: "quitter" }); ILCA.reseau.deconnecter(); }
@@ -501,5 +519,5 @@
     $("bJuryRien").onclick = () => { ILCA.reseau.envoyer({ t: "verdict", n: m.n, sanction: false }); prochainJury(); };
   }
 
-  ILCA.ui = { pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger };
+  ILCA.ui = { pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger, lancer };
 })();

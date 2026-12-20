@@ -1310,7 +1310,8 @@
     const uS = s.tSurfCoup != null ? (s.t - s.tSurfCoup) : 9;
     if (uS >= 0 && uS < 0.75) B._pompe = Math.max(B._pompe, 1.4 * Math.sin(Math.PI * Math.min(1, uS / 0.75) ** 0.7));
     // puis il s'avance un peu dans le bateau pour faire plonger l'étrave et partir au surf, et revient
-    B._avance = uS >= 0.15 && uS < 2.4 ? Math.min(1, (uS - 0.15) / 0.35) * Math.min(1, (2.4 - uS) / 0.8) : 0;
+    const av = s.surfAvance && uS >= 0.15 ? 1 : 0;   // il reste avancé tout le surf, recule quand l'étrave enfourne
+    B._avance = (B._avance || 0) + (av - (B._avance || 0)) * Math.min(1, (av ? 4 : 2.5) * Math.max(0.005, (s.t - (B._tAv || s.t)) || 0.016)); B._tAv = s.t;
     const side = s.coteBome, b0 = (s.bomeVis - Math.sign(s.bomeVis) * Math.min(Math.abs(s.bomeVis) * 0.4, 16 * B._pompe)) * D2R;
     const F = s.forme || { depth: 0.1, twist: 8, draft: 0.45 };
     const vr = F.twist * D2R;

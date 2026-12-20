@@ -150,7 +150,7 @@
 
   // Parcours mouillé face au vent moyen. Si une marque tombe à terre ou trop près du bord,
   // le comité raccourcit le parcours (comme en vrai).
-  function creerCourse() {
+  function creerCourse(garderCentre) {
     const j = J, cfg = j.cfg, vent = j.vent;
     if (j.net) {
       const C = ILCA.course.creer(Object.assign({}, j.net.o)); C.t = j.net.cT; C.longueurReelle = j.net.o.longueurReelle;
@@ -164,7 +164,8 @@
     // de départ du lieu, un centre à ~distParcours m de la terre, de préférence avec la côte sur le côté du parcours
     let centre = j.lieu.depart || { x: 0, z: 0 };
     const CT = ILCA.physique.cote || {}, dVise = CT.distParcours || 520;
-    if (vent.R && dVise > 0 && j.mode !== "entr-bouee") {
+    if (garderCentre && j.centre) centre = j.centre;   // manche suivante : même zone de course (le comité remouille face au vent)
+    else if (vent.R && dVise > 0 && j.mode !== "entr-bouee") {
       const D = ILCA.vent.distCote, wr = wdir * Math.PI / 180, ux = Math.sin(wr), uz = -Math.cos(wr);
       let best = null, bs = 1e9;
       for (let r = 0; r <= 5400; r += 150) for (let a = 0; a < 360; a += r ? 15 : 360) {
@@ -193,9 +194,9 @@
     return C;
   }
   // Nouvelle procédure (entraînement aux départs) : même flotte, nouveau parcours face au vent
-  function nouvelleProcedure() {
+  function nouvelleProcedure(garderCentre) {
     const j = J;
-    creerCourse();
+    creerCourse(garderCentre);
     for (const e of j.flotte) { e.P = ILCA.course.inscrire(j.C, e.id, e.nom); e.s.fiche = e.P; e.s.fini = false; }
     j.A = ILCA.regles.creerArbitre(); j.incJoueur = null; j.protets = []; j.juryTxt = []; j.autreProt = null;
     j.stats.departMesure = false;
@@ -897,11 +898,57 @@
       if (j.nouveauRecord) ST.poserRecord(j.cle, P.arriveeT, j.tracePerso);
     }
     if (!j.mode.startsWith("entr")) ST.ajouterHisto({ d: Date.now(), mode: j.mode, lieu: j.cfg.lieu, place: r.place, code: r.code, n: C.flotte.length, t: P.arriveeT });
+    // régate en plusieurs manches enchaînées sur l'eau : entracte, le comité relance, classement général à la fin
+    const nbM = j.mode === "regate" ? (+j.cfg.manchesEau || 1) : 1;
+    if (nbM > 1) {
+      j.serieM = j.serieM || [];
+      j.serieM.push({ pts: Object.fromEntries(Object.entries(pts).map(([k, v]) => [k, { pts: v.pts, place: v.place, code: v.code }])), jury: j.juryTxt.slice() });
+      j.general = classementGeneral(j);
+      if (j.serieM.length < nbM) { entracte(j, nbM); return; }
+    }
     if (j.mode === "champ" && ST.champ) {
       ST.champ.manches.push({ lieu: j.cfg.lieu, pts: Object.fromEntries(Object.entries(pts).map(([k, v]) => [k, { pts: v.pts, code: v.code }])) });
       ST.sauverChamp();
     }
     ILCA.ui.resultats(j);
+  }
+
+  // Classement général des manches courues : somme des points, retrait de la plus mauvaise à partir de 4 manches
+  function classementGeneral(j) {
+    const M = j.serieM, ret = M.length >= 4 ? 1 : 0, ids = Object.keys(M[0].pts);
+    const L = ids.map(id => {
+      const p = M.map(m => (m.pts[id] || { pts: j.flotte.length + 1 }).pts), tri = p.slice().sort((a, b) => b - a);
+      const net = p.reduce((a, b) => a + b, 0) - tri.slice(0, ret).reduce((a, b) => a + b, 0);
+      return { id, p, net, codes: M.map(m => (m.pts[id] || {}).code || "") };
+    }).sort((a, b) => a.net - b.net || a.p[a.p.length - 1] - b.p[b.p.length - 1]);
+    L.forEach((l, i) => l.rang = i + 1); return L;
+  }
+  // Entre deux manches : le comité annonce la suivante ; on reste sur l'eau et on revient vers la ligne
+  function entracte(j, nbM) {
+    const pause = +j.cfg.pauseManches || 120, proc = (+j.cfg.procedure || 2) * 60;
+    j.entracte = { tDepart: j.t + Math.max(pause, proc + 10), proc, n: j.serieM.length + 1, nbM };
+    j.fini = false; j.attenteFin = true; j.accel = 1; j.tFin = 0;
+    ILCA.son.corne(1);
+    const r = j.serieM[j.serieM.length - 1].pts.moi || {};
+    bandeau(T("Manche") + " " + j.serieM.length + " : " + (r.place ? r.place + (r.place === 1 ? T("er") : T("e")) : r.code || "–") + " · " + T("le comité relance bientôt"), "info");
+    majEntracte(j);
+  }
+  function majEntracte(j) {
+    const E = j.entracte, el = $("entracte");
+    if (!E) { el.hidden = true; return; }
+    const reste = Math.max(0, E.tDepart - j.t);
+    if (reste <= E.proc + 0.5) {   // signal d'attention : nouvelle procédure, même zone, face au vent du moment
+      j.entracte = null; j.attenteFin = false; el.hidden = true;
+      nouvelleProcedure(true);
+      bandeau(T("Manche") + " " + E.n + " / " + E.nbM + " : " + T("signal d'attention"), "info");
+      return;
+    }
+    el.hidden = false;
+    $("entT").textContent = T("Manche") + " " + E.n + " / " + E.nbM + " · " + T("départ dans");
+    $("entC").textContent = Math.floor(reste / 60) + ":" + String(Math.floor(reste % 60)).padStart(2, "0");
+    const G = j.general || [], moi = G.find(l => l.id === "moi"), top = G.slice(0, 5);
+    if (moi && !top.includes(moi)) top.push(moi);
+    $("entTab").innerHTML = top.map(l => { const e = j.parId[l.id] || {}; return `<tr class="${l.id === "moi" ? "moi" : ""}"><td>${l.rang}</td><td>${e.numero || ""}</td><td>${(e.nom || "").slice(0, 14)}</td><td>${l.p.join(" + ")} = ${l.net}</td></tr>`; }).join("");
   }
 
   // ---------------------------------------------------------------
@@ -1265,7 +1312,7 @@
       else if (e.k === "rappelGeneral") { bandeau(txt); toast(T("Rappel général")); if (j.mode === "entr-depart") j.stats.departMesure = false; }
       else if (e.k === "ap" || e.k === "remouille") bandeau(txt, "info");
       else if (e.k === "premier") bandeau(txt, "info");
-      else if (e.k === "fin") { if (!j.mode.startsWith("entr") && !j.multi) finDeCourse(); }
+      else if (e.k === "fin") { if (!j.mode.startsWith("entr") && !j.multi && !j.attenteFin) finDeCourse(); }
       else if (txt) toast(txt);
     }
     if (C && C.version !== j.versionRendue) { j.versionRendue = C.version; R.setCourse(C); fondCle = ""; }
@@ -1290,8 +1337,7 @@
       if (e === "empannage" && !j.auto) { toast(T(B.btl > 0 || Math.abs(B.TWA) > 150 ? "Empannage involontaire !" : "Empannage !")); vibrer(120); }
       if (e === "surf") vibrer(25);
       if (e === "surfCoup") {   // bouton Surf : dire si le coup était bien placé
-        const m = B.surfMoment, tx = m === "parfait" ? "Surf !" : m === "tot" ? "Trop tôt" : m === "tard" ? "Trop tard" : "Pas de vague";
-        toast(T(tx)); vibrer(m === "parfait" ? [30, 40, 60] : 20);
+        vibrer(B.surfMoment === "parfait" ? [30, 40, 60] : 30);   // Charles : pas de message sur le timing
       }
       if ((e === "virement" || e === "empannage") && j.mode === "entr-virement") debutVirement(e);
       if ((e === "virement" || e === "empannage") && B.rollT != null) {
@@ -1308,7 +1354,8 @@
     // solo : la course finit à l'arrivée du joueur
     if (C && P && P.statut !== "course" && j.flotte.length === 1 && !j.fini && !j.mode.startsWith("entr") && !j.multi) { j.tFin += dtR; if (j.tFin > 1.5) finDeCourse(); }
     // les autres mettent trop longtemps : on arrête au bout de 2 min réelles accélérées
-    if (j.accel > 1 && !j.fini && !j.multi) { j.tFin += dtR; if (j.tFin > 90) finDeCourse(); }   // filet de sécurité : la ligne ferme 2 min après le premier (accéléré)
+    if (j.accel > 1 && !j.fini && !j.multi && !j.attenteFin) { j.tFin += dtR; if (j.tFin > 90) finDeCourse(); }   // filet de sécurité : la ligne ferme 2 min après le premier (accéléré)
+    if (j.entracte) majEntracte(j);
     // entraînement aux départs : nouvelle procédure 20 s après le coup de canon
     if (j.mode === "entr-depart" && j.stats.departMesure && j.t > j.stats.tNouvelle) nouvelleProcedure();
   }

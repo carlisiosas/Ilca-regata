@@ -484,13 +484,19 @@
           q = clamp(1 - Math.abs(x - ideal) / tol, 0, 1) * (tangage < 0 ? 1 : 0.6);
           moment = q > 0.65 ? "parfait" : x > ideal ? "tot" : "tard";
         } else { q = SC.platQ != null ? SC.platQ : 0.3; moment = "plat"; }
-        B.surfQ = q; B.surfMoment = moment;
+        q = (SC.qMin != null ? SC.qMin : 0.6) + (1 - (SC.qMin != null ? SC.qMin : 0.6)) * q;   // Charles : facile, toujours une vraie accélération
+        B.surfQ = q; B.surfMoment = moment; B.surfAvance = 1;
         B.surfCoupK = Math.max(B.surfCoupK, gain * q);
         B.v += (SC.impulsion != null ? SC.impulsion : 0.35) * q;
         if (q > 0.5) { B.surf = Math.max(B.surf || 0, 0.9); B.surfPause = 0; B.surfDur = 0; }
         B.energie = Math.max(0, B.energie - (P.pompageEffort || 0));
         B.evts.push("surfCoup");
       }
+    }
+    // le marin reste avancé tant que le bateau surfe ; dès que l'étrave enfourne (elle plonge vite sous la moyenne), il recule tout seul
+    if (B.surfAvance) {
+      const enf = (B.pente - (B.penteMoy || 0)) < -0.75 * Math.max(B.penteEnv || 0, 0.01) && tangage < 0;
+      if (enf || B.chavire || (B.t - (B.tSurfCoup || -9) > 1.5 && (B.surf || 0) < 0.3 && (B.surfCoupK || 0) < 0.02)) B.surfAvance = 0;
     }
     // Manœuvres (Charles, jeu FUN). Sous rollVentMax : virement / empannage BASCULÉS. Le barreur fait gîter au vent,
     // la bôme passe, gros coup de contre-gîte : le bateau ressort sans perte (B.rollQ = 0), avec un gain si le joueur

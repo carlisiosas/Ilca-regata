@@ -82,7 +82,12 @@
   }
   function accueil(sansMontrer) {
     const p = ST.profil;
-    $("accProfil").textContent = p.nom + " · " + p.nation + " " + p.numero + " · " + p.serie;
+    // pseudo choisi directement à l'accueil (Charles 20/12 21h53) : pas besoin d'aller dans le profil
+    const ch = p.pseudoChoisi || p.nom !== "Moi", inp = $("accNom");
+    if (document.activeElement !== inp) inp.value = ch ? p.nom : "";
+    inp.placeholder = T("Ton pseudo");
+    inp.classList.toggle("vide", !inp.value.trim());
+    $("accProfil").textContent = p.nation + " " + p.numero + " · " + p.serie;
     $("accLieuT").textContent = nomLieu(ILCA.lieux[C.lieu] || ILCA.lieux.garda);
     $("accSous").textContent = sousTitre();
     const mo = momentDe(C.heure);
@@ -137,9 +142,22 @@
   }
   const itemMode = m => ({ ic: m, t: T(TITRES[m] || "Multijoueur"), s: T(SOUS[m]), off: m === "multi", f: () => lancerMode(m) });
   // 3 modes seulement (Charles) : Compétition contre 5-10 bots, Entraînement seul (conditions au choix), Multijoueur
+  // pseudo de l'accueil : enregistré à chaque frappe, demandé avant le multijoueur s'il est vide
+  const pseudoAcc = () => $("accNom").value.trim().slice(0, 16);
+  $("accNom").oninput = () => {
+    const v = pseudoAcc(); $("accNom").classList.toggle("vide", !v);
+    if (v) { ST.profil.nom = v; ST.profil.pseudoChoisi = true; ST.sauver(); }
+  };
+  $("accNom").onkeydown = e => { if (e.key === "Enter") $("accNom").blur(); e.stopPropagation(); };
+  $("accNom").onblur = () => { if (!pseudoAcc()) $("accNom").value = ""; };
+  const exigerPseudo = () => {
+    if (pseudoAcc() || ST.profil.pseudoChoisi) return true;
+    const i = $("accNom"); i.classList.add("vide"); i.focus(); return false;
+  };
   $("bRegater").onclick = () => prep("regate");
   $("bEntr").onclick = () => prep("chrono");
   $("bModes").onclick = () => {
+    if (!exigerPseudo()) return;
     const N = ILCA.reseau, ok = N && N.disponible(), pas = ok ? "" : " · " + T("serveur pas encore installé");
     feuille(T("Multijoueur"), [
       { ic: "rapide", t: T("Course rapide"), s: T(SOUS.rapide) + pas, off: !ok, f: () => multi(m => N.envoyer({ t: "rapide" })) },
@@ -221,6 +239,9 @@
     $("blocParcours").hidden = !["regate", "champ", "chrono", "multi"].includes(mode);
     $("blocFlotte").hidden = !["regate", "champ", "entr-depart", "multi"].includes(mode);
     $("blocChamp").hidden = mode !== "champ";
+    // régate en plusieurs manches enchaînées sur l'eau (Charles : 3 manches, 2 min entre deux par défaut)
+    $("blocManches").hidden = mode !== "regate";
+    [["manchesEau", 3], ["pauseManches", 120]].forEach(([k, d]) => { const el = $("p_" + k); if (C[k] == null) C[k] = d; el.value = String(C[k]); el.onchange = e => { C[k] = +e.target.value; ST.sauver(); }; });
     $("prepNote").textContent = mode === "chrono" ? (() => { const r = ST.record(ST.cleParcours(Object.assign({}, C, { serie: C.serie || ST.profil.serie }))); return r ? T("Record sur ce parcours") + " : " + Pt.fmtT1(r.t) : T("Pas encore de record sur ce parcours."); })() : "";
     prevision();
     montrer("m_prep");
@@ -324,7 +345,7 @@
   }
   $("bProfilOk").onclick = () => {
     const p = ST.profil;
-    p.nom = $("f_nom").value.trim().slice(0, 16) || "Moi";
+    p.nom = $("f_nom").value.trim().slice(0, 16) || "Moi"; if (p.nom !== "Moi") p.pseudoChoisi = true;
     p.numero = ($("f_numero").value.replace(/\D/g, "") || "206").slice(0, 6);
     p.nation = $("f_nation").value; p.poids = +$("f_poids").value; p.serie = $("f_serie").value;
     ST.sauver(); ILCA.rendu.setProfil(ST.visuelJoueur());
@@ -387,6 +408,19 @@
       $("resTitre").textContent = T(j.mode === "champ" ? "Manche" : "Résultats") + (j.mode === "champ" ? " " + ST.champ.manches.length + " / " + ST.champ.nb : "");
       const premier = Math.min(...C.flotte.filter(q => q.statut === "arrive" && !q.dsq).map(q => q.arriveeT));
       const rows = ILCA.course.classement(C).map(q => ({ q, r: pts[q.id] })).sort((a, b) => a.r.pts - b.r.pts || (a.q.arriveeT || 1e9) - (b.q.arriveeT || 1e9));
+      // régate en plusieurs manches sur l'eau : classement général d'abord, puis la dernière manche
+      if (j.general && j.serieM && j.serieM.length > 1) {
+        const G = j.general, nm = j.serieM.length, ret = nm >= 4 ? 1 : 0, gm = G.find(l => l.id === "moi");
+        $("resTitre").textContent = T("Classement général") + " · " + nm + " " + T("Manches").toLowerCase();
+        if (gm) h += `<p><b>${T("Tu finis") + " " + gm.rang + (gm.rang === 1 ? T("er") : T("e")) + " / " + G.length}</b> · ${gm.net} ${T("Points").toLowerCase()}</p>`;
+        h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th>${j.serieM.map((_, i) => `<th>M${i + 1}</th>`).join("")}<th>${T("Net")}</th></tr>` +
+          G.map(l => {
+            const q = C.flotte.find(x => x.id === l.id) || { nom: l.id }, pire = ret ? Math.max(...l.p) : null; let barre = !!ret;
+            return `<tr class="${l.id === "moi" ? "moi" : ""}"><td>${l.rang}</td><td>${ligneBateau(j, l.id)}</td><td>${q.nom}</td>` +
+              l.p.map((v, i) => { const t = (l.codes[i] || v); if (barre && v === pire) { barre = false; return `<td>(${t})</td>`; } return `<td>${t}</td>`; }).join("") + `<td><b>${l.net}</b></td></tr>`;
+          }).join("") + "</table>";
+        h += `<h2>${T("Manche")} ${nm}</h2>`;
+      }
       h += `<p><b>${r.place ? T("Tu finis") + " " + r.place + (r.place === 1 ? T("er") : T("e")) + " / " + C.flotte.length : T("Tu es classé") + " " + r.code}</b>${C.pavO ? " · " + T("pavillon O") : ""}</p>`;
       h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th><th>${T("Temps")}</th><th>${T("Écart")}</th><th>${T("Points")}</th></tr>` +
         rows.map(({ q, r }) => `<tr class="${q.id === "moi" ? "moi" : ""}"><td>${r.place || ""}</td><td>${ligneBateau(j, q.id)}</td><td>${q.nom}</td><td>${q.statut === "arrive" ? Pt.fmtT1(q.arriveeT) : ""}</td><td>${q.statut === "arrive" && !q.dsq && isFinite(premier) ? "+" + (q.arriveeT - premier).toFixed(0) + " s" : ""}</td><td>${r.pts}${r.code ? " " + r.code : ""}</td></tr>`).join("") + "</table>";

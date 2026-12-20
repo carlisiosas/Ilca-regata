@@ -118,6 +118,9 @@ body:not(.calib) #tele{display:none}
 .pv.S1{background:linear-gradient(90deg,#1f4fbf,#ffd400 60%,#1f4fbf)}
 .pv.O{background:linear-gradient(45deg,#ffd400 50%,#d11 50%)}
 .pv.B{background:#1f4fbf}
+#entracte{top:calc(56px + var(--st));left:50%;transform:translateX(-50%);min-width:220px;max-width:min(70vw,420px);border-radius:16px;padding:10px 14px;font-size:13px;text-align:center;pointer-events:none;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:var(--ink)}
+#entT{font-weight:700;font-size:14px}#entC{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0 6px}
+#entTab{width:100%;font-size:12px;border-collapse:collapse}#entTab td{padding:1px 4px;text-align:left}#entTab td:last-child{text-align:right}#entTab tr.moi{font-weight:700}
 #band{top:calc(100px + var(--st));left:50%;transform:translateX(-50%);max-width:min(64vw,560px);border-radius:16px;padding:8px 14px;font-size:13px;font-weight:600;text-align:center;pointer-events:none;
  background:var(--bad);color:#fff;box-shadow:0 8px 24px var(--shadow);animation:pop .5s var(--spring)}
 #band.info{background:var(--glass2);color:var(--ink);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
@@ -337,7 +340,14 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 #accBas h1{margin:0;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:-.025em}
 #accBas h1 small{font-size:14px;font-weight:600;letter-spacing:0;color:var(--ink2);margin-left:6px;vertical-align:middle}
 #accSous{margin:6px 0 0;font-size:15px;line-height:1.4;color:var(--ink2)}
-#accProfil{margin:2px 0 0;font-size:13px;color:var(--ink2)}
+#accPseudo{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:13px;color:var(--ink2)}
+#accPseudo .i{width:16px;height:16px;flex:none}
+#accNom{font:inherit;font-size:16px;font-weight:600;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:6px 10px;width:150px;outline:none;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+#accNom::placeholder{color:rgba(255,255,255,.7);font-weight:500}
+#accNom:focus{border-color:#fff;background:rgba(255,255,255,.24)}
+#accNom.vide{border-color:var(--accent,#ff9500);animation:pulsePseudo 1.6s ease-in-out infinite}
+@keyframes pulsePseudo{50%{box-shadow:0 0 0 4px rgba(255,149,0,.35)}}
+#accProfil{white-space:nowrap}
 #accBtns{display:flex;gap:10px;flex-wrap:wrap}
 #accMoment{right:calc(24px + var(--sr));bottom:calc(30px + var(--sb));-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);background:var(--glass);padding:3px;border-radius:13px;box-shadow:0 6px 20px var(--shadow),inset 0 0 0 .5px var(--line)}
 #accMoment button{height:34px;min-height:34px;padding:0 14px}
@@ -450,6 +460,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <div class="hud" id="toast"></div>
   <div class="hud jeu" id="contactFx" hidden data-t="CONTACT">CONTACT</div>
   <div class="hud jeu" id="band" hidden></div>
+  <div class="hud jeu" id="entracte" hidden><div id="entT"></div><div id="entC"></div><table id="entTab"></table></div>
   <div class="hud jeu" id="hailIn" hidden></div>
   <div class="hud v" id="rep" hidden>
     <button id="rPlay" class="petit" aria-label="Lecture / pause"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button id="rVit">×1</button>
@@ -471,9 +482,9 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.26</small></h1>
+      <h1>Régate ILCA<small>v1.27</small></h1>
       <p id="accSous"></p>
-      <p id="accProfil"></p>
+      <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
     <div id="accBtns">
       <button id="bReprendre" class="go" data-t="Reprendre" hidden>Reprendre</button>
@@ -523,6 +534,8 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       </details>
       <div id="blocFlotte">
       <label class="f"><span data-t="Adversaires">Adversaires</span> <input type="range" id="p_flotte" min="5" max="10" step="1"><output id="o_flotte"></output></label>
+      <div id="blocManches"><label class="f"><span data-t="Manches sur l'eau">Manches sur l'eau</span> <select id="p_manchesEau"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select><span></span></label>
+      <label class="f"><span data-t="Entre deux manches">Entre deux manches</span> <select id="p_pauseManches"><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option></select><span></span></label></div>
       <label class="f"><span data-t="Niveau">Niveau</span> <span class="seg" id="p_niveau"><button data-v="debutant" data-t="Débutant">Débutant</button><button data-v="club" data-t="Club">Club</button><button data-v="regatier" data-t="Régatier">Régatier</button></span><span></span></label>
       </div>
       <div id="blocChamp" hidden>

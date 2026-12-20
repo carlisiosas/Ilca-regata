@@ -118,7 +118,7 @@ ILCA.physique = {
 
   // --- Pompage et roll (règle 42) ---
   // bouton Surf (Charles 20/12 21h23) : au portant, au bon moment de la vague = petite accélération et départ au surf
-  surfCoup: { twaMin: 100, intervalle: 1.5, gain: 0.15, duree: 3, impulsion: 0.35, penteIdeale: -0.35, tolerance: 0.55, raideMin: 0.015, platQ: 0.15 },
+  surfCoup: { twaMin: 100, intervalle: 3.5, gain: 0.22, duree: 4, impulsion: 0.55, penteIdeale: -0.35, tolerance: 0.7, raideMin: 0.015, platQ: 0.15, qMin: 0.6 },   // 20/12 21h48 Charles : plus facile, vraie accélération même si le timing est moyen
   // gain : vitesse cible en plus (fraction) au coup parfait, qui retombe en duree s ; impulsion : m/s gagnés d'un coup ;
   // penteIdeale : moment idéal (pente de la coque / pente max de la vague, négatif = l'arrière se soulève) ; platQ : effet sans vague [H]
   pompageGain: 0.6,          // m/s gagnés par coup d'écoute (jeu FUN : effet énorme, surtout au portant et dans le petit temps) [H]

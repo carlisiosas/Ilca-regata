@@ -329,7 +329,7 @@
             vec2 sb=(texture2D(uFB,p/uFQ.x).rg*2.-1.)*uFQ.y;
             vec2 sc=(texture2D(uFCs,p/uFR.x).rg*2.-1.)*uFR.z;
             sF=(sa+sc+sb*(.4+.3*chopK)*(1.+1.2*max(gs,0.)-.5*max(-gs,0.)))*(1.-.35*slick);
-            fJ=smoothstep(.06,.85,texture2D(uFA,p/uFP.x).a)*smoothstep(.12,.55,uFoam);
+            fJ=smoothstep(.2,.9,texture2D(uFA,p/uFP.x).a)*smoothstep(.3,.8,uFoam)*.7;
           }
           float kD=1.+1.3*smoothstep(25.,700.,dist);   // compense l'écrasement en perspective : la mer garde son relief jusqu'à l'horizon
           // au large (anneaux) : les vagues trop courtes pour la grille sont recalculées au pixel,
@@ -425,7 +425,7 @@
           float foam=clamp(fFFT+(crest*(.2+.8*uFoam)*(.25+.75*lace)*.4+trainees)*(.45+.55*tex)+moutons*.45*(.3+.7*lace)*(.75+.25*tex),0.,1.)*(.4+.6*fade);
           // écume du sillage : se défait en dentelle en vieillissant (la valeur baisse, les trous s'agrandissent)
           float bul=smoothstep(.25,.75,ns(p*3.3+uT*.12)*.6+ns(p*9.1-uT*.25)*.4);
-          float fTr=smoothstep(.04,.38,trF)*(.3+.7*bul)*(.55+.45*lace)+fK*(.5+.5*lace);
+          float fTr=(smoothstep(.06,.45,trF)*(.3+.7*bul)*(.55+.45*lace)+fK*(.5+.5*lace))*.85;
           foam=max(foam,clamp(fTr,0.,1.));
           c=mix(c,uEcume*(.75+.25*sunUp),foam*.9);
           // brume vers l'horizon

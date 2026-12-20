@@ -55,18 +55,19 @@ ILCA.physique = {
   barreExpo: 1.8,            // curseur de barre : >1 = plus fin près du centre (petites corrections faciles), 1 = linéaire
 
   // --- Dérive (côté) ---
-  derivePres: 2.2,           // degrés de dérive au près à vitesse normale [H]
-  deriveMax: 9,              // degrés de dérive maxi, même lent ou dérive relevée [H]
+  derivePres: 1.0,           // degrés de dérive au près à vitesse normale (Charles 2026-12-20 : trop de dérive au près, avant 2.2)
+  deriveMax: 4,              // degrés de dérive maxi, même lent ou dérive relevée (avant 9)
+  deriveVitesseMin: 2.0,     // m/s : en dessous, la dérive ne grandit plus (après un virement ou une vague, le bateau ne glisse plus de côté)
 
   // --- Dévent (jeu FUN, Charles) : zone de vent perturbé derrière / sous le vent de chaque voile, dans l'axe du vent apparent ---
   devent: { longueur: 20, perte: 0.42, largeur: 1.8, ouverture: 0.2, refus: 6 },   // m, part du vent perdue au cœur, m, m par m, degrés
 
   // --- Vagues ---
-  effetPenteVague: 0.5,      // part de la gravité ressentie dans la pente (monter freine, descendre accélère / surf) [H]
+  effetPenteVague: 0.35,     // (Charles 2026-12-20 : on s'arrête trop en montant les vagues au près, avant 0.5) part de la gravité ressentie dans la pente (monter freine, descendre accélère / surf) [H]
   fluxEau: 0.6,              // image seulement : les petites rides défilent 60 % plus vite que le bateau (sensation de vitesse ; 0 = réaliste)
-  vagueVitesseMin: 0.72,     // dans les vagues, le bateau ne descend pas sous 72 % de sa vitesse cible à cause d'elles (Charles : « même si t'es pas pixel, tu avances »)
+  vagueVitesseMin: 0.86,     // dans les vagues, le bateau ne descend pas sous 86 % (avant 72 %) de sa vitesse cible à cause d'elles (Charles : « même si t'es pas pixel, tu avances »)
   decelMaxPortant: 0.45,     // m/s² : au portant le bateau ne ralentit jamais plus vite que ça (fin de surf, bas de vague : il glisse au lieu de s'arrêter)
-  chocVague: 0.12,           // perte quand l'étrave tape dans la vague (plus grand = ça tape plus) [H]
+  chocVague: 0.08,           // (avant 0.12) perte quand l'étrave tape dans la vague (plus grand = ça tape plus) [H]
   ventCreteVague: 0.15,      // vent en plus par mètre au-dessus du niveau moyen (rafale en haut de vague) [H]
   roulisVague: 0.6,          // part de la pente latérale de la vague que la coque suit en gîte [H]
   byTheLeeMax: 38,           // degrés de fausse panne (vent apparent) avant l'empannage involontaire ; avant, on n'empanne que sur commande (Charles) [H]

@@ -208,7 +208,11 @@
     rng("p_heure", "heure", "o_heure", Pt.fmtH);
     const majMoment = () => seg("p_moment", momentDe(C.heure), v => { C.heure = ILCA.momentsJournee[v].heure; $("p_heure").value = C.heure; $("o_heure").textContent = Pt.fmtH(C.heure); majCurseur($("p_heure")); sv(); });
     majMoment(); $("p_heure").addEventListener("change", majMoment); rng("p_force", "force", "o_force", v => v + " " + T("nds")); rng("p_dir", "dir", "o_dir", fmtDir);
-    rng("p_flotte", "flotte", "o_flotte", v => v);
+    // multi : de 0 à 9 bots en plus des joueurs (Charles) ; compétition : 5 à 10 adversaires
+    { const el = $("p_flotte"), multiM = mode === "multi"; el.min = multiM ? 0 : 5; el.max = multiM ? 9 : 10;
+      if (multiM && C.botsMulti == null) C.botsMulti = 3;
+      const lab = el.parentNode.querySelector("span"); lab.dataset.fr = lab.dataset.t = multiM ? "Bots en plus des joueurs" : "Adversaires"; lab.textContent = T(lab.dataset.t);
+      rng("p_flotte", multiM ? "botsMulti" : "flotte", "o_flotte", v => v); majCurseur(el); }
     seg("p_serie", C.serie || ST.profil.serie, v => { C.serie = v; ST.sauver(); });
     seg("p_niveau", C.niveau, v => { C.niveau = v; ST.sauver(); });
     [["parcours", String], ["tours", Number], ["longueur", Number], ["procedure", Number], ["pavillon", String], ["O", String]].forEach(([k, f]) => {
@@ -225,7 +229,7 @@
   $("bPartir2").onclick = () => $("bPartir").click();
   $("bPartir").onclick = () => {
     const cfg = Object.assign({}, C, { mode: modePrep, serie: C.serie || ST.profil.serie });
-    if (modePrep === "multi") { multi(() => ILCA.reseau.envoyer({ t: "creer", cfg: Object.assign({}, cfg, { bots: Math.min(9, C.flotte || 0) }) })); return; }
+    if (modePrep === "multi") { multi(() => ILCA.reseau.envoyer({ t: "creer", cfg: Object.assign({}, cfg, { bots: Math.max(0, Math.min(9, C.botsMulti != null ? C.botsMulti : 3)) }) })); return; }
     if (modePrep === "champ") {
       if (!ST.champ || ST.champ.manches.length >= ST.champ.nb) nouveauChamp(+$("p_manches").value);
       cfg.adversaires = ST.champ.adversaires; cfg.flotte = ST.champ.adversaires.length; cfg.niveau = ST.champ.niveau;
@@ -281,8 +285,9 @@
       catch (e) { Pt.bandeau(T("Plein écran refusé par le navigateur."), "info"); }
       return;
     }
-    Pt.bandeau(T("Sur iPhone, Safari ne permet pas le plein écran d'une page. Installe le jeu : bouton Partager, puis « Sur l'écran d'accueil ». Il s'ouvrira en plein écran."), "info");
+    $("m_plein").hidden = false;   // iPhone : pas d'API plein écran, on explique l'installation sur l'écran d'accueil
   }
+  $("bPleinOk").onclick = () => { $("m_plein").hidden = true; };
   document.querySelectorAll(".bPlein").forEach(b => b.onclick = pleinEcran);
   D.addEventListener("fullscreenchange", majPlein); D.addEventListener("webkitfullscreenchange", majPlein); majPlein();
   // Quitter : la partie est libérée (scène, flotte, parcours) et l'accueil retrouve son bateau au calme

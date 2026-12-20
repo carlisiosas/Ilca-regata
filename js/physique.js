@@ -473,7 +473,7 @@
     if (B.cap > Math.PI) B.cap -= 2 * Math.PI; if (B.cap < -Math.PI) B.cap += 2 * Math.PI;
 
     // --- dérive latérale ---
-    const lw = clamp(P.derivePres * D2R * (Math.max(0, Fh) / 290) * (2.4 / Math.max(B.v, 1.2)) / (0.4 + 0.6 * d), 0, (P.deriveMax || 9) * D2R);
+    const lw = clamp(P.derivePres * D2R * (Math.max(0, Fh) / 290) * (2.4 / Math.max(B.v, P.deriveVitesseMin || 1.2)) / (0.4 + 0.6 * d), 0, (P.deriveMax || 9) * D2R);
     B.derive = lw * R2D;
     const lat = B.coteBome * Math.tan(lw) * B.v;
     const cu = inp.courant || { x: 0, z: 0 };

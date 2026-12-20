@@ -121,7 +121,7 @@
     const d = this.L / N, eD = 127 / this.echD, eS = 127 / this.echS;
     const tA = this.texA, tB = this.texB, J = this.jac, hh = this.h, dx = this.dx, dz = this.dz, sx = this.sx, sz = this.sz;
     // écume qui s'accumule là où la vague se replie, puis se dissout en quelques secondes (au lieu de clignoter)
-    const M = this.mousse || (this.mousse = new Float32Array(N * N)), dec = Math.exp(-(dtFondu || 0.016) / (this.vieMousse || 2.6)), sJ = this.seuilJ || 0.74;
+    const M = this.mousse || (this.mousse = new Float32Array(N * N)), dec = Math.exp(-(dtFondu || 0.016) / (this.vieMousse || 1.6)), sJ = this.seuilJ || 0.42;   // seulement là où la vague se replie vraiment (avant 0,74 : nappes blanches partout dans la brise)
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const id = j * N + i, ip = j * N + ((i + 1) % N), im = j * N + ((i + N - 1) % N), jp = ((j + 1) % N) * N + i, jm = ((j + N - 1) % N) * N + i;
       const jxx = 1 + (dx[ip] - dx[im]) / (2 * d), jzz = 1 + (dz[jp] - dz[jm]) / (2 * d), jxz = (dx[jp] - dx[jm]) / (2 * d);

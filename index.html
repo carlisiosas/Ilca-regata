@@ -257,6 +257,35 @@ details.plus[open] summary::after{transform:rotate(45deg)}
 #salonListe .pl{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}#salonListe .pl .n{flex:1}#salonListe .pl small{color:var(--ink2)}
 #salonListe .pl .pt{width:8px;height:8px;border-radius:50%;background:var(--ink2)}#salonListe .pl .pt.on{background:var(--acc)}
 #salonListe .pl button{padding:6px 12px;font-size:13px}#salonListe .pl button.on{background:var(--acc);color:var(--acc-ink)}
+/* jury : semi-rigide */
+body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,body.jury #portant,body.jury #hails,body.jury #tele{display:none!important}
+#juryHud{inset:0}
+#jVol{position:fixed;left:calc(var(--m) + var(--sl));bottom:calc(14px + var(--sb));width:88px;height:88px;pointer-events:none;opacity:.9}
+#jVolSvg{width:100%;height:100%;fill:none;stroke:var(--ink);stroke-width:7;stroke-linecap:round;filter:drop-shadow(0 2px 6px var(--shadow))}
+#jVolSvg .rep{stroke:var(--acc)}
+#jDroite{position:fixed;right:calc(var(--m) + var(--sr));bottom:calc(14px + var(--sb));display:flex;gap:10px;align-items:flex-end;pointer-events:none}
+#jDroite>*{pointer-events:auto}
+#jCol{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#jCol button{height:44px;min-height:44px;border-radius:22px;display:flex;align-items:center;gap:8px;font-size:15px}
+#jCible{font-size:13px!important;max-width:42vw;white-space:nowrap}
+#jCibleT{overflow:hidden;text-overflow:ellipsis}
+.dr{width:18px;height:13px;border-radius:2px;display:inline-block;box-shadow:inset 0 0 0 .5px var(--line)}
+.dr.r{background:var(--drRouge)}.dr.g{background:var(--drVert)}
+#bRouge{box-shadow:inset 0 0 0 1.5px var(--drRouge),0 6px 20px var(--shadow)}
+#bVert{box-shadow:inset 0 0 0 1.5px var(--drVert),0 6px 20px var(--shadow)}
+#jTrim{display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px;border-radius:26px}
+#jTrim button{width:40px;height:40px;min-height:40px;padding:0;border-radius:20px;background:var(--fill)}
+#jTrim button.on{background:var(--ink);color:var(--glass2)}
+#jTrim small{font-size:10px;color:var(--ink2);line-height:1}
+#jTrimJ{width:8px;height:min(15vh,64px);border-radius:4px;background:var(--fill);position:relative;overflow:hidden}
+#jTrimJ i{position:absolute;left:0;right:0;bottom:0;background:var(--ink);border-radius:4px}
+#jGaz{position:relative;width:64px;height:min(52vh,210px);border-radius:32px;touch-action:none}
+#jGaz .tk{position:absolute;left:30px;width:4px;top:22px;bottom:22px;border-radius:2px;background:var(--fill2)}
+#jGaz .mid{position:absolute;left:16px;right:16px;top:50%;height:2px;margin-top:-1px;background:var(--ink2)}
+#jGaz .th{position:absolute;left:17px;width:30px;height:30px;border-radius:50%;background:var(--knob);box-shadow:0 3px 10px rgba(0,0,0,.28)}
+#jGaz.av .th{background:var(--acc)}
+#jGaz .lbA,#jGaz .lbR{position:absolute;left:0;right:0;text-align:center;font-size:10px;font-weight:600;color:var(--ink2)}
+#jGaz .lbA{top:5px}#jGaz .lbR{bottom:5px}
 #juryPanel{position:absolute;left:50%;top:64px;transform:translateX(-50%);padding:12px 16px;border-radius:18px;max-width:min(92vw,460px);z-index:7;font-size:14px}
 #juryPanel .row{display:flex;gap:8px;margin-top:8px}
 #charg>div{padding:16px 26px;border-radius:22px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
@@ -355,6 +384,22 @@ details.plus[open] summary::after{transform:rotate(45deg)}
     <button id="bTack"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg><span id="bTackT" data-t="Virer">Virer</span></button>
     </div>
   </div>
+  <div class="hud jeu" id="juryHud" hidden>
+    <div id="jVol" aria-hidden="true"><svg id="jVolSvg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/><circle cx="50" cy="50" r="9"/><path d="M50 41V10M41.5 54.5L15 70M58.5 54.5L85 70"/><path class="rep" d="M50 10v8"/></svg></div>
+    <div id="jDroite">
+      <div id="jCol">
+        <button id="jCible" title="Bateau visé (N)"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span id="jCibleT"></span></button>
+        <button id="bRouge" title="Drapeau rouge : 360° (R)"><i class="dr r"></i><span data-t="Rouge">Rouge</span></button>
+        <button id="bVert" title="Drapeau vert : pas de pénalité (V)"><i class="dr g"></i><span data-t="Vert">Vert</span></button>
+      </div>
+      <div id="jTrim" class="v">
+        <button id="bTrimH" title="Trim : lever les moteurs (E)" aria-label="Lever les moteurs"><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+        <div id="jTrimJ"><i></i></div><small>Trim</small><small id="jTrimV"></small>
+        <button id="bTrimB" title="Trim : baisser les moteurs (D)" aria-label="Baisser les moteurs"><svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+      <div id="jGaz" class="v" aria-label="Manette des gaz"><span class="lbA">AV</span><div class="tk"></div><div class="mid"></div><div class="th"></div><span class="lbR">AR</span></div>
+    </div>
+  </div>
   <div class="hud" id="toast"></div>
   <div class="hud jeu" id="contactFx" hidden data-t="CONTACT">CONTACT</div>
   <div class="hud jeu" id="band" hidden></div>
@@ -379,7 +424,7 @@ details.plus[open] summary::after{transform:rotate(45deg)}
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.18.1</small></h1>
+      <h1>Régate ILCA<small>v1.19</small></h1>
       <p id="accSous"></p>
       <p id="accProfil"></p>
     </div>
@@ -570,6 +615,7 @@ details.plus[open] summary::after{transform:rotate(45deg)}
 <script src="data/lieux.js"></script>
 <script src="data/palette.js"></script>
 <script src="data/qualite.js"></script>
+<script src="data/semirigide.js"></script>
 <script src="data/reseau.js"></script>
 <script src="data/relief-garda.js"></script>
 <script src="data/relief-le-havre.js"></script>
@@ -579,6 +625,7 @@ details.plus[open] summary::after{transform:rotate(45deg)}
 <script src="js/vent.js"></script>
 <script src="js/son.js"></script>
 <script src="js/physique.js"></script>
+<script src="js/semirigide.js"></script>
 <script src="js/course.js"></script>
 <script src="js/regles.js"></script>
 <script src="js/ia.js"></script>

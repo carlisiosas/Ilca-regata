@@ -5,8 +5,8 @@
 // =====================================================================
 (function () {
   const ILCA = window.ILCA;
-  const VERSION = 1, RETARD = 0.15;   // s : on affiche les autres avec 150 ms de retard pour toujours avoir deux états entre lesquels glisser
-  const N = { ws: null, id: null, jeton: null, salon: null, voulu: false, ecouteurs: {}, decalage: 0, essais: 0, tampons: {} };
+  const VERSION = 2, RETARD = 0.15;   // s : on affiche les autres avec 150 ms de retard pour toujours avoir deux états entre lesquels glisser
+  const N = { ws: null, id: null, jeton: null, salon: null, voulu: false, ecouteurs: {}, decalage: 0, essais: 0, tampons: {}, tamponsJ: {} };
   try { N.jeton = sessionStorage.getItem("ilca-jeton"); } catch (e) {}
 
   N.adresse = () => { try { const l = localStorage.getItem("ilca-serveur"); if (l) return l; } catch (e) {} return ILCA.serveurMulti || ""; };
@@ -53,9 +53,20 @@
   function recevoirEtats(m) {
     const t = performance.now() / 1000;
     for (const e of m.b) { const tb = N.tampons[e[0]] || (N.tampons[e[0]] = []); tb.push({ t, e }); if (tb.length > 20) tb.shift(); }
+    for (const e of (m.j || [])) { const tb = N.tamponsJ[e[0]] || (N.tamponsJ[e[0]] = []); tb.push({ t, e }); if (tb.length > 20) tb.shift(); }   // semi-rigides du jury
     N.cT = m.cT; N.tCT = t;
   }
-  N.vider = () => { N.tampons = {}; };
+  N.vider = () => { N.tampons = {}; N.tamponsJ = {}; };
+  // semi-rigide du jury id : { x, z, cap, v, trim, gaz, volant, drapeau } (null s'il n'a rien envoyé depuis 3 s)
+  N.interpolerSemi = function (id) {
+    const tb = N.tamponsJ[id]; if (!tb || !tb.length) return null;
+    const t = performance.now() / 1000 - RETARD;
+    if (t - tb[tb.length - 1].t > 3) return null;
+    let a = tb[0], b = tb[tb.length - 1];
+    for (let i = tb.length - 1; i > 0; i--) if (tb[i - 1].t <= t) { a = tb[i - 1]; b = tb[i]; break; }
+    const k = b.t > a.t ? Math.max(0, Math.min(1.5, (t - a.t) / (b.t - a.t))) : 1, A = a.e, B = b.e, L = i => A[i] + (B[i] - A[i]) * k;
+    return { x: L(1), z: L(2), cap: A[3] + wrap(B[3] - A[3]) * k, v: L(4), trim: L(5), gaz: L(6), volant: L(7), drapeau: B[8] | 0 };
+  };
   const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   // pose sur s l'état du bateau id à l'instant (maintenant - RETARD), en glissant entre les deux états qui l'entourent
   N.interpoler = function (id, s) {

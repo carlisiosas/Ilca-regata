@@ -417,12 +417,12 @@
           g*=1.-.7*slick;
           // V de Kelvin derrière chaque bateau proche : vagues divergentes sur les bras du V (discrètes, comme sur un dériveur)
           vec2 gK=vec2(0.);float fK=0.;
-          for(int i=0;i<6;i++){vec4 kb=uKb[i];if(kb.w<.35)continue;
+          for(int i=0;i<6;i++){vec4 kb=uKb[i];if(abs(kb.w)<.35)continue;
             vec2 fw=vec2(sin(kb.z),-cos(kb.z)),sd=vec2(cos(kb.z),sin(kb.z));
             vec2 d0=p-kb.xy;float al=1.9-dot(d0,fw);
             if(al<0.||al>90.)continue;
             float la=dot(d0,sd),ala=abs(la),sg=la<0.?-1.:1.;
-            float vv=kb.w,kr=clamp((vv-1.2)/2.8,0.,1.);
+            float vv=abs(kb.w),kr=clamp((vv-1.2)/2.8,0.,1.);
             float w=.16+.018*al,arm=ala-al*.354;
             float env=exp(-arm*arm/(w*w))*kr*inversesqrt(1.+al*.3)*(1.-smoothstep(12.,30.,al));
             float kd=min(9.81/(vv*vv*.36+.05),14.);
@@ -1382,17 +1382,20 @@
       Tr.effacer(dt);
       Tr.peindre("moi", sj, 1);
       autres.forEach((a, i) => { if (a.s && !a.cache && a.V && !a.V.o.fantome) Tr.peindre(a.V.o.id != null ? "b" + a.V.o.id : "a" + i, a.s, 0.85); });
+      (R.semisVus || []).forEach((z, i) => { if (z !== sj) Tr.peindre("j" + i, z, 1); });
       Tr.tex.needsUpdate = true;
     }
-    const prox = [sj].concat(autres.filter(a => a.s && !a.cache && a.V && a.V.root.visible && !a.V.o.fantome).map(a => a.s))
+    const prox = [sj].concat(autres.filter(a => a.s && !a.cache && a.V && a.V.root.visible && !a.V.o.fantome).map(a => a.s), (R.semisVus || []).filter(z => z !== sj))
       .map(s => ({ s, d: Math.hypot(s.x - sj.x, s.z - sj.z) })).filter(o => o.d < 220).sort((a, b) => a.d - b.d).slice(0, 6);
     for (const m of R.waterMats) {
       m.uniforms.uTrP.value.set(Tr.cx, Tr.cz, Tr.L, 1);
-      for (let i = 0; i < 6; i++) { const o = prox[i]; m.uniforms.uKb.value[i].set(o ? o.s.x : 0, o ? o.s.z : 0, o ? o.s.cap : 0, o ? (o.s.v || 0) : 0); }
+      for (let i = 0; i < 6; i++) { const o = prox[i]; m.uniforms.uKb.value[i].set(o ? o.s.x : 0, o ? o.s.z : 0, o ? o.s.cap : 0, o ? (o.s.v || 0) * (o.s.semi ? -1 : 1) : 0); }   // semi-rigide : vitesse négative = vagues d'étrave sans dévent
     }
   }
   R.viderSillage = function () { if (R.trail) R.trail.vider(); };
   function majSillage(W, s, t, dt) {
+    if (s.semi) { W.e.mesh.visible = false; return; }
+    W.e.mesh.visible = true;
     W.acc += dt;
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap), sx = Math.cos(s.cap), sz = Math.sin(s.cap);
     // sillage bien visible (voulu par Charles) : traînée blanche derrière, vagues d'étrave en V, moustache à l'étrave
@@ -1468,6 +1471,7 @@
     const yb = R.hauteur(s.x + fx * 1.9, s.z + fz * 1.9, t);
     const cb = s.coteBome || 1, gite = Math.abs(s.th || 0);
     const emettre = (n, f) => { n = Math.floor(n * qual + Math.random()); for (let k = 0; k < n; k++) { const p = E.P[E.i]; E.i = (E.i + 1) % E.P.length; f(p); p.l0 = p.life; } };
+    if (s.semi) { R.jaillir = emettre; } else {
     // 1) gerbe d'étrave continue : presque rien dans la pétole, nappe qui monte avec la vitesse, très forte au reaching dans la brise
     const surf = s.surf || 0;
     const taux = 230 * Math.pow(kv, 1.4) * (0.25 + 0.75 * kw) * (0.55 + 0.9 * travers * kw + 0.4 * face * kw) * (1 + 0.6 * surf);
@@ -1529,6 +1533,7 @@
       });
     }
     if (!s.chavire) E.chav = false;
+    }
     // mouvement : gravité, le vent les emporte
     const kd = Math.min(1, dt * 1.8);
     E.P.forEach((p, i) => {
@@ -1563,6 +1568,144 @@
     // au loin : voile et marin recalculés une image sur quatre
     if (!loin || (nImg + (B.o.id || 0)) % 4 === 0 || !B._b0) { majVoile(B, s, t); majMarin(B, s, t); majGreement(B, s); }
   }
+  // ---------- SEMI-RIGIDE DU JURY : coque en V, boudins, console, volant, manette, 2 hors-bord, pilote, juge, drapeaux ----------
+  function texJury() {
+    if (texJury.t) return texJury.t;
+    const CJ = ILCA.couleursJury, c = document.createElement("canvas"); c.width = 128; c.height = 80; const x = c.getContext("2d");
+    x.fillStyle = CJ.pavillonJury; x.fillRect(0, 0, 128, 80); x.fillStyle = CJ.texteJury; x.font = "bold 40px Arial"; x.textAlign = "center"; x.fillText("JURY", 64, 54);
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return (texJury.t = t);
+  }
+  function construireSemi() {
+    const CJ = ILCA.couleursJury, root = new T.Group(); root.rotation.order = "YXZ";
+    const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.55 });
+    const coqueM = new T.MeshStandardMaterial({ color: CJ.coque, roughness: 0.3 }), boudinM = new T.MeshStandardMaterial({ color: CJ.boudin, roughness: 0.75 });
+    const pontM = M(CJ.pont), consM = new T.MeshStandardMaterial({ color: CJ.console, roughness: 0.35 }), motM = new T.MeshStandardMaterial({ color: CJ.moteur, roughness: 0.35, metalness: 0.2 });
+    // coque : prisme en V (pointe en bas) + étrave
+    const v = new T.Mesh(new T.CylinderGeometry(1.0, 1.0, 5.4, 3, 1), coqueM); v.rotation.x = Math.PI / 2; v.rotation.y = Math.PI; v.scale.set(1, 1, 0.42); v.position.set(0, 0.22, 0.45); root.add(v);
+    const et = new T.Mesh(new T.ConeGeometry(1.0, 1.6, 3, 1), coqueM); et.rotation.x = -Math.PI / 2; et.rotation.y = Math.PI; et.scale.set(1, 0.42, 1); et.position.set(0, 0.22, -3.0);
+    et.rotation.order = "XYZ"; root.add(et);
+    // boudins (U fermé à l'avant)
+    const pts = [[-1.02, 0.42, 3.05], [-1.1, 0.43, 1.2], [-1.06, 0.46, -0.8], [-0.86, 0.52, -2.3], [-0.45, 0.6, -3.1], [0, 0.64, -3.35], [0.45, 0.6, -3.1], [0.86, 0.52, -2.3], [1.06, 0.46, -0.8], [1.1, 0.43, 1.2], [1.02, 0.42, 3.05]].map(p => new T.Vector3(p[0], p[1], p[2]));
+    const tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 64, 0.27, 12, false), boudinM); root.add(tube);
+    for (const sx of [-1, 1]) { const bout = new T.Mesh(new T.SphereGeometry(0.27, 12, 8), boudinM); bout.position.set(sx * 1.02, 0.42, 3.05); bout.scale.z = 0.8; root.add(bout); }
+    // pont, console, vitre, siège
+    const pont = new T.Mesh(new T.BoxGeometry(1.8, 0.06, 5.7), pontM); pont.position.set(0, 0.47, 0.2); root.add(pont);
+    const cons = new T.Mesh(new T.BoxGeometry(0.78, 0.85, 0.62), consM); cons.position.set(0, 0.92, 0.1); root.add(cons);
+    const vitre = new T.Mesh(new T.BoxGeometry(0.8, 0.32, 0.03), new T.MeshStandardMaterial({ color: CJ.vitre, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.6 })); vitre.position.set(0, 1.45, -0.16); vitre.rotation.x = -0.45; root.add(vitre);
+    const siege = new T.Mesh(new T.BoxGeometry(0.55, 0.55, 0.5), motM); siege.position.set(0, 0.78, 1.1); root.add(siege);
+    // volant et manette
+    const volant = new T.Group(); volant.position.set(-0.12, 1.32, 0.42); volant.rotation.x = -1.0; root.add(volant);
+    const vr = new T.Mesh(new T.TorusGeometry(0.17, 0.018, 6, 20), motM); volant.add(vr);
+    const vb = new T.Mesh(new T.BoxGeometry(0.34, 0.025, 0.02), motM); volant.add(vb);
+    const manette = new T.Group(); manette.position.set(0.28, 1.34, 0.32); root.add(manette);
+    const ml = new T.Mesh(new T.BoxGeometry(0.03, 0.2, 0.03), R.wMat); ml.position.y = 0.1; manette.add(ml);
+    const mp = new T.Mesh(new T.BoxGeometry(0.08, 0.04, 0.05), motM); mp.position.y = 0.2; manette.add(mp);
+    // deux hors-bord : pivot (trim) puis direction
+    const moteurs = [], helices = [];
+    for (const sx of [-0.45, 0.45]) {
+      const dir = new T.Group(); dir.position.set(sx, 0.55, 3.15); root.add(dir);
+      const trim = new T.Group(); dir.add(trim);
+      const capot = new T.Mesh(new T.BoxGeometry(0.42, 0.62, 0.6), motM); capot.position.set(0, 0.42, 0.18); trim.add(capot);
+      const haut = new T.Mesh(new T.SphereGeometry(0.26, 12, 8), motM); haut.scale.set(0.85, 0.6, 1.2); haut.position.set(0, 0.74, 0.2); trim.add(haut);
+      const pied = new T.Mesh(new T.BoxGeometry(0.11, 0.85, 0.2), motM); pied.position.set(0, -0.3, 0.12); trim.add(pied);
+      const helice = new T.Mesh(new T.BoxGeometry(0.34, 0.06, 0.02), R.wMat); helice.position.set(0, -0.62, 0.3); trim.add(helice);
+      moteurs.push({ dir, trim }); helices.push(helice);
+    }
+    // pilote debout derrière la console, juge debout devant avec les drapeaux
+    const perso = (veste) => {
+      const g = new T.Group(), vM = M(veste), pM = M(CJ.moteur), peau = M(CJ.peau);
+      const jam = new T.Mesh(new T.CylinderGeometry(0.13, 0.11, 0.8, 8), pM); jam.position.y = 0.4; g.add(jam);
+      const tr = new T.Mesh(new T.CylinderGeometry(0.2, 0.16, 0.6, 10), vM); tr.position.y = 1.08; tr.scale.z = 0.75; g.add(tr);
+      const tete = new T.Mesh(new T.SphereGeometry(0.11, 12, 10), peau); tete.position.y = 1.5; g.add(tete);
+      const bonnet = new T.Mesh(new T.SphereGeometry(0.115, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), vM); bonnet.position.y = 1.53; g.add(bonnet);
+      g.traverse(q => { if (q.isMesh) q.castShadow = true; });
+      return g;
+    };
+    const pilote = perso(CJ.pilote); pilote.position.set(-0.1, 0.5, 0.72); root.add(pilote);
+    const juge = perso(CJ.juge); juge.position.set(0.25, 0.5, -0.75); root.add(juge);
+    const bras = new T.Group(); bras.position.set(0.2, 1.3, 0); juge.add(bras);
+    const brasM = new T.Mesh(new T.CylinderGeometry(0.045, 0.04, 0.6, 6), M(CJ.juge)); brasM.position.y = 0.3; bras.add(brasM);
+    const hampe = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.9, 5), R.wMat); hampe.position.y = 0.8; bras.add(hampe);
+    const drapR = pavillonCouleur(CJ.drapeauRouge), drapV = pavillonCouleur(CJ.drapeauVert);
+    drapR.position.set(0, 1.0, 0); drapV.position.set(0, 1.0, 0); bras.add(drapR); bras.add(drapV);
+    // pavillon JURY au mât arrière
+    const mat = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 1.6, 6), R.wMat); mat.position.set(0, 1.5, 2.55); root.add(mat);
+    const geo = new T.PlaneGeometry(0.75, 0.47, 6, 1); geo.translate(0.375, 0, 0);
+    const pj = new T.Mesh(geo, new T.MeshBasicMaterial({ map: texJury(), side: T.DoubleSide })); pj.userData.base = geo.attributes.position.array.slice(); pj.userData.w = 0.75;
+    pj.position.set(0, 2.05, 2.55); root.add(pj);
+    root.traverse(q => { if (q.isMesh && q.castShadow !== true && !q.material.transparent) q.castShadow = true; });
+    R.scene.add(root);
+    return { root, M: { torse: pilote }, bobY: 0, volant, manette, moteurs, helices, bras, drapR, drapV, pj, semi: true, rotH: 0, tDrap: -9, coulDrap: 0, tGerbe: 0 };
+  }
+  function pavillonCouleur(col) {
+    const g = new T.PlaneGeometry(0.6, 0.4, 6, 1); g.translate(0.3, 0, 0);
+    const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: col, side: T.DoubleSide })); m.userData.base = g.attributes.position.array.slice(); m.userData.w = 0.6; m.visible = false; return m;
+  }
+  R.semis = [];
+  R.ajouterSemi = function () { const V = construireSemi(); R.semis.push(V); return V; };
+  R.retirerSemi = function (V) { R.scene.remove(V.root); R.semis = R.semis.filter(x => x !== V); };
+  R.viderSemis = function () { [...R.semis].forEach(R.retirerSemi); };
+  // drapeau levé par le juge : 1 = rouge, 2 = vert (quelques secondes)
+  R.drapeauSemi = function (V, c) { V.coulDrap = c; V.tDrap = nImg; V.tDrapT = performance.now() / 1000; };
+  function gicler(n, f) {
+    const E = R.embruns; if (!E) return;
+    n = Math.floor(n * (R.qualiteGerbes != null ? R.qualiteGerbes : 1) + Math.random());
+    for (let k = 0; k < n; k++) { const p = E.P[E.i]; E.i = (E.i + 1) % E.P.length; f(p); p.l0 = p.life; }
+  }
+  R.majSemi = function (V, Z, t, dt) {
+    const fx = Math.sin(Z.cap), fz = -Math.cos(Z.cap), sx = Math.cos(Z.cap), sz = Math.sin(Z.cap);
+    V.bobY = Z.y + 0.9;
+    V.root.position.set(Z.x, Z.y, Z.z);
+    V.root.rotation.set(Z.p, -Z.cap, -Z.th);
+    V.volant.rotation.z = -Z.volant * 2.2;
+    V.manette.rotation.x = -Z.gaz * 0.7;
+    for (const m of V.moteurs) { m.trim.rotation.x = -(Z.trim * 0.35 - 0.05); m.dir.rotation.y = -Z.volant * 0.45; }
+    V.rotH += dt * (8 + 60 * Z.rpm) * (Z.gaz < -0.05 ? -1 : 1);
+    for (const h of V.helices) h.rotation.z = V.rotH;
+    // drapeau du juge (6 s)
+    const tD = performance.now() / 1000 - (V.tDrapT || -99), lev = tD < 6 && V.coulDrap;
+    V.drapR.visible = lev && V.coulDrap === 1; V.drapV.visible = lev && V.coulDrap === 2;
+    V.bras.rotation.z = lev ? -0.15 : -2.6; V.bras.rotation.x = lev ? -0.2 : 0;
+    if (lev) onduler(V.coulDrap === 1 ? V.drapR : V.drapV, t, 9, 0.08);
+    onduler(V.pj, t, 7 + Math.abs(Z.v) * 0.3, 0.05 + Math.min(0.08, Math.abs(Z.v) * 0.004));
+    if (!(dt > 0)) return;
+    // gerbes : nappes le long des boudins au planing, coq de poupe derrière les moteurs, gerbe à chaque retombée
+    const v = Math.abs(Z.v), kv = S.clamp((v - 4) / 12, 0, 1);
+    if (kv > 0 && !Z.vol) gicler(120 * kv * dt, p => {
+      const side = Math.random() < 0.5 ? -1 : 1, u = -1.2 + Math.random() * 1.6, w = Z.wb * 0.5 + Z.ws * 0.5;
+      p.x = Z.x + fx * u + sx * side * 1.15; p.z = Z.z + fz * u + sz * side * 1.15; p.y = w + 0.05;
+      const sp = 1.5 + Math.random() * 3 * kv;
+      p.vx = Z.vx * 0.6 + sx * side * sp; p.vz = Z.vz * 0.6 + sz * side * sp; p.vy = 0.6 + Math.random() * 1.6 * kv;
+      p.life = 0.5 + Math.random() * 0.6; p.taille = 0.2 + Math.random() * 0.35;
+    });
+    if (v > 6 && Z.propOut < 0.5 && Z.gaz > 0.2) gicler(70 * S.clamp((v - 6) / 14, 0, 1) * dt, p => {
+      const side = Math.random() < 0.5 ? -0.45 : 0.45;
+      p.x = Z.x - fx * 3.5 + sx * side; p.z = Z.z - fz * 3.5 + sz * side; p.y = Z.ws + 0.1;
+      p.vx = Z.vx * 0.35 - fx * Math.random() * 2 + (Math.random() - 0.5); p.vz = Z.vz * 0.35 - fz * Math.random() * 2 + (Math.random() - 0.5); p.vy = 1.5 + Math.random() * 2.5;
+      p.life = 0.6 + Math.random() * 0.6; p.taille = 0.25 + Math.random() * 0.4;
+    });
+    for (const e of Z.evts) if (e.k === "choc" && e.f > 1.6) {
+      const I = S.clamp((e.f - 1.2) / 5, 0.15, 1), av = e.avant ? 1 : -1;
+      R.gerbe = Math.max(R.gerbe || 0, I * (Z === R.semiSuivi ? 1 : 0));
+      gicler(60 + 160 * I, p => {
+        const a = (Math.random() - 0.5) * 3, sp = 2 + Math.random() * 5 * I, u = av > 0 ? 0.5 + Math.random() * 1.8 : -2.5 + Math.random();
+        p.x = Z.x + fx * u + sx * (Math.random() - 0.5) * 2; p.z = Z.z + fz * u + sz * (Math.random() - 0.5) * 2; p.y = (av > 0 ? Z.wb : Z.ws) + 0.1;
+        p.vx = Z.vx * 0.5 + (sx * Math.sin(a) + fx * Math.cos(a) * 0.4) * sp; p.vz = Z.vz * 0.5 + (sz * Math.sin(a) + fz * Math.cos(a) * 0.4) * sp;
+        p.vy = 1.5 + Math.random() * 4 * I; p.life = 0.7 + Math.random() * 0.9; p.taille = 0.3 + Math.random() * 0.5;
+      });
+    }
+  };
+  // repère au-dessus du bateau visé par le jury
+  R.marquerCible = function (s) {
+    if (!R.cibleG) {
+      const g = new T.Group(), mat = new T.MeshBasicMaterial({ color: ILCA.couleursJury.cible, transparent: true, opacity: 0.85, depthWrite: false });
+      const fl = new T.Mesh(new T.ConeGeometry(0.5, 1.0, 4), mat); fl.rotation.x = Math.PI; g.add(fl);
+      const an = new T.Mesh(new T.TorusGeometry(3.2, 0.1, 6, 40), mat); an.rotation.x = Math.PI / 2; an.position.y = -6.3; g.add(an);
+      g.renderOrder = 4; R.scene.add(g); R.cibleG = g;
+    }
+    R.cibleG.visible = !!s;
+    if (s) { const y = R.surface(s.x, s.z, R.UA.uT ? 0 : 0); R.cibleG.position.set(s.x, 6.8 + Math.sin(performance.now() / 300) * 0.25, s.z); R.cibleG.children[1].position.y = -6.6; }
+  };
   // Flotte : bateaux supplémentaires (IA, fantômes, replay)
   R.ajouterBateau = function (o) {
     const V = construireBateau(R.scene, o || {});
@@ -1641,7 +1784,7 @@
     const marquer = (o, on) => { if (exclus.has(o)) return; if (o.isMesh) { if (on && !(o.material && (o.material.depthWrite === false || (o.material.opacity != null && o.material.opacity < 0.9)))) o.layers.enable(1); else o.layers.disable(1); } for (const k of o.children) marquer(k, on); };
     // seulement les bateaux à moins de 180 m (plus loin le reflet est trop petit pour se voir, et chaque bateau coûte des appels de dessin)
     const proche = V => V && V.root && Math.hypot(V.root.position.x - cx, V.root.position.z - cz) < 180;
-    if (R.bateau) marquer(R.bateau.root, true); for (const V of R.flotte) marquer(V.root, proche(V)); if (R.courseG) marquer(R.courseG, true);
+    if (R.bateau) marquer(R.bateau.root, true); for (const V of R.flotte) marquer(V.root, proche(V)); if (R.courseG) marquer(R.courseG, true); for (const V of R.semis) marquer(V.root, true);
   }
   const _rv = new T.Vector3(), _rt = new T.Vector3(), _rq = new T.Vector4(), _rp = new T.Vector4(), _rm = new T.Matrix4();
   function rendreReflets(c, s, t) {
@@ -1715,6 +1858,9 @@
       if (!a.V.root.visible) continue;
       majBateau(a.V, a.s, t, dt, d > 180 && a.V !== B);
     }
+    R.semisVus = [];
+    for (const q of (opts.semis || [])) { if (!q.V || !q.Z) continue; R.majSemi(q.V, q.Z, t, dt); R.semisVus.push(q.Z); }
+    R.semiSuivi = sj.semi ? sj : null;
     majSillage(R.sillage, sj, t, dt);
     majTrail(sj, opts.autres || [], t, dt);
     majEmbruns(R.embruns, sj, t, dt); majFlocons(R.flocons, sj, t);
@@ -1798,15 +1944,15 @@
       tl = B.root.localToWorld(new T.Vector3(-0.3 * s.coteBome - Math.sin(ob.yaw) * 8, 0.9 + ob.pitch * 6, -Math.cos(ob.yaw) * 8));
     } else {
       const ob = opts.orbite || { yaw: 0, pitch: 0, zoom: 1 };
-      const yw = camYaw + ob.yaw, ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom;
-      tp = new T.Vector3(s.x - ox * dd, Math.max(0.8, (V.h + ob.pitch * 8) * ob.zoom) + bobY * 0.5, s.z - oz * dd);
-      tl = new T.Vector3(s.x + cx * V.look * 0.3, V.lh + bobY * 0.3, s.z + cz * V.look * 0.3);
+      const ce = opts.camEch || 1, yw = camYaw + ob.yaw, ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
+      tp = new T.Vector3(s.x - ox * dd, Math.max(0.8, (V.h * ce + ob.pitch * 8) * ob.zoom) + bobY * 0.5, s.z - oz * dd);
+      tl = new T.Vector3(s.x + cx * V.look * 0.3 * ce, V.lh * ce + bobY * 0.3, s.z + cz * V.look * 0.3 * ce);
       roll = -s.th * s.coteBome * 0.16;
       // sensation de vitesse : la caméra traîne un peu plus quand ça va vite, et tremble quand l'étrave tape
       const kn = s.v * (s.fV || 1) / 0.514;
       tp.addScaledVector(new T.Vector3(ox, 0, oz), -S.clamp((kn - 3) / 7, 0, 1) * 0.7);
       tp.y -= S.clamp((kn - 2.5) / 6, 0, 1) * 0.3;   // plus bas quand ça va vite : l'eau défile plus près
-      R.secousse = Math.max((R.secousse || 0) * Math.exp(-dt * 6), Math.min(1, (s.choc || 0) * 0.5));
+      R.secousse = Math.max((R.secousse || 0) * Math.exp(-dt * 6), Math.min(1, s.semi ? Math.max(0, (s.choc || 0) - 1.2) / 4 : (s.choc || 0) * 0.5));
       if (R.secousse > 0.02) { const a = R.secousse * 0.09; tp.x += (Math.random() - 0.5) * a; tp.y += (Math.random() - 0.5) * a; tp.z += (Math.random() - 0.5) * a; tl.y += (Math.random() - 0.5) * a * 0.6; }
     }
     // champ de vision qui s'ouvre avec la vitesse (sauf vues de dessus)

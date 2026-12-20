@@ -1,0 +1,60 @@
+// =====================================================================
+// SEMI-RIGIDE DU JURY (multijoueur) : réglages du bateau à moteur que pilote le jury.
+// 6,5 m, deux hors-bord de 150 ch (300 ch), ~1,6 t avec deux juges et le plein.
+// [H] = hypothèse, à ajuster avec Charles. Le moteur de calcul est dans js/semirigide.js.
+// =====================================================================
+window.ILCA = window.ILCA || {};
+ILCA.semirigideData = {
+  masse: 1600,              // kg en charge [H]
+  pousseeMax: 9000,         // N : poussée des deux hélices plein gaz, à l'arrêt [H]
+  pousseeArriere: 3500,     // N : en marche arrière [H]
+  vMax: 23.6,               // m/s (≈ 46 nds) : vitesse de pointe en eau plate, trim bien réglé [H]
+  traineeQ: 8.0,            // N/(m/s)² : traînée à grande vitesse (calée pour vMax) [H]
+  traineeCoupure: 1.2,      // gaz coupés : la coque s'assoit dans l'eau et freine (× traînée)… [H]
+  freinCoupure: 1800,       // … + N : de 46 nds à l'arrêt en ~7 s au point mort, ~4 s en marche arrière [H]
+  bosse: 2600,              // N : traînée de « bosse » avant de déjauger [H]
+  vBosse: 5.5,              // m/s : vitesse de la bosse (le bateau se cabre, étrave haute)
+  largBosse: 2.8,           // m/s
+  vDejauge0: 6, vDejauge1: 13,   // m/s : entre ces vitesses le bateau sort de l'eau et se met à planer [H]
+  reponseVolant: 10,        // direction hydraulique : le volant suit la main en ~0,1 s
+  reponseGaz: 0.35,         // s : les moteurs répondent à la manette
+
+  // --- Trim (inclinaison des moteurs) : 0 = rentrés (étrave basse), 1 = sortis (étrave haute) ---
+  trimDepart: 0.3,
+  vitesseTrim: 0.45,        // par seconde, bouton tenu
+  trimOpt: 0.5,             // trim idéal en eau plate (meilleure vitesse) [H]
+  trimOptVagues: 0.3,       // dans les vagues on le lève un peu (Charles) : idéal = trimOpt + trimOptVagues × mer formée [H]
+  trimPerte: 1.3,           // traînée en plus par écart² au trim idéal [H]
+  trimDecollage: 0.5,       // trim bas = meilleur départ arrêté (l'étrave reste plaquée) [H]
+  marsouinage: 0.25,        // au-delà de idéal + 0,25 : l'étrave rebondit à grande vitesse [H]
+  ventilation: 0.2,         // au-delà de idéal + 0,2, en virage serré rapide : l'hélice aspire de l'air et décroche [H]
+
+  // --- Manœuvrabilité (« ultra maniable ») ---
+  lacetMax: 1.3,            // rad/s (~75°/s) [H]
+  lacetVitesse: 0.32,       // rad/s par m/s : la coque tourne d'autant mieux qu'elle avance
+  lacetGaz: 0.7,            // à basse vitesse c'est le jet des hélices qui fait tourner
+  accelLaterale: 0.9,       // g : virage le plus serré à grande vitesse (≈ 60 m de rayon à 45 nds, 11 m à 20 nds) [H]
+  reponseLacet: 0.22,       // s
+  derapage: 0.012,          // la coque glisse vers l'extérieur du virage (plus si le trim est haut)
+  roulisVirage: 0.018,      // le bateau penche vers l'intérieur du virage
+  traineeVirage: 260,       // N par (rad/s × m/s) : un virage serré freine
+
+  // --- Sauts dans les vagues ---
+  levierAvant: 2.4, levierArriere: 2.3,   // m : points d'appui de la coque, avant et arrière du centre
+  demiLargeur: 1.1,         // m : points d'appui sur les côtés (roulis dans les vagues)
+  empreinte: 1.3,           // m : longueur de coque moyennée à chaque appui
+  profondeurHelice: 0.45,   // m sous la coque, trim rentré (0,1 m de moins trim sorti) : au-dessus, l'hélice tourne dans le vide
+  raideur: 70,              // 1/s² : appui de l'eau sur la coque (plus raide quand elle plane)
+  raideurPlaning: 0.6,      // la coque qui plane « colle » plus à la surface : elle décolle franchement en haut des vagues
+  amorti: 14,               // 1/s
+  portance: 0.18,           // m : la coque monte quand elle plane
+  giration2: 4.5,           // m² : inertie en tangage (rayon de giration², eau entraînée comprise)
+  assietteBosse: 0.14,      // rad : étrave haute à la bosse (~8°)
+  assietteBase: 0.03,       // rad : assiette au planing, trim rentré
+  assietteTrim: 0.07,       // rad en plus quand le trim est sorti à fond
+  amortiAssiette: 2,      // 1/s : amortissement du tangage en plus de celui de l'eau
+  piqueVol: 0.4,            // rad/s² : en l'air l'étrave retombe (moins avec du trim : on le lève dans les vagues)
+  marsouinageAmpl: 0.05,    // rad : rebond de l'étrave quand le trim est trop sorti à grande vitesse
+  perteChoc: 0.05,          // perte de vitesse par m/s d'impact au-delà de chocMin : ~1 % pour une étrave qui tape, jusqu'à 30 % si elle pique dans la vague [H]
+  chocMin: 1.2              // m/s : en dessous, la retombée ne se sent pas
+};

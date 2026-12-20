@@ -25,7 +25,7 @@ const TAILLE_RAPIDE = 6;           // course rapide : complétée par des bots j
 const ATTENTE_RAPIDE = 20;         // s avant le départ d'une course rapide (le temps que d'autres arrivent)
 const DELAI_JURY = 2.5;            // s entre une réclamation et le verdict du jury automatique
 const DECO_DNF = 60;               // s : joueur déconnecté plus longtemps → abandon (bateau arrêté en attendant)
-const VERSION = 1;                 // version du protocole (le jeu et le serveur doivent avoir la même)
+const VERSION = 2;                 // version du protocole (le jeu et le serveur doivent avoir la même)
 
 const CFG_DEFAUT = { lieu: "marseille", heure: 15, journee: null, vent: "lieu", force: 12, dir: 250, parcours: "trapeze", tours: 1, longueur: 250, procedure: 3, serie: "ILCA 6", bots: 4, niveau: "club" };
 const salons = new Map();          // code → salon
@@ -147,7 +147,8 @@ function pasPartie(s) {
   if (C.etat !== "procedure") for (const inc of ILCA.regles.majArbitre(p.A, p.etats, C, b0.dir, p.t)) traiterIncident(s, inc);
   majJury(s);
   p.t += dt; p.n++;
-  if (p.n % 2 === 0) diffuser(s, { t: "etats", cT: r2(C.t), b: p.etats.map(e => [e.id, r2(e.x), r2(e.z), r3(e.cap), r2(e.v), r3(e.th || 0), e.coteBome || 1, r2(e.ecoute || 0), r2(e.barre || 0), e.chavire ? 1 : 0, r2(e.surf || 0), r2(e.vx || 0), r2(e.vz || 0), r1(e.TWA || 0), r1(e.AWA || 0)]) });
+  if (p.n % 2 === 0) diffuser(s, { t: "etats", cT: r2(C.t), b: p.etats.map(e => [e.id, r2(e.x), r2(e.z), r3(e.cap), r2(e.v), r3(e.th || 0), e.coteBome || 1, r2(e.ecoute || 0), r2(e.barre || 0), e.chavire ? 1 : 0, r2(e.surf || 0), r2(e.vx || 0), r2(e.vz || 0), r1(e.TWA || 0), r1(e.AWA || 0)]),
+    j: [...s.membres.values()].filter(m => m.jury && m.semi && m.ws).map(m => [m.id].concat(m.semi)) });   // semi-rigides du jury
   if (p.n % 10 === 0) diffuser(s, { t: "fiches", f: [...p.bateaux.values()].map(b => [b.id, b.P.statut, b.P.i, b.P.penalite, b.P.arriveeT, b.P.ocs && !b.P.retourFait ? 1 : 0, b.P.dsq ? 1 : 0, r1(b.P.progres || 0)]), premierT: C.premierT });
   if (p.n % 40 === 0) diffuser(s, { t: "vent", e: vent.exporter() });
   if (C.etat === "fini" && !p.fini) finPartie(s);
@@ -233,6 +234,21 @@ function recevoir(m, msg) {
       break;
     }
     case "penalite42": { const b = p && p.bateaux.get(m.id); if (b && b.P.statut === "course") b.P.penalite += 1; break; }
+    case "semi": if (p && m.jury && Array.isArray(msg.e)) { const e = msg.e.slice(0, 8).map(Number); if (e.every(isFinite)) m.semi = e; } break;
+    case "drapeau": {   // drapeau rouge (pénalité, un 360°) ou vert (pas de pénalité) montré par le jury à un bateau, avec un coup de sifflet
+      const b = p && m.jury && p.bateaux.get(msg.cible); if (!b) break;
+      const now = Date.now(); if (now - (m.tDrapeau || 0) < 800) break; m.tDrapeau = now;
+      const rouge = msg.c === "rouge";
+      const pr = p.protets.find(q => !q.jugee && (q.contre === b.id || (!rouge && q.par === b.id)));
+      if (pr) rendreVerdict(s, pr, rouge, rouge ? "drapeau rouge du jury, 360°." : "drapeau vert du jury, pas de sanction.");
+      else if (rouge && b.P.statut === "course") {
+        b.P.penalite += 1; b.P.cumCap = 0;
+        if (!b.bot) envoyer(s.membres.get(b.id), { t: "penalite", n: 1, txt: "Drapeau rouge du jury : fais un 360°" });
+        p.juryTxt.push("Drapeau rouge du jury pour " + nomB(p, b.id) + " : 360°.");
+      } else if (!rouge && !b.bot) envoyer(s.membres.get(b.id), { t: "evt", k: "info", txt: "Drapeau vert du jury : pas de pénalité" });
+      diffuser(s, { t: "drapeau", c: rouge ? "rouge" : "vert", cible: b.id, par: m.id });
+      break;
+    }
     case "verdict": if (p && m.jury) { const pr = p.protets.find(q => q.n === msg.n); if (pr) rendreVerdict(s, pr, !!msg.sanction, msg.sanction ? "360° imposé par le jury." : "Pas de sanction (jury)."); } break;
     case "quitter": sortir(m); envoyer(m, { t: "sorti" }); break;
     case "ping": envoyer(m, { t: "pong", c: msg.c, s: Date.now() }); break;

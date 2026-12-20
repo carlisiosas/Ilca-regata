@@ -94,5 +94,29 @@
       o.connect(g); g.connect(S.master); o.start(t0); lfo.start(t0); o.stop(t0 + d + 0.02); lfo.stop(t0 + d + 0.02);
     }
   };
+  // deux hors-bord : grondement grave qui monte avec le régime (rpm 0..1), plus fort quand l'hélice sort de l'eau.
+  // vol : 0..1 (distance), coupe le son quand le semi-rigide est loin.
+  S.moteur = function (rpm, vol) {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx, now = ctx.currentTime;
+    if (!S.motG) {
+      S.motF = ctx.createBiquadFilter(); S.motF.type = "lowpass"; S.motF.frequency.value = 500; S.motF.Q.value = 2;
+      S.motG = ctx.createGain(); S.motG.gain.value = 0; S.motF.connect(S.motG); S.motG.connect(S.master);
+      S.motO = [0, 1.013, 0.5].map((k, i) => { const o = ctx.createOscillator(); o.type = i === 2 ? "square" : "sawtooth"; o.frequency.value = 40; const g = ctx.createGain(); g.gain.value = i === 2 ? 0.25 : 0.5; o.connect(g); g.connect(S.motF); o.start(); return { o, k: k || 1 }; });
+    }
+    const f = 32 + 270 * rpm;   // V6 : 3 allumages par tour
+    for (const m of S.motO) m.o.frequency.setTargetAtTime(f * m.k, now, 0.08);
+    S.motF.frequency.setTargetAtTime(300 + 2200 * rpm, now, 0.1);
+    S.motG.gain.setTargetAtTime(Math.max(0, Math.min(1, vol)) * (0.05 + 0.16 * rpm), now, 0.1);
+  };
+  // sifflet long (drapeau vert)
+  S.siffletLong = function () {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx, t0 = ctx.currentTime, d = 0.9;
+    const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.value = 2800; lfo.frequency.value = 38; lg.gain.value = 140; lfo.connect(lg); lg.connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.03); g.gain.setValueAtTime(0.18, t0 + d - 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+    o.connect(g); g.connect(S.master); o.start(t0); lfo.start(t0); o.stop(t0 + d + 0.02); lfo.stop(t0 + d + 0.02);
+  };
   ILCA.son = S;
 })();

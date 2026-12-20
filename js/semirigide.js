@@ -1,0 +1,206 @@
+// =====================================================================
+// SEMI-RIGIDE DU JURY — moteur de calcul sans affichage (réglages : data/semirigide.js).
+// Deux hors-bord de 150 ch : manette des gaz (avant / point mort / arrière), volant, trim.
+// La coque s'appuie sur l'eau en deux points (avant, arrière) : elle suit les vagues, décolle
+// sur les crêtes quand elle va vite, et retombe (choc, gerbe, perte de vitesse si l'étrave pique).
+// Repère comme les voiliers : x = est, z = sud, cap 0 = nord, sens horaire ; avant = (sin cap, -cos cap).
+// =====================================================================
+(function (G) {
+  const ILCA = G.ILCA;
+  const g = 9.81;
+  const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+  const sst = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+  const wrapPi = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+  const D = () => ILCA.semirigideData || {};
+
+  function creer(o) {
+    o = o || {};
+    const P = D();
+    return {
+      semi: true, x: o.x || 0, z: o.z || 0, cap: o.cap || 0,
+      v: 0, omega: 0, beta: 0, vx: 0, vz: 0, sog: 0,
+      gaz: 0, volant: 0, trim: P.trimDepart != null ? P.trimDepart : 0.3,
+      y: 0, vy: 0, p: 0, vp: 0, th: 0, thV: 0,          // hauteur du fond de coque, tangage (+ = étrave haute), roulis (+ = tribord bas)
+      plane: 0, dm: 0, ventil: 0, propOut: 0, marsouin: 0, phM: 0, rpm: 0.12,
+      cb: false, cs: false, vol: false, tVol: 0, choc: 0,
+      wb: 0, ws: 0, db: 0, ds: 0, init: false,
+      coteBome: 1, fV: 1, t: 0, evts: [], drapeau: 0
+    };
+  }
+
+  // Mer formée 0..1 (≈ 1 pour 1,4 m de vagues) : règle le trim idéal (on le lève dans les vagues).
+  function merFormee(comps) {
+    let s = 0;
+    for (const c of comps || []) s += (c.a || 0) * (c.a || 0);
+    return clamp(2 * Math.sqrt(s), 0, 1);
+  }
+
+  // ---------------------------------------------------------------- plan horizontal
+  function pasHorizontal(Z, inp, dt, env) {
+    const P = D(), mer = env.mer || 0;
+    Z.volant += (clamp(inp.volant || 0, -1, 1) - Z.volant) * Math.min(1, dt * (P.reponseVolant || 10));
+    Z.gaz += (clamp(inp.gaz || 0, -1, 1) - Z.gaz) * Math.min(1, dt / (P.reponseGaz || 0.35));
+    if (inp.trim) Z.trim = clamp(Z.trim + inp.trim * (P.vitesseTrim || 0.45) * dt, 0, 1);
+    const av = Math.abs(Z.v), plane = Z.plane = sst(P.vDejauge0, P.vDejauge1, av);
+    const topt = clamp(P.trimOpt + P.trimOptVagues * mer, 0, 1), dm = Z.dm = Z.trim - topt;
+    const air = Z.vol;
+    const grip = (1 - Z.propOut) * (1 - 0.6 * Z.ventil);
+
+    // poussée des hélices
+    let F;
+    if (Z.gaz >= 0) F = Z.gaz * P.pousseeMax * Math.max(0.15, 1 - 0.5 * Math.pow(Math.max(0, Z.v) / P.vMax, 2))
+      * (1 + P.trimDecollage * (0.3 - Z.trim) * (1 - plane));                 // trim rentré : meilleur départ arrêté
+    else F = Z.gaz * P.pousseeArriere * Math.max(0.3, 1 - Math.max(0, -Z.v) / 5);
+    F *= grip;
+    // traînée : coque (selon le trim), bosse avant de déjauger, virage serré
+    const bosse = P.bosse * Math.exp(-Math.pow((av - P.vBosse) / P.largBosse, 2)) * (1 + 0.6 * (Z.trim - 0.3)) * Math.tanh(3 * av);
+    const chute = (1 - clamp(Z.gaz / 0.3, 0, 1)) * sst(1, 6, av);   // gaz coupés : la coque s'assoit dans l'eau et freine
+    const Fd = P.traineeQ * (1 + P.trimPerte * dm * dm + (P.traineeCoupure || 0) * chute) * Z.v * av + Math.sign(Z.v) * (bosse + chute * (P.freinCoupure || 0))
+      + P.traineeVirage * Math.abs(Z.omega) * Z.v;
+    Z.v += (F - Fd * (air ? 0.15 : 1)) / P.masse * dt;
+
+    // lacet : la coque tourne d'autant mieux qu'elle avance ; à l'arrêt c'est le jet des hélices
+    const sgn = av > 0.6 ? Math.sign(Z.v) : (Z.gaz < -0.05 ? -1 : 1);
+    if (!air) {
+      let wMax = Math.min(P.lacetMax, P.lacetVitesse * av + P.lacetGaz * Math.abs(Z.gaz) * grip, (P.accelLaterale || 0.9) * g / Math.max(av, 0.1));
+      wMax *= 1 - 0.5 * Z.ventil;
+      Z.omega += (Z.volant * wMax * sgn - Z.omega) * Math.min(1, dt / (P.reponseLacet || 0.22));
+    } else Z.omega *= 1 - dt * 0.5;   // en l'air : il continue de tourner sur sa lancée
+    Z.cap = wrapPi(Z.cap + Z.omega * dt);
+
+    // dérapage vers l'extérieur du virage (plus si le trim est trop sorti), gîte vers l'intérieur
+    const bC = clamp(-Z.omega * av * P.derapage * (1 + 2 * Math.max(0, dm)), -0.45, 0.45);
+    Z.beta += (bC - Z.beta) * Math.min(1, dt / 0.3);
+    Z.thV = clamp(Z.omega * Z.v * P.roulisVirage, -0.32, 0.32);
+
+    // ventilation : trim trop sorti + virage serré rapide → l'hélice aspire de l'air et décroche
+    const vC = dm > P.ventilation && av > 9 && Math.abs(Z.omega) > 0.45 ? 1 : 0;
+    if (vC && Z.ventil < 0.5 && Z.ventil + dt * 6 >= 0.5) Z.evts.push({ k: "ventilation" });
+    Z.ventil += (vC - Z.ventil) * Math.min(1, dt * (vC ? 6 : 1.5));
+    // marsouinage : trim trop sorti à grande vitesse, l'étrave rebondit
+    const mC = dm > P.marsouinage && av > 14 && !air ? clamp((dm - P.marsouinage) / 0.15, 0.3, 1) : 0;
+    Z.marsouin += (mC - Z.marsouin) * Math.min(1, dt * 1.5);
+    Z.phM += dt * 2 * Math.PI * 1.7;
+
+    const dir = Z.cap + Z.beta, cu = env.courant || { x: 0, z: 0 };
+    Z.vx = Math.sin(dir) * Z.v + cu.x; Z.vz = -Math.cos(dir) * Z.v + cu.z;
+    Z.sog = Math.hypot(Z.vx, Z.vz);
+    Z.x += Z.vx * dt; Z.z += Z.vz * dt;
+  }
+
+  // ---------------------------------------------------------------- plan vertical (tangage, pilonnement, roulis, sauts)
+  function pasVertical(Z, dt, env, t) {
+    const P = D(), surf = env.surface || (() => 0);
+    const fx = Math.sin(Z.cap), fz = -Math.cos(Z.cap), sx = Math.cos(Z.cap), sz = Math.sin(Z.cap);
+    const La = P.levierAvant, Lr = P.levierArriere, Lb = P.demiLargeur || 1.1, e = P.empreinte || 1.3;
+    // chaque appui = moyenne de l'eau sur un bout de coque : les vaguelettes plus courtes que le bateau ne le font pas sauter
+    const wb1 = surf(Z.x + fx * La, Z.z + fz * La, t), wb2 = surf(Z.x + fx * (La - e), Z.z + fz * (La - e), t), wb = 0.5 * (wb1 + wb2);
+    const ws = 0.5 * (surf(Z.x - fx * Lr, Z.z - fz * Lr, t) + surf(Z.x - fx * (Lr - e), Z.z - fz * (Lr - e), t));
+    const wP = surf(Z.x - sx * Lb, Z.z - sz * Lb, t), wS = surf(Z.x + sx * Lb, Z.z + sz * Lb, t);
+    const plane = Z.plane, K = P.raideur * (1 + P.raideurPlaning * plane), C = P.amorti, lift = P.portance * plane;
+    if (!Z.init) {
+      Z.p = Math.atan2(wb - ws, La + Lr); Z.y = (wb + ws) / 2 - g / K + lift; Z.vy = 0; Z.vp = 0;
+      Z.wb = wb; Z.ws = ws; Z.th = Math.atan2(wP - wS, 2 * Lb) * 0.8; Z.cb = Z.cs = true; Z.init = true;
+    }
+    const dwb = (wb - Z.wb) / dt, dws = (ws - Z.ws) / dt;
+    Z.wb = wb; Z.ws = ws;
+    // assiette voulue : étrave haute à la bosse (si on accélère), puis selon le trim au planing (+ marsouinage)
+    const pC = (Z.v > 0 ? P.assietteBosse * Math.exp(-Math.pow((Z.v - P.vBosse) / P.largBosse, 2)) * Math.max(0.3, Z.gaz) : 0)
+      + plane * (P.assietteBase + P.assietteTrim * Z.trim) + (P.marsouinageAmpl || 0.05) * Z.marsouin * Math.sin(Z.phM);
+    const sp = Math.sin(Z.p), cp = Math.cos(Z.p), spc = Math.sin(pC);
+    // enfoncement des deux points d'appui (forme de coque tournée de pC : la coque cherche cette assiette)
+    const db = wb - (Z.y + La * sp) + lift + La * spc, ds = ws - (Z.y - Lr * sp) + lift - Lr * spc;
+    const vyb = Z.vy + La * cp * Z.vp, vys = Z.vy - Lr * cp * Z.vp;
+    const cb = db > 0, cs = ds > 0;
+    // retombée : un point qui retouche l'eau en descendant vite = choc
+    // (l'étrave pique si elle entre dans l'eau plus « tête en bas » que la pente de la vague)
+    if (cb && !Z.cb) choc(Z, vyb - dwb, true, cs, Z.p - Math.atan2(wb1 - wb2, e), P);
+    if (cs && !Z.cs) choc(Z, vys - dws, false, cb, 0, P);
+    const fB = cb ? Math.max(0, K * db + C * (dwb - vyb)) : 0;
+    const fS = cs ? Math.max(0, K * ds + C * (dws - vys)) : 0;
+    Z.vy += (0.5 * (fB + fS) - g) * dt;
+    Z.y += Z.vy * dt;
+    let ap = 0.5 * (fB * La - fS * Lr) / P.giration2;
+    if (cb || cs) ap -= (P.amortiAssiette || 0.8) * Z.vp;
+    else ap -= (P.piqueVol || 0.4) * (1 - 0.8 * Z.trim);   // en l'air l'étrave retombe, moins si le trim est sorti
+    Z.vp += ap * dt;
+    Z.p = clamp(Z.p + Z.vp * dt, -0.5, 0.6);
+    if ((Z.p === -0.5 && Z.vp < 0) || (Z.p === 0.6 && Z.vp > 0)) Z.vp = 0;
+    // roulis : gîte du virage + pente de l'eau sous la coque
+    const thW = Math.atan2(wP - wS, 2 * Lb) * 0.8;
+    if (cb || cs) Z.th += (Z.thV + thW - Z.th) * Math.min(1, dt / 0.18);
+    else Z.th *= 1 - dt * 0.3;
+    // hélice hors de l'eau (stern en l'air) : le moteur s'emballe, plus de poussée
+    const prof = (P.profondeurHelice || 0.45) - 0.1 * Z.trim;
+    const out = clamp(-(ws - (Z.y - Lr * sp) + prof) / 0.12, 0, 1);
+    Z.propOut += (out - Z.propOut) * Math.min(1, dt * 20);
+    // en l'air
+    const vol = !cb && !cs;
+    if (vol && !Z.vol) Z.tVol = 0;
+    if (vol) Z.tVol += dt;
+    if (!vol && Z.vol && Z.tVol > 0.25) Z.evts.push({ k: "saut", d: Z.tVol });
+    Z.vol = vol; Z.cb = cb; Z.cs = cs; Z.db = db; Z.ds = ds;
+  }
+
+  function choc(Z, vr, avant, autreDedans, incid, P) {
+    if (vr >= -P.chocMin) return;
+    const f = -vr;
+    const pique = avant && !autreDedans ? clamp((-incid - 0.02) * 6, 0, 1) : 0;   // l'étrave retombe la première, pointe vers l'eau : elle pique dans la vague
+    const perte = Math.min(0.3, P.perteChoc * (f - P.chocMin) * (0.08 + 1.92 * pique * pique));
+    Z.v *= 1 - perte;
+    Z.choc = Math.max(Z.choc, f);
+    Z.evts.push({ k: "choc", f, avant, pique, perte });
+  }
+
+  // régime moteur 0..1 (ralenti 0,12) : monte avec la vitesse, s'emballe hélice hors de l'eau ou qui ventile
+  function regime(Z, dt) {
+    const P = D(), av = Math.abs(Z.v), ag = Math.abs(Z.gaz);
+    const charge = 0.12 + 0.88 * ag * (0.6 + 0.4 * Math.min(1, av / P.vMax));
+    const lib = Math.max(Z.propOut, Z.ventil), libre = 0.12 + 0.95 * ag;
+    const cible = charge + (libre - charge) * lib;
+    Z.rpm += (cible - Z.rpm) * Math.min(1, dt * (lib > 0.5 ? 9 : 3));
+  }
+
+  // Pas complet du bateau piloté. inp = { gaz -1..1, volant -1..1, trim -1/0/+1 } ;
+  // env = { surface(x,z,t), t (temps à la FIN du pas, celui de l'image), mer 0..1, courant {x,z} }
+  function pas(Z, inp, dt, env) {
+    if (!(dt > 0)) return;
+    const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), h = dt / n, t0 = (env.t != null ? env.t : Z.t + dt) - dt;
+    for (let i = 0; i < n; i++) { pasHorizontal(Z, inp, h, env); pasVertical(Z, h, env, t0 + (i + 1) * h); }
+    Z.t = t0 + dt;
+    regime(Z, dt);
+    Z.choc *= Math.exp(-dt * 8);
+  }
+
+  // Semi-rigide d'un autre joueur : position, cap, vitesse et commandes reçues du réseau (interpolées) ;
+  // le pilonnement, le tangage, le roulis et les sauts sont recalculés ici sur les vagues de ce joueur.
+  function suivre(Z, e, dt, env) {
+    if (!(dt > 0)) return;
+    const P = D(), cap0 = Z.cap, x0 = Z.x, z0 = Z.z, prem = !Z.init;
+    Z.x = e.x; Z.z = e.z; Z.cap = e.cap; Z.v = e.v; Z.trim = e.trim; Z.gaz = e.gaz; Z.volant = e.volant; Z.drapeau = e.drapeau || 0;
+    if (!prem) {
+      Z.omega += (wrapPi(Z.cap - cap0) / dt - Z.omega) * Math.min(1, dt / 0.25);
+      Z.vx += ((Z.x - x0) / dt - Z.vx) * Math.min(1, dt / 0.2); Z.vz += ((Z.z - z0) / dt - Z.vz) * Math.min(1, dt / 0.2);
+    }
+    Z.sog = Math.hypot(Z.vx, Z.vz);
+    const av = Math.abs(Z.v);
+    Z.plane = sst(P.vDejauge0, P.vDejauge1, av);
+    Z.thV = clamp(Z.omega * Z.v * P.roulisVirage, -0.32, 0.32);
+    Z.dm = Z.trim - clamp(P.trimOpt + P.trimOptVagues * (env.mer || 0), 0, 1);
+    Z.marsouin += ((Z.dm > P.marsouinage && av > 14 ? 1 : 0) - Z.marsouin) * Math.min(1, dt * 1.5);
+    Z.phM += dt * 2 * Math.PI * 1.7;
+    const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), h = dt / n, t0 = env.t - dt, v = Z.v;
+    for (let i = 0; i < n; i++) pasVertical(Z, h, env, t0 + (i + 1) * h);
+    Z.v = v;   // la perte de vitesse d'un choc est déjà dans les positions reçues
+    Z.t = env.t;
+    regime(Z, dt);
+    Z.choc *= Math.exp(-dt * 8);
+  }
+
+  const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
+  // état envoyé au serveur 10 fois par seconde
+  function etatReseau(Z) { return [r2(Z.x), r2(Z.z), r3(Z.cap), r2(Z.v), r2(Z.trim), r2(Z.gaz), r2(Z.volant), Z.drapeau || 0]; }
+  function lireReseau(a) { return { x: +a[0] || 0, z: +a[1] || 0, cap: +a[2] || 0, v: +a[3] || 0, trim: clamp(+a[4] || 0, 0, 1), gaz: clamp(+a[5] || 0, -1, 1), volant: clamp(+a[6] || 0, -1, 1), drapeau: a[7] | 0 }; }
+
+  ILCA.semirigide = { creer, pas, suivre, merFormee, etatReseau, lireReseau };
+})(typeof window !== "undefined" ? window : globalThis);

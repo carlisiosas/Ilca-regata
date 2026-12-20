@@ -484,7 +484,7 @@
       d.querySelector("b").textContent = p.pseudo + (p.id === N.id ? " (" + T("toi") + ")" : "") + (p.id === m.createur && m.prive ? " · " + T("créateur") : "");
       d.querySelector("small").textContent = p.nation + " " + p.numero;
       if (m.prive && !enCourse && (chef || p.id === N.id)) {
-        const b = document.createElement("button"); b.textContent = T("Jury"); b.classList.toggle("on", p.jury); b.title = T("Ce joueur ne court pas : il juge les réclamations depuis le zodiac");
+        const b = document.createElement("button"); b.textContent = T("Jury"); b.classList.toggle("on", p.jury); b.title = T("Ce joueur ne court pas : il pilote le semi-rigide du jury, montre les drapeaux et juge les réclamations");
         b.onclick = () => N.envoyer({ t: "jury", id: p.id, on: !p.jury }); d.appendChild(b);
       } else if (p.jury) { const sp = document.createElement("small"); sp.textContent = T("Jury"); d.appendChild(sp); }
       ul.appendChild(d);
@@ -501,7 +501,7 @@
       await new Promise(r => setTimeout(r, 30));
       try { Pt.construire(cfg, null); } catch (e) { console.error(e); $("charg").hidden = true; Pt.toast("Erreur : " + e.message); return; }
       $("charg").hidden = true; jouer();
-      if (m.jury) Pt.bandeau(T("Tu es le jury : tu regardes la course et tu juges les réclamations."), "info");
+      if (m.jury) Pt.bandeau(T("Tu es le jury : pouce à gauche = volant, manette des gaz et trim à droite. Vise un bateau et montre le drapeau rouge (360°) ou vert (pas de pénalité)."), "info");
     });
     N.sur("erreur", m => { $("charg").hidden = true; if (!$("m_code").hidden || /code|Salon/.test(m.txt)) { montrer("m_code"); $("codeErreur").textContent = TR(m.txt); } else Pt.toast(TR(m.txt)); });
     $("bSalonQuitter").onclick = () => { N.envoyer({ t: "quitter" }); N.deconnecter(); quitter(); };

@@ -114,6 +114,13 @@
     comiteCoque: "#F2F2F0", comiteListon: "#1D3F73", comiteCabine: "#DFE5EA", comiteVitre: "#223344"
   };
 
+  // Semi-rigide du jury
+  ILCA.couleursJury = {
+    coque: "#E9ECEE", boudin: "#3A3F44", pont: "#5E656B", console: "#F2F3F4", vitre: "#1C2833", moteur: "#1B1D1F",
+    pilote: "#1D3F73", juge: "#D9480F", peau: "#E0B394", drapeauRouge: "#D7261E", drapeauVert: "#1FA84F",
+    pavillonJury: "#FFFFFF", texteJury: "#1D3F73", cible: "#E4570B"
+  };
+
   // ÉTALONNAGE (« look film ») : lumières un peu plus chaudes, ombres un peu plus froides, légère vignette.
   // force 0 = coupé. Une ambiance peut le surcharger avec `etalonnage: { ... }`.
   ILCA.etalonnage = { chaud: "#FFB26B", froid: "#4F7DB0", force: 0.10, vignette: 0.20, vignetteCouleur: "#000000" };

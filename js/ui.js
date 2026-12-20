@@ -6,7 +6,7 @@
   const ILCA = window.ILCA, ST = ILCA.stock, Pt = ILCA.partie, S = ILCA.sim;
   const $ = id => document.getElementById(id);
   const T = s => ILCA.t(s), TR = s => ILCA.tr(s);
-  const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code"];
+  const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code", "m_bienv"];
   const TITRES = { multi: "Salon privé", regate: "Compétition", champ: "Championnat", chrono: "Entraînement", libre: "Navigation libre", "entr-depart": "Entraînement : départs", "entr-virement": "Entraînement : virements", "entr-bouee": "Entraînement : bouées" };
   let menuPrec = "m_accueil", modePrep = "regate", cfgCourant = null;
   const C = ST.course;
@@ -149,7 +149,7 @@
     if (v) { ST.profil.nom = v; ST.profil.pseudoChoisi = true; ST.sauver(); }
   };
   $("accNom").onkeydown = e => { if (e.key === "Enter") $("accNom").blur(); e.stopPropagation(); };
-  $("accNom").onblur = () => { if (!pseudoAcc()) $("accNom").value = ""; };
+  $("accNom").onblur = () => { if (!pseudoAcc()) $("accNom").value = ""; else if (ST.profil.compte && ST.profil.compte.nom !== ST.profil.nom) syncCompte(); };
   const exigerPseudo = () => {
     if (pseudoAcc() || ST.profil.pseudoChoisi) return true;
     const i = $("accNom"); i.classList.add("vide"); i.focus(); return false;
@@ -329,6 +329,57 @@
     else if (!$("m_options").hidden) $("bOptionsOk").click();
   }
 
+  // ---------------- Compte (facultatif) : pseudo + code secret, profil gardé sur le serveur ----------------
+  // Au premier lancement : « Nouveau joueur » (juste un pseudo) ou « J'ai déjà un compte » (pseudo + code).
+  const urlCompte = () => ILCA.serveurMulti ? ILCA.serveurMulti.replace(/^ws/, "http") + "/compte" : null;
+  async function appelCompte(q) {
+    const u = urlCompte(); if (!u) throw new Error(T("Serveur injoignable"));
+    const r = await fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(q), signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(TR(j.erreur || "Erreur"));
+    return j;
+  }
+  const profilServeur = p => ({ numero: p.numero, nation: p.nation, gilet: p.gilet, poids: p.poids, serie: p.serie });
+  function syncCompte() {   // après un changement de profil : on l'envoie au serveur (sans bloquer)
+    const p = ST.profil; if (!p.compte || !urlCompte()) return;
+    appelCompte({ a: "maj", code: p.compte.code, nom: p.nom, profil: profilServeur(p) }).then(r => { p.compte.nom = r.nom; ST.sauver(); }).catch(e => Pt.toast(e.message));
+  }
+  function premierLancement() {
+    const p = ST.profil;
+    if (p.pseudoChoisi || p.nom !== "Moi" || new URLSearchParams(location.search).get("salon")) return false;
+    let mode = "nouveau";
+    const vue = v => { $("bvChoix").hidden = v !== "choix"; $("bvForm").hidden = v !== "form"; $("bvFin").hidden = v !== "fin"; };
+    vue("choix"); montrer("m_bienv");
+    const form = m => { mode = m; $("bvMsg").textContent = ""; $("bvNom").value = ""; $("bvCode").value = ""; $("bvCode").hidden = m !== "compte"; $("bvNom").placeholder = T("Ton pseudo"); $("bvCode").placeholder = T("Code secret"); vue("form"); setTimeout(() => $("bvNom").focus(), 50); };
+    $("bvNouveau").onclick = () => form("nouveau");
+    $("bvCompte").onclick = () => form("compte");
+    $("bvRetour").onclick = () => vue("choix");
+    const fini = () => { accueil(); };
+    $("bvFinOk").onclick = fini;
+    $("bvOk").onclick = async () => {
+      const nom = $("bvNom").value.trim().slice(0, 16), code = $("bvCode").value.trim().toUpperCase();
+      if (nom.length < 2) { $("bvMsg").textContent = T("Choisis ton pseudo."); $("bvNom").focus(); return; }
+      $("bvOk").disabled = true; $("bvMsg").textContent = "";
+      try {
+        if (mode === "compte") {
+          if (code.length < 6) { $("bvMsg").textContent = T("Le code a 6 caractères."); return; }
+          const r = await appelCompte({ a: "ouvrir", nom, code });
+          Object.assign(p, r.profil || {}, { nom: r.nom, pseudoChoisi: true, compte: { nom: r.nom, code } }); ST.sauver(); vitrine(); fini();
+        } else {
+          p.nom = nom; p.pseudoChoisi = true; ST.sauver();
+          // compte créé sur le serveur s'il répond ; sinon on joue en invité, rien ne bloque
+          let r = null; try { r = await appelCompte({ a: "creer", nom, profil: profilServeur(p) }); } catch (e) {
+            if (/pris/.test(e.message)) { p.pseudoChoisi = false; p.nom = "Moi"; ST.sauver(); $("bvMsg").textContent = e.message; return; }
+          }
+          if (r) { p.compte = { nom: r.nom, code: r.code }; ST.sauver(); $("bvCodeAff").textContent = r.code; vue("fin"); } else fini();
+        }
+      } catch (e) { $("bvMsg").textContent = e.message; }
+      finally { $("bvOk").disabled = false; }
+    };
+    [$("bvNom"), $("bvCode")].forEach(i => i.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") $("bvOk").click(); }));
+    return true;
+  }
+
   // ---------------- Profil ----------------
   function profil() {
     const p = ST.profil;
@@ -339,6 +390,7 @@
     const pal = $("f_gilet"); pal.innerHTML = "";
     ST.GILETS.forEach(c => { const b = document.createElement("button"); b.style.background = c; b.classList.toggle("on", c === p.gilet); b.onclick = () => { p.gilet = c; pal.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); }; pal.appendChild(b); });
     $("f_poids").oninput = e => { $("o_poids").textContent = e.target.value + " kg"; };
+    $("profCompte").innerHTML = p.compte ? T("Ton code secret") + " : <b class='code'>" + p.compte.code + "</b> · " + T("avec ton pseudo, il te permet de retrouver ton profil sur un autre appareil.") : T("Profil invité : il reste sur cet appareil.");
     const h = ST.historique.slice(0, 12);
     $("histo").innerHTML = h.length ? "<table class='tl'>" + h.map(r => `<tr><td>${new Date(r.d).toLocaleDateString()}</td><td>${T(TITRES[r.mode] || r.mode)}</td><td>${(ILCA.lieux[r.lieu] || {}).nom || r.lieu}</td><td>${r.code || (r.place + " / " + r.n)}</td></tr>`).join("") + "</table>" : "<p class='small'>" + T("Aucune course pour l'instant.") + "</p>";
     montrer("m_profil");
@@ -348,7 +400,7 @@
     p.nom = $("f_nom").value.trim().slice(0, 16) || "Moi"; if (p.nom !== "Moi") p.pseudoChoisi = true;
     p.numero = ($("f_numero").value.replace(/\D/g, "") || "206").slice(0, 6);
     p.nation = $("f_nation").value; p.poids = +$("f_poids").value; p.serie = $("f_serie").value;
-    ST.sauver(); ILCA.rendu.setProfil(ST.visuelJoueur());
+    ST.sauver(); ILCA.rendu.setProfil(ST.visuelJoueur()); syncCompte();
     if (menuPrec === "m_pause") montrer("m_pause"); else accueil();
   };
 
@@ -488,7 +540,7 @@
   appliquerLangue();
   // fond animé derrière l'accueil : le lieu choisi, le bateau qui danse sur l'eau, la caméra qui tourne lentement
   vitrine();
-  accueil();
+  premierLancement() || accueil();
   // installation hors ligne (une fois en ligne ; refusé sans bruit dans l'aperçu)
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
@@ -500,6 +552,7 @@
     try { await N.connecter(ST.profil); apres(); }   // l'écran de chargement reste jusqu'à la réponse du serveur (salon ou erreur)
     catch (e) { $("charg").hidden = true; accueil(); Pt.toast(T("Serveur injoignable") + " : " + TR(e.message)); }
   }
+  const lienSalon = code => location.origin + location.pathname + "?salon=" + code;
   function salon(m) {
     const N = ILCA.reseau; if (!m) { accueil(); return; }
     const chef = m.createur === N.id, enCourse = m.phase === "course";
@@ -510,7 +563,17 @@
     else if (m.prive && !chef) info += "<br>" + T("Le créateur du salon lance la course.");
     $("salonInfo").innerHTML = info;
     const L = ILCA.lieux[m.cfg.lieu];
-    $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive ? " · " + T("Lien direct") + " : " + location.origin + location.pathname + "?salon=" + m.code : "");
+    $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive ? " · " + lienSalon(m.code) : "");
+    // invitation : QR code + partage (feuille de partage de l'iPhone, sinon copie du lien)
+    $("salonInvite").hidden = !m.prive || enCourse;
+    if (m.prive && $("salonQR").dataset.code !== m.code) {
+      try { const q = qrcode(0, "M"); q.addData(lienSalon(m.code)); q.make(); $("salonQR").src = q.createDataURL(4, 0); $("salonQR").dataset.code = m.code; } catch (e) { console.error(e); }
+    }
+    $("bInviter").onclick = async () => {
+      const url = lienSalon(m.code), txt = T("Viens régater avec moi") + " (" + T("Salon") + " " + m.code + ")";
+      try { if (navigator.share) { await navigator.share({ title: "Régate ILCA", text: txt, url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+      try { await navigator.clipboard.writeText(url); Pt.toast(T("Lien copié")); } catch (e) { Pt.toast(url); }
+    };
     const ul = $("salonListe"); ul.innerHTML = "";
     for (const p of m.joueurs) {
       const d = document.createElement("div"); d.className = "pl";
@@ -541,11 +604,28 @@
     $("bSalonQuitter").onclick = () => { N.envoyer({ t: "quitter" }); N.deconnecter(); quitter(); };
     $("bSalonLancer").onclick = () => N.envoyer({ t: "lancer" });
     $("bCodeRetour").onclick = () => accueil();
-    $("bCodeOk").onclick = () => { const c = $("f_code").value.trim().toUpperCase(); if (c.length < 4) { $("codeErreur").textContent = T("Le code a 4 lettres."); return; } multi(() => N.envoyer({ t: "rejoindre", code: c })); };
+    $("bCodeOk").onclick = () => {
+      const c = $("f_code").value.trim().toUpperCase();
+      if (!$("f_codeNom").hidden) {   // arrivé par un lien sans pseudo : on le demande ici
+        const n = $("f_codeNom").value.trim().slice(0, 16);
+        if (!n) { $("codeErreur").textContent = T("Choisis ton pseudo."); $("f_codeNom").focus(); return; }
+        ST.profil.nom = n; ST.profil.pseudoChoisi = true; ST.sauver(); $("f_codeNom").hidden = true;
+      }
+      if (c.length < 4) { $("codeErreur").textContent = T("Le code a 4 lettres."); return; }
+      multi(() => N.envoyer({ t: "rejoindre", code: c }));
+    };
+    $("f_codeNom").addEventListener("keydown", e => { if (e.key === "Enter") $("bCodeOk").click(); });
     $("f_code").addEventListener("keydown", e => { if (e.key === "Enter") $("bCodeOk").click(); });
     // lien direct ?salon=ABCD
     const cLien = new URLSearchParams(location.search).get("salon");
-    if (cLien && N.disponible()) setTimeout(() => { $("f_code").value = cLien.toUpperCase(); multi(() => N.envoyer({ t: "rejoindre", code: cLien.toUpperCase() })); }, 400);
+    if (cLien && N.disponible()) setTimeout(() => {
+      $("f_code").value = cLien.toUpperCase();
+      history.replaceState(null, "", location.pathname);   // pas de re-connexion au salon si on recharge plus tard
+      if (!ST.profil.pseudoChoisi && ST.profil.nom === "Moi") {   // premier passage : pseudo d'abord, puis on entre
+        $("codeErreur").textContent = ""; $("f_codeNom").value = ""; $("f_codeNom").hidden = false; montrer("m_code"); setTimeout(() => $("f_codeNom").focus(), 50); return;
+      }
+      multi(() => N.envoyer({ t: "rejoindre", code: cLien.toUpperCase() }));
+    }, 400);
   }
   // jury humain : une réclamation à juger
   const filJury = [];

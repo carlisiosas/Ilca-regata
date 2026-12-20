@@ -302,8 +302,74 @@ async function chercherDeezer(req, res) {
     fin(200, { titres: (j.data || []).filter(d => d.preview).map(d => ({ titre: d.title, artiste: d.artist && d.artist.name, url: d.preview })) });
   } catch (e) { fin(502, { erreur: "deezer injoignable" }); }
 }
+// ---------------- Comptes joueurs (facultatifs) : pseudo + code secret, profil gardé sur le serveur ----------------
+// Fichier JSON dans le volume Railway (RAILWAY_VOLUME_MOUNT_PATH) s'il existe, sinon serveur/donnees (effacé à chaque mise à jour).
+const DOSSIER_DONNEES = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DONNEES || path.join(__dirname, "donnees");
+const FICHIER_COMPTES = path.join(DOSSIER_DONNEES, "comptes.json");
+let comptes = {};                  // hash du code → { nom, profil, cree, vu }
+try { comptes = JSON.parse(fs.readFileSync(FICHIER_COMPTES, "utf8")); } catch (e) {}
+const parNom = new Map(Object.entries(comptes).map(([h, c]) => [c.nom.toLowerCase(), h]));
+let tSauveComptes = null;
+function sauverComptes() {
+  if (tSauveComptes) return;
+  tSauveComptes = setTimeout(() => {
+    tSauveComptes = null;
+    try { fs.mkdirSync(DOSSIER_DONNEES, { recursive: true }); fs.writeFileSync(FICHIER_COMPTES + ".tmp", JSON.stringify(comptes)); fs.renameSync(FICHIER_COMPTES + ".tmp", FICHIER_COMPTES); }
+    catch (e) { log("comptes : sauvegarde impossible", e.message); }
+  }, 500);
+}
+const hashCode = c => crypto.createHash("sha256").update("ilca:" + String(c).toUpperCase().trim()).digest("hex");
+function codeSecret() { const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let c; do { c = Array.from({ length: 6 }, () => A[crypto.randomInt(A.length)]).join(""); } while (comptes[hashCode(c)]); return c; }
+function profilPropre(p) {
+  p = p || {}; const o = {};
+  if (typeof p.numero === "string") o.numero = p.numero.replace(/\D/g, "").slice(0, 6);
+  if (typeof p.nation === "string") o.nation = p.nation.slice(0, 3);
+  if (typeof p.gilet === "string" && /^#[0-9a-f]{6}$/i.test(p.gilet)) o.gilet = p.gilet;
+  if (isFinite(p.poids)) o.poids = Math.max(40, Math.min(95, Math.round(+p.poids)));
+  if (["ILCA 4", "ILCA 6", "ILCA 7"].includes(p.serie)) o.serie = p.serie;
+  return o;
+}
+const nomPropre = n => String(n || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);
+const essaisCompte = new Map();    // ip → { n, t } : 30 requêtes par minute au plus
+function routeCompte(req, res) {
+  const fin = (code, o) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" }); res.end(JSON.stringify(o)); };
+  if (req.method === "OPTIONS") return fin(204, {});
+  if (req.method !== "POST") return fin(405, { erreur: "POST" });
+  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim(), now = Date.now();
+  const e = essaisCompte.get(ip) || { n: 0, t: now }; if (now - e.t > 60000) { e.n = 0; e.t = now; } e.n++; essaisCompte.set(ip, e);
+  if (e.n > 30) return fin(429, { erreur: "Trop d'essais, réessaie dans une minute." });
+  let corps = "";
+  req.on("data", d => { corps += d; if (corps.length > 4096) req.destroy(); });
+  req.on("end", () => {
+    let q; try { q = JSON.parse(corps); } catch (err) { return fin(400, { erreur: "JSON" }); }
+    const nom = nomPropre(q.nom), min = nom.toLowerCase();
+    if (q.a === "creer") {
+      if (nom.length < 2) return fin(400, { erreur: "Pseudo trop court." });
+      if (parNom.has(min)) return fin(409, { erreur: "Ce pseudo est déjà pris." });
+      const code = codeSecret(), h = hashCode(code);
+      comptes[h] = { nom, profil: profilPropre(q.profil), cree: now, vu: now }; parNom.set(min, h); sauverComptes();
+      log("compte créé", nom); return fin(200, { nom, code });
+    }
+    const h = hashCode(q.code || ""), c = comptes[h];
+    if (q.a === "ouvrir") {
+      if (!c || c.nom.toLowerCase() !== min) return fin(403, { erreur: "Pseudo ou code incorrect." });
+      c.vu = now; sauverComptes(); return fin(200, { nom: c.nom, profil: c.profil });
+    }
+    if (q.a === "maj") {
+      if (!c) return fin(403, { erreur: "Code incorrect." });
+      if (nom && min !== c.nom.toLowerCase()) {   // changement de pseudo : il doit être libre
+        if (nom.length < 2) return fin(400, { erreur: "Pseudo trop court." });
+        if (parNom.has(min)) return fin(409, { erreur: "Ce pseudo est déjà pris." });
+        parNom.delete(c.nom.toLowerCase()); c.nom = nom; parNom.set(min, h);
+      }
+      Object.assign(c.profil, profilPropre(q.profil)); c.vu = now; sauverComptes(); return fin(200, { nom: c.nom });
+    }
+    fin(400, { erreur: "action" });
+  });
+}
 const serveurHttp = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || "/").split("?")[0]);
+  if (p === "/compte") { routeCompte(req, res); return; }
   if (p === "/etat") { res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }); res.end("Régate ILCA : serveur multijoueur en marche. Salons : " + salons.size + "\n"); return; }
   if (p === "/deezer") { chercherDeezer(req, res); return; }   // sono du jury : recherche de titres (extraits officiels de 30 s)
   if (p.endsWith("/")) p += "index.html";

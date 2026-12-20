@@ -348,6 +348,16 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 #accNom.vide{border-color:var(--accent,#ff9500);animation:pulsePseudo 1.6s ease-in-out infinite}
 @keyframes pulsePseudo{50%{box-shadow:0 0 0 4px rgba(255,149,0,.35)}}
 #accProfil{white-space:nowrap}
+#salonInvite{display:flex;gap:14px;align-items:center;margin:10px 0 4px}
+#salonInvite[hidden]{display:none}
+#salonQR{width:112px;height:112px;flex:none;border-radius:10px;background:#fff;padding:6px;image-rendering:pixelated}
+#salonInvite p{margin:0 0 8px}
+#f_codeNom{margin-bottom:8px}
+.bvCol{display:flex;flex-direction:column;gap:10px}
+.bvCol[hidden]{display:none}
+.bvLigne{display:flex;gap:10px;justify-content:flex-end}
+#bvNom,#bvCode{font:inherit;font-size:17px;padding:10px 12px;border-radius:12px}
+#bvCode{text-transform:uppercase;letter-spacing:.15em}
 #accBtns{display:flex;gap:10px;flex-wrap:wrap}
 #accMoment{right:calc(24px + var(--sr));bottom:calc(30px + var(--sb));-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);background:var(--glass);padding:3px;border-radius:13px;box-shadow:0 6px 20px var(--shadow),inset 0 0 0 .5px var(--line)}
 #accMoment button{height:34px;min-height:34px;padding:0 14px}
@@ -482,7 +492,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.27</small></h1>
+      <h1>Régate ILCA<small>v1.28</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -560,6 +570,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
     </div>
     <div>
       <h2 data-t="Mon compte">Mon compte</h2>
+      <p class="small" id="profCompte"></p>
       <p class="small" data-t="Le profil, les records, les fantômes et les championnats sont gardés sur cet appareil. Le compte en ligne arrivera avec le serveur multijoueur.">Le profil, les records, les fantômes et les championnats sont gardés sur cet appareil. Le compte en ligne arrivera avec le serveur multijoueur.</p>
       <h2 data-t="Dernières courses">Dernières courses</h2>
       <div id="histo"></div>
@@ -650,10 +661,30 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <h1><span id="salonTitre">Salon</span><span class="sp"></span><button id="bSalonQuitter" data-t="Quitter">Quitter</button><button class="go" id="bSalonLancer" data-t="Lancer la course">Lancer la course</button></h1>
   <p id="salonInfo"></p>
   <div id="salonListe"></div>
+  <div id="salonInvite" hidden><img id="salonQR" alt="QR code du salon"><div><p class="small" data-t="Tes amis scannent ce code ou ouvrent le lien : ils arrivent directement dans le salon.">Tes amis scannent ce code ou ouvrent le lien : ils arrivent directement dans le salon.</p><button class="go" id="bInviter" data-t="Inviter des amis">Inviter des amis</button></div></div>
   <p class="small" id="salonAide"></p>
+</div></div>
+<div class="ov" id="m_bienv" hidden><div class="card" style="width:min(100%,420px)">
+  <h1><span data-t="Bienvenue">Bienvenue</span></h1>
+  <div id="bvChoix" class="bvCol">
+    <button class="go" id="bvNouveau" data-t="Nouveau joueur">Nouveau joueur</button>
+    <button class="sec" id="bvCompte" data-t="J'ai déjà un compte">J'ai déjà un compte</button>
+  </div>
+  <div id="bvForm" class="bvCol" hidden>
+    <input id="bvNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo">
+    <input id="bvCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code secret" hidden>
+    <p class="small" id="bvMsg"></p>
+    <div class="bvLigne"><button class="sec" id="bvRetour" data-t="Retour">Retour</button><button class="go" id="bvOk" data-t="C'est parti">C'est parti</button></div>
+  </div>
+  <div id="bvFin" class="bvCol" hidden>
+    <p><span data-t="Ton code secret">Ton code secret</span> : <b class="code" id="bvCodeAff"></b></p>
+    <p class="small" data-t="Garde-le : avec ton pseudo, il te permet de retrouver ton profil sur un autre appareil. Il est aussi dans ton profil.">Garde-le : avec ton pseudo, il te permet de retrouver ton profil sur un autre appareil. Il est aussi dans ton profil.</p>
+    <button class="go" id="bvFinOk" data-t="OK">OK</button>
+  </div>
 </div></div>
 <div class="ov" id="m_code" hidden><div class="card" style="width:min(100%,400px)">
   <h1><span data-t="Rejoindre un salon">Rejoindre un salon</span><span class="sp"></span><button id="bCodeRetour" data-t="Retour">Retour</button><button class="go" id="bCodeOk" data-t="Rejoindre">Rejoindre</button></h1>
+  <input id="f_codeNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" hidden>
   <input id="f_code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD">
   <p class="small" id="codeErreur"></p>
 </div></div>
@@ -694,6 +725,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/sillage.js"></script>
 <script src="js/rendu.js"></script>
 <script src="js/replay.js"></script>
+<script src="js/qrcode.js"></script>
 <script src="js/reseau.js"></script>
 <script src="js/jeu.js"></script>
 <script src="js/ui.js"></script>

@@ -122,14 +122,19 @@
     const tA = this.texA, tB = this.texB, J = this.jac, hh = this.h, dx = this.dx, dz = this.dz, sx = this.sx, sz = this.sz;
     // écume qui s'accumule là où la vague se replie, puis se dissout en quelques secondes (au lieu de clignoter)
     const M = this.mousse || (this.mousse = new Float32Array(N * N)), dec = Math.exp(-(dtFondu || 0.016) / (this.vieMousse || 1.6)), sJ = this.seuilJ || 0.42;   // seulement là où la vague se replie vraiment (avant 0,74 : nappes blanches partout dans la brise)
+    // écume de mer coupée (ILCA.effetsMer.ecume = 0) : on saute le Jacobien et l'accumulation (optimisation v1.25)
+    const ecume = !(G.ILCA && G.ILCA.effetsMer && G.ILCA.effetsMer.ecume === 0);
+    const cl = v => (v < 0 ? 0 : v > 255 ? 255 : v);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const id = j * N + i, ip = j * N + ((i + 1) % N), im = j * N + ((i + N - 1) % N), jp = ((j + 1) % N) * N + i, jm = ((j + N - 1) % N) * N + i;
-      const jxx = 1 + (dx[ip] - dx[im]) / (2 * d), jzz = 1 + (dz[jp] - dz[jm]) / (2 * d), jxz = (dx[jp] - dx[jm]) / (2 * d);
-      J[id] = jxx * jzz - jxz * jxz;
-      const o = id * 4, cl = v => (v < 0 ? 0 : v > 255 ? 255 : v);
+      const id = j * N + i, o = id * 4;
       tA[o] = cl(128 + dx[id] * eD); tA[o + 1] = cl(128 + hh[id] * eD); tA[o + 2] = cl(128 + dz[id] * eD);
-      const nv = (sJ - J[id]) * 4; M[id] = Math.max(M[id] * dec, nv > 1 ? 1 : nv);
-      tA[o + 3] = cl(M[id] * 255);
+      if (ecume) {
+        const ip = j * N + ((i + 1) % N), im = j * N + ((i + N - 1) % N), jp = ((j + 1) % N) * N + i, jm = ((j + N - 1) % N) * N + i;
+        const jxx = 1 + (dx[ip] - dx[im]) / (2 * d), jzz = 1 + (dz[jp] - dz[jm]) / (2 * d), jxz = (dx[jp] - dx[jm]) / (2 * d);
+        J[id] = jxx * jzz - jxz * jxz;
+        const nv = (sJ - J[id]) * 4; M[id] = Math.max(M[id] * dec, nv > 1 ? 1 : nv);
+        tA[o + 3] = cl(M[id] * 255);
+      } else tA[o + 3] = 0;
       tB[o] = cl(128 + sx[id] * eS); tB[o + 1] = cl(128 + sz[id] * eS); tB[o + 2] = 0; tB[o + 3] = 255;
     }
   };

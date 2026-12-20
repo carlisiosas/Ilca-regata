@@ -239,7 +239,8 @@
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.95;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.type = T.PCFShadowMap;   // (PCFSoft avant v1.25 : filtre bien plus cher sur téléphone pour un bord à peine plus doux)
+    renderer.shadowMap.autoUpdate = false;       // ombres recalculées une image sur deux (R.maj)
     const scene = new T.Scene();
     // couleurs d'ambiance partagées par le ciel et l'eau (remplies par R.setAmbiance depuis data/palette.js)
     R.UA = { uCielH: { value: new T.Color() }, uCielZ: { value: new T.Color() }, uSol: { value: new T.Color() }, uSolBas: { value: new T.Color() },
@@ -903,15 +904,38 @@
       c.convertSRGBToLinear();
       col[j * 3] = c.r; col[j * 3 + 1] = c.g; col[j * 3 + 2] = c.b;
     }
-    const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); let q = 0;
-    for (let k = 0; k < nz - 1; k++) for (let i = 0; i < nx - 1; i++) {
-      const a = k * nx + i, b = a + nx; idx[q++] = a; idx[q++] = b; idx[q++] = a + 1; idx[q++] = a + 1; idx[q++] = b; idx[q++] = b + 1;
+    // OPTIMISATION (v1.25) : le relief était un seul maillage de ~300 000 triangles dessiné en entier à chaque image.
+    // Maintenant : les cases entièrement sous l'eau (cachées par la mer) sont sautées, et le reste est découpé en
+    // tuiles de TUILE × TUILE cases avec leur propre sphère englobante : seules les tuiles dans le champ sont dessinées.
+    const geoN = new T.BufferGeometry();
+    geoN.setAttribute("position", new T.BufferAttribute(pos, 3)); geoN.setIndex(new T.BufferAttribute((() => { const t = new Uint32Array((nx - 1) * (nz - 1) * 6); let q = 0; for (let k = 0; k < nz - 1; k++) for (let i = 0; i < nx - 1; i++) { const a = k * nx + i, b = a + nx; t[q++] = a; t[q++] = b; t[q++] = a + 1; t[q++] = a + 1; t[q++] = b; t[q++] = b + 1; } return t; })(), 1));
+    geoN.computeVertexNormals();   // normales calculées sur le relief entier (pas de couture entre tuiles)
+    const aPos = geoN.attributes.position, aNor = geoN.attributes.normal, aCol = new T.BufferAttribute(col, 3), matT = new T.MeshLambertMaterial({ vertexColors: true });
+    const TUILE = 48, prof = -1.5; R.tuilesRelief = [];
+    for (let k0 = 0; k0 < nz - 1; k0 += TUILE) for (let i0 = 0; i0 < nx - 1; i0 += TUILE) {
+      const t = [], t2 = []; let xa = 1e9, xb = -1e9, ya = 1e9, yb = -1e9, za = 1e9, zb = -1e9;
+      // version au pas de 2 cases pour le lointain (4 fois moins de triangles)
+      for (let k = k0; k < Math.min(nz - 2, k0 + TUILE); k += 2) for (let i = i0; i < Math.min(nx - 2, i0 + TUILE); i += 2) {
+        const a = k * nx + i, b = a + 2 * nx;
+        if (Math.max(H[a], H[a + 2], H[b], H[b + 2], H[a + nx + 1]) < prof) continue;
+        t2.push(a, b, a + 2, a + 2, b, b + 2);
+      }
+      for (let k = k0; k < Math.min(nz - 1, k0 + TUILE); k++) for (let i = i0; i < Math.min(nx - 1, i0 + TUILE); i++) {
+        const a = k * nx + i, b = a + nx;
+        if (Math.max(H[a], H[a + 1], H[b], H[b + 1]) < prof) continue;   // sous l'eau : invisible
+        t.push(a, b, a + 1, a + 1, b, b + 1);
+        for (const v of [a, a + 1, b, b + 1]) { const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2]; if (x < xa) xa = x; if (x > xb) xb = x; if (y < ya) ya = y; if (y > yb) yb = y; if (z < za) za = z; if (z > zb) zb = z; }
+      }
+      if (!t.length) continue;
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", aPos); g.setAttribute("normal", aNor); g.setAttribute("color", aCol);
+      g.setIndex(new T.BufferAttribute(new Uint32Array(t), 1));
+      const ctr = new T.Vector3((xa + xb) / 2, (ya + yb) / 2, (za + zb) / 2);
+      g.boundingSphere = new T.Sphere(ctr, Math.hypot(xb - xa, yb - ya, zb - za) / 2);
+      g.boundingBox = new T.Box3(new T.Vector3(xa, ya, za), new T.Vector3(xb, yb, zb));
+      const m = new T.Mesh(g, matT); m.frustumCulled = true; m.matrixAutoUpdate = false; scene.add(m);
+      R.tuilesRelief.push({ g, i1: g.index, i2: new T.BufferAttribute(new Uint32Array(t2.length ? t2 : t), 1), ctr, r: g.boundingSphere.radius, loin: false });
     }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.BufferAttribute(pos, 3)); geo.setAttribute("color", new T.BufferAttribute(col, 3));
-    geo.setIndex(new T.BufferAttribute(idx, 1)); geo.computeVertexNormals();
-    const m = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true }));
-    m.frustumCulled = false; scene.add(m);
     // Villages : maisons sur les terrains bas et plats près du rivage
     const maisons = [];
     for (let k = 1; k < nz - 1; k++) for (let i = 1; i < nx - 1; i++) {
@@ -1080,7 +1104,8 @@
     for (let v = 0; v < NV; v++) for (let u = 0; u < NU; u++) { const a = v * (NU + 1) + u, b = a + NU + 1; si.push(a, a + 1, b, a + 1, b + 1, b); }
     sg.setAttribute("position", new T.BufferAttribute(sp, 3)); sg.setAttribute("uv", new T.Float32BufferAttribute(suv, 2)); sg.setIndex(si);
     const voile = new T.Mesh(sg, new T.MeshStandardMaterial({ color: 0xffffff, map: texVoile(o), roughness: 0.8, side: T.DoubleSide, transparent: true, emissive: 0x222222 }));
-    voile.frustumCulled = false; voile.castShadow = true; voile.receiveShadow = true;
+    // la voile se déforme à chaque image : sphère englobante fixe et large (mât + bôme) au lieu de la dessiner toujours (optimisation v1.25)
+    sg.boundingSphere = new T.Sphere(new T.Vector3(0, 3.5, 1.2), 6.5); voile.frustumCulled = true; voile.castShadow = true; voile.receiveShadow = true;
     root.add(voile);
     Object.assign(B, { voile, sg, sp, NU, NV, luff: 5.05 });
     B.penons = [0xd62b2b, 0x1f9d4c].map(c => {
@@ -1731,6 +1756,10 @@
     const V = construireBateau(R.scene, o || {});
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)
     if (o && o.sansOmbre) V.root.traverse(q => { if (q.isMesh) q.castShadow = false; });
+    // détails (poulies, bouts, accastillage, mains…) : cachés quand le bateau est loin (optimisation v1.25, beaucoup moins d'appels de dessin)
+    V.details = []; V.root.updateMatrixWorld(true);
+    V.root.traverse(q => { if (!q.isMesh || q === V.voile || !q.visible) return; if (!q.geometry.boundingSphere) q.geometry.computeBoundingSphere(); const sc = q.getWorldScale(new T.Vector3()); if (q.geometry.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z) < 0.22) V.details.push(q); });
+    V.detailsVus = true;
     R.flotte.push(V); return V;
   };
   R.retirerBateau = function (V) {
@@ -1943,6 +1972,14 @@
     // caméra
     const V = VUES[opts.vue] || VUES[0];
     R.bateau.M.torse.visible = true; R.flotte.forEach(F => F.M.torse.visible = true);
+    if (nImg % 15 === 7 && R.tuilesRelief) for (const u of R.tuilesRelief) {   // relief : moitié moins fin au-delà de 1,5 km
+      const loin = u.ctr.distanceTo(R.cam.position) - u.r > 1500;
+      if (loin !== u.loin) { u.loin = loin; u.g.setIndex(loin ? u.i2 : u.i1); }
+    }
+    if (nImg % 15 === 0) for (const F of R.flotte) {   // détails visibles seulement à moins de 70 m de la caméra
+      const pr = F.root.position.distanceTo(R.cam.position) < 70;
+      if (F.details && pr !== F.detailsVus) { F.detailsVus = pr; for (const q of F.details) q.visible = pr; }
+    }
     for (const q of (R.semis || [])) if (q.M) q.M.torse.visible = true;
     const VB = s.semi && opts.visuelCible && opts.visuelCible.semi ? opts.visuelCible : B;   // bateau où l'on est (voilier ou semi-rigide du jury)
     VB.M.torse.visible = !V.bord;   // à bord : on ne voit pas sa propre tête
@@ -2002,6 +2039,7 @@
     if (roll) c.rotateZ(roll);
     for (const m of R.waterMats) m.uniforms.uCam.value.copy(c.position);
     if (R.Q && R.Q.reflets && !V.top) rendreReflets(c, s, t); else R.UA.uRefOn.value = 0;
+    if (nImg % 2 === 0 || dt === 0) R.renderer.shadowMap.needsUpdate = true;
     R.renderer.render(R.scene, c);
   };
 

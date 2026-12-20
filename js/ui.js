@@ -102,7 +102,19 @@
     if (!sansMontrer) montrer("m_accueil");
   }
   // le bateau du fond (vitrine) : refait quand on change de lieu, relit l'heure quand on change de moment
-  function vitrine() {
+  // relief des spots chargé à la demande (les 5 premiers sont dans la page, les autres ~150 ko chacun)
+  const reliefsEnCours = {};
+  ILCA.assurerRelief = function (lieu) {
+    const L = ILCA.lieux[lieu], nom = L && L.relief;
+    if (!nom || (ILCA.reliefs && ILCA.reliefs[nom])) return Promise.resolve();
+    return reliefsEnCours[nom] || (reliefsEnCours[nom] = new Promise(ok => {
+      const sc = document.createElement("script"); sc.src = "data/relief-" + nom + ".js";
+      sc.onload = () => ok(); sc.onerror = () => { delete reliefsEnCours[nom]; ok(); };
+      document.head.appendChild(sc);
+    }));
+  };
+  async function vitrine() {
+    await ILCA.assurerRelief(ST.course.lieu);
     try { Pt.construire(Object.assign({}, ST.course, { mode: "libre", vent: ST.course.vent === "reel" ? "lieu" : ST.course.vent, serie: ST.course.serie || ST.profil.serie }), null); Pt.J.mode = "vitrine"; } catch (e) { console.error(e); }
   }
   $("accMoment").querySelectorAll("button").forEach(b => b.onclick = () => {
@@ -169,10 +181,10 @@
       { ic: "salon", t: T("Rejoindre avec un code"), s: T("Un ami t'a donné un code à 4 lettres") + pas, off: !ok, f: () => { $("codeErreur").textContent = ""; $("f_code").value = ""; montrer("m_code"); setTimeout(() => $("f_code").focus(), 50); } }]);
   };
   $("bReglages").onclick = () => { menuPrec = "m_accueil"; options(); };
-  $("accLieu").onclick = () => feuille(T("Plan d'eau"), Object.keys(ILCA.lieux).map(k => {
+  $("accLieu").onclick = () => feuille(T("Plan d'eau"), Object.keys(ILCA.lieux).sort((a, b) => (b === "le-havre") - (a === "le-havre")).map(k => {
     const L = ILCA.lieux[k], P = ILCA.palette(L.ambiance), en = ST.profil.langue === "en";
     return { ic: "lieu", t: nomLieu(L), s: (en && P.nomEn ? P.nomEn : P.nom) + (en ? "" : " · " + P.vent), on: k === C.lieu, f: async () => {
-      if (k !== C.lieu) { C.lieu = k; C.journee = null; ST.sauver(); $("charg").hidden = false; MENUS.forEach(m => $(m).hidden = true); await new Promise(r => setTimeout(r, 30)); vitrine(); $("charg").hidden = true; }
+      if (k !== C.lieu) { C.lieu = k; C.journee = null; ST.sauver(); $("charg").hidden = false; MENUS.forEach(m => $(m).hidden = true); await new Promise(r => setTimeout(r, 30)); await vitrine(); $("charg").hidden = true; }
       accueil();
     } };
   }));
@@ -289,6 +301,7 @@
   }
   async function lancer(cfg) {
     cfgCourant = cfg;
+    await ILCA.assurerRelief(cfg.lieu);
     ecranChargement(cfg);
     $("charg").hidden = false; MENUS.forEach(m => $(m).hidden = true);
     await new Promise(r => setTimeout(r, 350));   // court, le temps de lire le spot et le vent
@@ -634,7 +647,7 @@
     N.sur("salon", m => { const J = Pt.J; if (J && J.multi && !J.fini) return; if (!$("m_salon").hidden || !$("m_code").hidden || !$("charg").hidden) salon(m); });
     N.sur("depart", async m => {
       const cfg = Object.assign({}, m.cfg, { mode: "multi", net: m, graine: m.graine, flotte: 0 });
-      cfgCourant = cfg; ecranChargement(cfg); $("charg").hidden = false; MENUS.forEach(x => $(x).hidden = true); $("juryPanel").hidden = true;
+      cfgCourant = cfg; await ILCA.assurerRelief(cfg.lieu); ecranChargement(cfg); $("charg").hidden = false; MENUS.forEach(x => $(x).hidden = true); $("juryPanel").hidden = true;
       await new Promise(r => setTimeout(r, 30));
       try { Pt.construire(cfg, null); } catch (e) { console.error(e); $("charg").hidden = true; Pt.toast("Erreur : " + e.message); return; }
       $("charg").hidden = true; jouer();

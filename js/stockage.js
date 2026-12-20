@@ -26,7 +26,7 @@
   const profilDefaut = { nom: "Moi", numero: "206", nation: "FRA", gilet: "#1d58b0", poids: 66, serie: "ILCA 6", langue: (navigator.language || "fr").startsWith("fr") ? "fr" : "en" };
   const optionsDefaut = { regl: "auto", mode: "aide", mer: "fft", qualite: "auto", calib: false, son: true, vibrations: true, theme: "auto", vue: 0, voile: null, classementVisible: true, carteVisible: true };
   const courseDefaut = {
-    lieu: "garda", journee: null, heure: 14.5, vent: "lieu", force: 12, dir: 200, serie: null,
+    lieu: "le-havre", journee: null, heure: 14.5, vent: "lieu", force: 12, dir: 200, serie: null,
     parcours: "trapeze", tours: 1, longueur: 250, procedure: 3,   // course courte, 5-8 min (Charles)
     pavillon: "P", O: "auto",
     flotte: 9, niveau: "club"

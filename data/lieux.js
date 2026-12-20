@@ -170,6 +170,175 @@ ILCA.lieux = {
     previsionEn: "Strong, gusty westerly Mistral, fairly flat water near Giens. Calm days: south-easterly sea breeze in the afternoon."
   },
 
+  // ---- Spots ajoutés le 21/12 (Charles, série 6 et 11). Régimes, mer et marée : hypothèses [H] à valider.
+  "carnac": {
+    nom: "Carnac (baie de Quiberon nord)", nomEn: "Carnac (north Quiberon Bay)",
+    pays: "FR", lat: 47.555, lon: -3.065,
+    relief: "carnac",
+    ambiance: "atlantique",
+    depart: { x: 0, z: 0 },          // devant les plages de Carnac, ~1,8 km de la côte
+    centre: { x: 0, z: 0 },
+    effetCote: 600,
+    journees: {
+      "thermique": {
+        nom: "Thermique de baie", nomEn: "Bay sea breeze",
+        calme: { force: 3, dir: 60 }, ciel: 0.2,
+        regimes: [{ nom: "Thermique", de: 11.0, pic: 14.5, a: 19.5, dir: 225, force: [9, 16], rafales: 0.14, oscill: { amp: 6, per: 420 } }],
+        mer: { clapotParNoeud: 0.032, houle: 0.1, houleLongueur: 45, houleDirection: 230 }   // abri de la presqu'île [H]
+      },
+      "nord-est": {
+        nom: "Nord-est de beau temps", nomEn: "Fair-weather north-easterly",
+        calme: { force: 6, dir: 50 }, ciel: 0.05,
+        regimes: [{ nom: "Nord-est", de: 0, pic: 1, picFin: 22, a: 23.9, dir: 45, force: [12, 20], rafales: 0.26, oscill: { amp: 12, per: 240 } }],
+        mer: { clapotParNoeud: 0.024, houle: 0 }   // vent de terre : mer plate, risées fortes [H]
+      }
+    },
+    maree: { marnage: 4.2, heurePM: 15.0, courantMax: 0.6, dirFlot: 40, dirJusant: 220 },
+    courantFixe: null,
+    prevision: "Thermique de sud-ouest l'après-midi, ou nord-est de beau temps rafaleux sur une mer plate. Courant de marée faible.",
+    previsionEn: "South-westerly sea breeze in the afternoon, or a gusty fair-weather north-easterly on flat water. Weak tidal stream."
+  },
+
+  "la-rochelle": {
+    nom: "La Rochelle (pertuis d'Antioche)", nomEn: "La Rochelle (Antioche strait)",
+    pays: "FR", lat: 46.125, lon: -1.27,
+    relief: "la-rochelle",
+    ambiance: "atlantique",
+    depart: { x: 0, z: 0 },          // au large des Minimes, entre Ré et Chef de Baie [H]
+    centre: { x: 0, z: 0 },
+    effetCote: 600,
+    journees: {
+      "thermique": {
+        nom: "Thermique d'ouest", nomEn: "Westerly sea breeze",
+        calme: { force: 3, dir: 90 }, ciel: 0.15,
+        regimes: [{ nom: "Thermique", de: 11.5, pic: 15.0, a: 19.5, dir: 290, force: [10, 17], rafales: 0.15, oscill: { amp: 7, per: 400 } }],
+        mer: { clapotParNoeud: 0.036, houle: 0.3, houleLongueur: 60, houleDirection: 280 }
+      },
+      "nord-ouest": {
+        nom: "Nord-ouest après un front", nomEn: "North-westerly after a front",
+        calme: { force: 7, dir: 310 }, ciel: 0.5,
+        regimes: [{ nom: "Nord-ouest", de: 0, pic: 1, picFin: 22, a: 23.9, dir: 315, force: [14, 23], rafales: 0.28, oscill: { amp: 11, per: 260 } }],
+        mer: { clapotParNoeud: 0.038, houle: 0.4, houleLongueur: 65, houleDirection: 290 }
+      }
+    },
+    maree: { marnage: 5.5, heurePM: 14.0, courantMax: 1.2, dirFlot: 110, dirJusant: 290 },   // le flot entre dans le pertuis [H]
+    courantFixe: null,
+    prevision: "Thermique d'ouest l'après-midi, clapot court contre le courant de marée dans le pertuis. Courant sensible à mi-marée.",
+    previsionEn: "Westerly sea breeze in the afternoon, short chop when wind meets tide in the strait. Noticeable tidal stream at mid-tide."
+  },
+
+  "brest": {
+    nom: "Rade de Brest", nomEn: "Brest roads",
+    pays: "FR", lat: 48.335, lon: -4.49,
+    relief: "brest",
+    ambiance: "manche",
+    depart: { x: 0, z: 0 },          // milieu de la rade [H]
+    centre: { x: 0, z: 0 },
+    effetCote: 650,
+    journees: {
+      "ouest": {
+        nom: "Ouest à sud-ouest", nomEn: "West to south-westerly",
+        calme: { force: 6, dir: 250 }, ciel: 0.55,
+        regimes: [{ nom: "Sud-ouest", de: 0, pic: 1, picFin: 22, a: 23.9, dir: 250, force: [12, 21], rafales: 0.3, oscill: { amp: 12, per: 240 } }],
+        mer: { clapotParNoeud: 0.03, houle: 0 }   // rade fermée : pas de houle [H]
+      },
+      "nord-est": {
+        nom: "Nord-est de beau temps", nomEn: "Fair-weather north-easterly",
+        calme: { force: 5, dir: 50 }, ciel: 0.05,
+        regimes: [{ nom: "Nord-est", de: 0, pic: 1, picFin: 22, a: 23.9, dir: 55, force: [10, 18], rafales: 0.25, oscill: { amp: 11, per: 260 } }],
+        mer: { clapotParNoeud: 0.026, houle: 0 }
+      }
+    },
+    maree: { marnage: 6.0, heurePM: 13.5, courantMax: 0.9, dirFlot: 90, dirJusant: 270 },
+    courantFixe: null,
+    prevision: "Vent de sud-ouest rafaleux sous les grains, eau abritée dans la rade. Fort marnage : le courant compte près des pointes.",
+    previsionEn: "Gusty south-westerly under squalls, sheltered water in the roads. Big tidal range: the current matters near the headlands."
+  },
+
+  "palma": {
+    nom: "Baie de Palma (Majorque)", nomEn: "Bay of Palma (Mallorca)",
+    pays: "ES", lat: 39.52, lon: 2.67,
+    relief: "palma",
+    ambiance: "mediterranee",
+    depart: { x: 0, z: 0 },          // zone des régates de la Princesa Sofía, au large de Can Pastilla [H]
+    centre: { x: 0, z: 0 },
+    effetCote: 600,
+    journees: {
+      "embat": {
+        nom: "Embat (brise thermique)", nomEn: "Embat (sea breeze)",
+        calme: { force: 3, dir: 30 }, ciel: 0.1,
+        regimes: [{ nom: "Embat", de: 11.5, pic: 14.5, a: 19.0, dir: 215, force: [10, 16], rafales: 0.13, oscill: { amp: 6, per: 420 } }],
+        mer: { clapotParNoeud: 0.034, houle: 0.2, houleLongueur: 45, houleDirection: 210 }
+      },
+      "tramontane": {
+        nom: "Tramontane", nomEn: "Tramontana",
+        calme: { force: 7, dir: 10 }, ciel: 0.1,
+        regimes: [{ nom: "Tramontane", de: 0, pic: 1, picFin: 20, a: 23.9, dir: 10, force: [15, 25], rafales: 0.32, oscill: { amp: 12, per: 220 } }],
+        mer: { clapotParNoeud: 0.024, houle: 0 }   // vent de terre (la Serra) : mer plate, très rafaleux [H]
+      }
+    },
+    maree: null,
+    courantFixe: null,
+    prevision: "Embat de sud-ouest régulier l'après-midi. Par tramontane, vent de terre fort et rafaleux sur une mer plate.",
+    previsionEn: "Steady south-westerly Embat in the afternoon. In a Tramontana, a strong, gusty offshore wind on flat water."
+  },
+
+  "kiel": {
+    nom: "Kiel (Schilksee)", nomEn: "Kiel (Schilksee)",
+    pays: "DE", lat: 54.465, lon: 10.22,
+    relief: "kiel",
+    ambiance: "merDuNord",
+    depart: { x: 1200, z: -800 },    // baie de Kiel, au nord-est du port olympique [H]
+    centre: { x: 1200, z: -800 },
+    effetCote: 600,
+    journees: {
+      "ouest": {
+        nom: "Ouest", nomEn: "Westerly",
+        calme: { force: 6, dir: 260 }, ciel: 0.5,
+        regimes: [{ nom: "Ouest", de: 0, pic: 1, picFin: 22, a: 23.9, dir: 255, force: [12, 20], rafales: 0.26, oscill: { amp: 11, per: 260 } }],
+        mer: { clapotParNoeud: 0.03, houle: 0 }   // vent de terre (Schilksee) : clapot court [H]
+      },
+      "est": {
+        nom: "Est (mer formée)", nomEn: "Easterly (sea up)",
+        calme: { force: 5, dir: 80 }, ciel: 0.3,
+        regimes: [{ nom: "Est", de: 0, pic: 1, picFin: 22, a: 23.9, dir: 75, force: [10, 17], rafales: 0.15, oscill: { amp: 7, per: 360 } }],
+        mer: { clapotParNoeud: 0.04, houle: 0.3, houleLongueur: 35, houleDirection: 70 }   // vagues courtes de la Baltique [H]
+      }
+    },
+    maree: null,   // Baltique : pas de marée
+    courantFixe: null,
+    prevision: "Vent d'ouest de terre, rafaleux, clapot court. Par vent d'est, la mer de la Baltique se lève vite (vagues courtes).",
+    previsionEn: "Gusty offshore westerly with short chop. In an easterly, the Baltic sea builds quickly (short waves)."
+  },
+
+  "weymouth": {
+    nom: "Weymouth et Portland", nomEn: "Weymouth and Portland",
+    pays: "GB", lat: 50.60, lon: -2.42,
+    relief: "weymouth",
+    ambiance: "manche",
+    depart: { x: 0, z: 0 },          // baie de Weymouth, à l'est du port de Portland [H]
+    centre: { x: 0, z: 0 },
+    effetCote: 600,
+    journees: {
+      "sud-ouest": {
+        nom: "Sud-ouest", nomEn: "South-westerly",
+        calme: { force: 6, dir: 230 }, ciel: 0.6,
+        regimes: [{ nom: "Sud-ouest", de: 0, pic: 1, picFin: 22, a: 23.9, dir: 235, force: [13, 21], rafales: 0.24, oscill: { amp: 10, per: 260 } }],
+        mer: { clapotParNoeud: 0.034, houle: 0.3, houleLongueur: 55, houleDirection: 200 }   // abri de Portland [H]
+      },
+      "thermique": {
+        nom: "Brise thermique", nomEn: "Sea breeze",
+        calme: { force: 3, dir: 20 }, ciel: 0.2,
+        regimes: [{ nom: "Thermique", de: 11.5, pic: 15.0, a: 19.0, dir: 170, force: [8, 14], rafales: 0.14, oscill: { amp: 7, per: 400 } }],
+        mer: { clapotParNoeud: 0.033, houle: 0.2, houleLongueur: 50, houleDirection: 170 }
+      }
+    },
+    maree: { marnage: 2.0, heurePM: 14.0, courantMax: 0.6, dirFlot: 70, dirJusant: 250 },
+    courantFixe: null,
+    prevision: "Sud-ouest le plus souvent, mer abritée par Portland. Jours calmes : brise thermique du sud l'après-midi.",
+    previsionEn: "Mostly south-westerly, water sheltered by Portland. Calm days: southerly sea breeze in the afternoon."
+  },
+
   "eau-libre": {
     nom: "Eau libre (calibrage)", nomEn: "Open water (calibration)",
     ventDirection: 0, ventForce: 12, ciel: 0.3,

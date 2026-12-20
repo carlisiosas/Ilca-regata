@@ -1,8 +1,8 @@
 // Hors ligne : garde une copie du jeu pour naviguer en solo sans réseau.
 // Changer VERSION à chaque mise à jour pour que les téléphones la récupèrent.
-const VERSION = "ilca-v1.23";
+const VERSION = "ilca-v1.24";
 const FICHIERS = ["./", "index.html", "manifest.json", "icone-192.png", "icone-512.png",
-  "data/langues.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/palette.js", "data/qualite.js", "data/semirigide.js", "data/reseau.js",
+  "data/langues.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/palette.js", "data/qualite.js", "data/semirigide.js", "data/sono.js", "data/reseau.js",
   "data/relief-garda.js", "data/relief-le-havre.js", "data/relief-marseille.js", "data/relief-quiberon.js", "data/relief-hyeres.js",
   "js/vent.js", "js/son.js", "js/physique.js", "js/semirigide.js", "js/course.js", "js/regles.js", "js/ia.js", "js/stockage.js", "js/meteo.js", "js/oceanFFT.js", "js/sillage.js", "js/reseau.js",
   "js/rendu.js", "js/replay.js", "js/jeu.js", "js/ui.js",

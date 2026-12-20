@@ -21,6 +21,10 @@ ILCA.semirigideData = {
 
   // --- Trim (inclinaison des moteurs) : 0 = rentrés (étrave basse), 1 = sortis (étrave haute) ---
   trimDepart: 0.3,
+  trimRelevage: 0.75,       // au-delà, le trim RELÈVE le moteur (tilt) : l'hélice sort de l'eau à moitié puis entièrement (Charles)
+  relevageHelice: 0.7,      // m dont l'hélice remonte moteur relevé à fond
+  angleTrimRoute: 0.3,      // rad d'inclinaison visible du moteur au bout du trim de route
+  angleRelevage: 1.15,      // rad : moteur relevé à fond
   vitesseTrim: 0.45,        // par seconde, bouton tenu
   trimOpt: 0.5,             // trim idéal en eau plate (meilleure vitesse) [H]
   trimOptVagues: 0.3,       // dans les vagues on le lève un peu (Charles) : idéal = trimOpt + trimOptVagues × mer formée [H]

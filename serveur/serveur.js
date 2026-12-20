@@ -111,6 +111,7 @@ function lancer(s) {
 function envoyerDepart(s, m) {
   const p = s.partie;
   envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, toi: m.id, jury: m.jury });
+  if (s.sono) envoyer(m, Object.assign({ t: "sono" }, s.sono, { age: (Date.now() - s.sono.t0) / 1000 }));
 }
 
 function pasPartie(s) {
@@ -265,6 +266,13 @@ function recevoir(m, msg) {
       diffuser(s, { t: "remorque", par: m.id, ids });
       break;
     }
+    case "sono": {   // sono du jury : { url, titre, radio } ou url vide = couper ; diffusée à tout le salon
+      if (!m.jury) break;
+      const url = typeof msg.url === "string" && /^https:\/\//.test(msg.url) ? msg.url.slice(0, 400) : null;
+      s.sono = url ? { url, titre: String(msg.titre || "").slice(0, 80), radio: !!msg.radio, par: m.id, t0: Date.now() } : null;
+      diffuser(s, Object.assign({ t: "sono" }, s.sono || { url: null, par: m.id }, { age: 0 }));
+      break;
+    }
     case "verdict": if (p && m.jury) { const pr = p.protets.find(q => q.n === msg.n); if (pr) rendreVerdict(s, pr, !!msg.sanction, msg.sanction ? "360° imposé par le jury." : "Pas de sanction (jury)."); } break;
     case "quitter": sortir(m); envoyer(m, { t: "sorti" }); break;
     case "ping": envoyer(m, { t: "pong", c: msg.c, s: Date.now() }); break;
@@ -280,9 +288,24 @@ const INTERDIT = /^(serveur|node_modules|\.git)(\/|$)|^package(-lock)?\.json$|(^
 const cacheFichiers = new Map();   // fichier → { brut, gz } (les fichiers ne changent qu'au redéploiement)
 // quand le jeu est servi d'ici, il se connecte au serveur qui l'a servi
 const RESEAU_JS = 'window.ILCA = window.ILCA || {};\nILCA.serveurMulti = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;\n';
+// recherche Deezer pour la sono du jury : le navigateur ne peut pas appeler api.deezer.com directement (CORS),
+// le serveur relaie et ne garde que titre, artiste et adresse de l'extrait de 30 s
+let tDeezer = 0;
+async function chercherDeezer(req, res) {
+  const q = (new URL(req.url, "http://x").searchParams.get("q") || "").slice(0, 80).trim();
+  const fin = (code, o) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(o)); };
+  if (!q) return fin(400, { erreur: "q" });
+  const now = Date.now(); if (now - tDeezer < 250) return fin(429, { erreur: "trop vite" }); tDeezer = now;
+  try {
+    const r = await fetch("https://api.deezer.com/search?limit=8&q=" + encodeURIComponent(q), { signal: AbortSignal.timeout(6000) });
+    const j = await r.json();
+    fin(200, { titres: (j.data || []).filter(d => d.preview).map(d => ({ titre: d.title, artiste: d.artist && d.artist.name, url: d.preview })) });
+  } catch (e) { fin(502, { erreur: "deezer injoignable" }); }
+}
 const serveurHttp = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || "/").split("?")[0]);
   if (p === "/etat") { res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }); res.end("Régate ILCA : serveur multijoueur en marche. Salons : " + salons.size + "\n"); return; }
+  if (p === "/deezer") { chercherDeezer(req, res); return; }   // sono du jury : recherche de titres (extraits officiels de 30 s)
   if (p.endsWith("/")) p += "index.html";
   const rel = path.posix.normalize(p).replace(/^\/+/, "");
   const fichier = path.join(RACINE, rel);

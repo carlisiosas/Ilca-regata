@@ -66,7 +66,7 @@
     if (j.C) { moi.P = ILCA.course.inscrire(j.C, "moi", ST.profil.nom); B.fiche = moi.P; if (j.jury) moi.P.statut = "jury"; }
     j.moi = moi; j.flotte.push(moi);
     // jury : semi-rigide piloté, mouillé sous le vent du comité
-    R.viderSemis(); j.semisD = {};
+    R.viderSemis(); j.semisD = {}; if (SONO.m) jouerSono(null);
     document.body.classList.toggle("jury", !!j.jury); $("juryHud").hidden = !j.jury;
     if (j.jury) {
       const mc = j.C ? j.C.mk.C : { x: x0, z: z0 }, pp = j.C ? j.C.p : { x: -u.z, z: u.x };
@@ -256,6 +256,7 @@
       if (k === "KeyV" && !e.repeat) drapeauJury("vert");
       if (k === "KeyN" && !e.repeat) cibleSuivante();
       if (k === "KeyG" && !e.repeat) remorqueJury();
+      if (k === "KeyK" && !e.repeat) moteursJury();
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(k)) e.preventDefault();
       return;
     }
@@ -851,6 +852,7 @@
     N.sur("hail", m => { if (ok()) hailIn(TR(m.txt)); });
     N.sur("evt", m => { if (ok() && (m.k === "info" || m.k === "dnf")) bandeau(TR(m.txt), "info"); });
     N.sur("aJuger", m => { if (ok()) ILCA.ui.aJuger(m); });
+    N.sur("sono", m => { if (ok()) jouerSono(m); });
     N.sur("remorque", m => { if (!ok()) return; J.remorques = J.remorques || {}; J.remorques[m.par] = m.ids || []; if (J.jury && m.par === J.idServeur("moi")) J.maRemorque = (m.ids || []).map(id => J.idLocal(id)); });
     N.sur("drapeau", m => {
       if (!ok()) return;
@@ -994,12 +996,18 @@
     $("bRouge").addEventListener("click", () => drapeauJury("rouge"));
     $("bVert").addEventListener("click", () => drapeauJury("vert"));
     $("jCible").addEventListener("click", () => listeCibles());
-    $("bRemorque").addEventListener("click", () => remorqueJury());   // menu déroulant : choisir le bateau à siffler (Charles)
+    $("bRemorque").addEventListener("click", () => remorqueJury());
+    $("bMoteur").addEventListener("click", () => moteursJury());
+    $("bSono").addEventListener("click", () => panneauSono());
+    $("sChercher").addEventListener("click", () => { const q = $("sQ").value.trim(); if (q) chercherTitres(q); });
+    $("sQ").addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") { const q = $("sQ").value.trim(); if (q) chercherTitres(q); } });
+    $("sCouper").addEventListener("click", () => envoyerSono({ url: null }));   // menu déroulant : choisir le bateau à siffler (Charles)
     const CJ = ILCA.couleursJury || {};
     document.documentElement.style.setProperty("--drRouge", CJ.drapeauRouge || "red");
     document.documentElement.style.setProperty("--drVert", CJ.drapeauVert || "green");
     document.documentElement.style.setProperty("--levier", CJ.levier || "grey");
     document.documentElement.style.setProperty("--boitierManette", CJ.boitierManette || "black");
+    for (const k of ["poigneeGaz", "poigneeGazAv", "volantJante", "volantMoyeu", "tachyFond", "tachyGrad", "tachyRouge", "tachyAiguille"]) if (CJ[k]) document.documentElement.style.setProperty("--" + k, CJ[k]);
   }
   // bateau visé : le plus proche devant le semi-rigide (ou celui choisi avec la pastille, 10 s)
   function candidatsJury() { const j = J; return j.flotte.filter(e => !e.joueur && e.P && e.P.statut === "course"); }
@@ -1023,6 +1031,14 @@
   }
   // remorquage (Charles) : le jury prend en remorque les bateaux tout près de son arrière (en train, le plus proche
   // en premier), ou largue tout. En multijoueur le serveur prévient chacun ; chez le bateau remorqué la barre ne répond plus.
+  // contact (Charles) : couper / démarrer les deux hors-bord ; moteurs coupés = plus de poussée, le bateau dérive
+  function moteursJury() {
+    const j = J; if (!j || !j.jury || !j.semi) return;
+    const Z = j.semi.Z; Z.eteint = !Z.eteint;
+    if (!Z.eteint) ILCA.son.demarreur(); else { j.gaz = 0; placerGaz(0); }
+    $("bMoteurT").textContent = T(Z.eteint ? "Démarrer" : "Couper moteurs"); $("bMoteur").classList.toggle("on", !!Z.eteint);
+    toast(T(Z.eteint ? "Moteurs coupés" : "Moteurs démarrés"));
+  }
   function remorqueJury() {
     const j = J; if (!j || !j.jury || !j.semi) return;
     const Z = j.semi.Z, R0 = ILCA.semirigideData.remorque || {};
@@ -1046,6 +1062,69 @@
       const prev = j.parId[j.idLocal(ids[i - 1])]; return prev ? { chef: prev.s, arr: R0.accrocheVoilier || 2.1 } : null;
     }
     return null;
+  }
+  // ---------------------------------------------------------------
+  // SONO du ZOD (Charles) : le jury choisit une radio ou un titre (extrait de 30 s), tout le salon l'entend,
+  // plus fort près du semi-rigide. Un seul lecteur audio, « déverrouillé » au premier toucher (iPhone).
+  // ---------------------------------------------------------------
+  const SONO = { a: null, m: null, t0: 0 };
+  function lecteurSono() {
+    if (!SONO.a) { SONO.a = new Audio(); SONO.a.preload = "none"; SONO.a.volume = 0; }
+    return SONO.a;
+  }
+  document.addEventListener("pointerdown", function deverrouiller() {
+    document.removeEventListener("pointerdown", deverrouiller, true);
+    const a = lecteurSono(); a.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="; a.play().catch(() => {});
+  }, true);
+  function jouerSono(m) {
+    const a = lecteurSono(); SONO.m = m && m.url ? m : null;
+    if (!SONO.m) { a.pause(); a.removeAttribute("src"); a.load(); majBoutonsSono(); return; }
+    SONO.t0 = performance.now() / 1000 - (m.age || 0);
+    a.src = m.url; a.loop = !m.radio;
+    if (!m.radio) a.addEventListener("loadedmetadata", () => { try { a.currentTime = (performance.now() / 1000 - SONO.t0) % (a.duration || 30); } catch (e) {} }, { once: true });
+    a.play().catch(() => { if (J && !J.jury) toast(T("Touche l'écran pour entendre la sono du jury")); });
+    if (J && !J.jury && m.titre) hailIn(T("Sono du jury") + " : " + m.titre);
+    majBoutonsSono();
+  }
+  function volumeSono(j) {
+    if (!SONO.m || !SONO.a) return;
+    const C = ILCA.sono || {}, N = ILCA.reseau, moiJury = j.jury && j.semi && SONO.m.par === j.idServeur("moi");
+    let v = 0;
+    if (moiJury) v = C.volumeJury != null ? C.volumeJury : 0.6;
+    else {
+      const z = N && N.interpolerSemi(SONO.m.par), B = j.jury && j.semi ? j.semi.Z : j.moi.s;
+      if (z) v = Math.pow(clamp(1 - Math.hypot(z.x - B.x, z.z - B.z) / (C.portee || 400), 0, 1), 1.5) * (C.volume != null ? C.volume : 0.8);
+    }
+    if (ST.options.son === false) v = 0;
+    SONO.a.volume = clamp(SONO.a.volume + (v - SONO.a.volume) * 0.2, 0, 1);
+  }
+  function envoyerSono(o) {
+    const j = J; if (!j || !j.jury) return;
+    if (j.multi) ILCA.reseau.envoyer(Object.assign({ t: "sono" }, o));
+    else jouerSono(o.url ? Object.assign({ par: j.idServeur("moi"), age: 0 }, o) : null);
+  }
+  function majBoutonsSono() {
+    const on = !!SONO.m; $("bSono").classList.toggle("on", on);
+    for (const b of document.querySelectorAll("#jSono .sL button")) b.classList.toggle("on", !!SONO.m && b.dataset.url === SONO.m.url);
+  }
+  async function chercherTitres(q, auto) {
+    const L = $("sTitres");
+    try {
+      const r = await fetch("deezer?q=" + encodeURIComponent(q)); const o = await r.json();
+      const t = (o.titres || []);
+      if (auto && t[0]) { envoyerSono({ url: t[0].url, titre: t[0].titre + " · " + t[0].artiste }); return; }
+      L.innerHTML = ""; if (!t.length) { L.textContent = T("Rien trouvé"); return; }
+      for (const d of t) { const b = document.createElement("button"); b.textContent = d.titre + " · " + d.artiste; b.dataset.url = d.url; b.addEventListener("click", () => envoyerSono({ url: d.url, titre: d.titre + " · " + d.artiste })); L.appendChild(b); }
+      majBoutonsSono();
+    } catch (e) { L.textContent = T("Recherche impossible ici : ouvre le jeu depuis son lien en ligne"); }
+  }
+  function panneauSono() {
+    const P = $("jSono"); if (!P.hidden) { P.hidden = true; return; }
+    const C = ILCA.sono || {}, R0 = $("sRadios"); R0.innerHTML = "";
+    for (const r of (C.radios || [])) { const b = document.createElement("button"); b.textContent = r.nom; b.dataset.url = r.url; b.addEventListener("click", () => envoyerSono({ url: r.url, titre: r.nom, radio: true })); R0.appendChild(b); }
+    const L = $("sTitres"); L.innerHTML = "";
+    for (const q of (C.titres || [])) { const b = document.createElement("button"); b.textContent = q; b.addEventListener("click", () => chercherTitres(q, true)); L.appendChild(b); }
+    majBoutonsSono(); P.hidden = false;
   }
   function listeCibles(fermer) {
     const j = J, L = $("jListe"); if (!L) return;
@@ -1091,6 +1170,10 @@
     const j = J, Z = j.semi.Z;
     $("spd").innerHTML = fmt(Z.sog / S.KN, 1) + " <small>" + T("nds") + "</small>";
     $("info").textContent = T("Jury") + " · " + fmtH(j.vent.heure());
+    // compte-tours : 0 moteurs coupés, ~650 au ralenti, 6000 plein régime (zone rouge au-delà de 5500)
+    const trMin = Z.eteint && Z.rpm < 0.03 ? 0 : 600 + Z.rpm * 5400;
+    $("jAig").setAttribute("transform", "rotate(" + (-120 + 240 * Math.min(1, trMin / 6000)).toFixed(1) + " 50 50)");
+    const tv = Math.round(trMin / 50) * 50; if ($("jTachyV").textContent !== String(tv)) $("jTachyV").textContent = tv;
     $("jTrimJ").firstElementChild.style.height = Math.round(Z.trim * 100) + "%";
     $("jTrimV").textContent = Math.round(Z.trim * 100) + " %";
     majCible();
@@ -1298,6 +1381,7 @@
       }
       R.cordes(L, tR);
     }
+    volumeSono(j);
     for (const q of semis) q.Z.evts.length = 0;
     tHud += dt; tCarte += dt;
     if (tHud > 0.1) { tHud = 0; if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); majIdeal(); dessineCompas(B); } }

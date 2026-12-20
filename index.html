@@ -261,8 +261,9 @@ details.plus[open] summary::after{transform:rotate(45deg)}
 body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,body.jury #portant,body.jury #hails,body.jury #tele{display:none!important}
 #juryHud{inset:0}
 #jVol{position:fixed;left:calc(var(--m) + var(--sl));bottom:calc(14px + var(--sb));width:88px;height:88px;pointer-events:none;opacity:.9}
-#jVolSvg{width:100%;height:100%;fill:none;stroke:var(--ink);stroke-width:7;stroke-linecap:round;filter:drop-shadow(0 2px 6px var(--shadow))}
-#jVolSvg .rep{stroke:var(--acc)}
+#jVolSvg{width:100%;height:100%;fill:none;stroke:var(--volantJante);stroke-width:7;stroke-linecap:round;filter:drop-shadow(0 2px 6px var(--shadow))}
+#jVolSvg .rep{stroke:var(--volantMoyeu)}
+#jVolSvg .moyeu{fill:var(--volantMoyeu);stroke:var(--volantJante)}
 #jDroite{position:fixed;right:calc(var(--m) + var(--sr));bottom:calc(14px + var(--sb));display:flex;gap:10px;align-items:flex-end;pointer-events:none}
 #jDroite>*{pointer-events:auto}
 #jCol{display:flex;flex-direction:column;gap:8px;align-items:stretch}
@@ -275,6 +276,16 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 #jListe button.on{background:var(--acc);color:var(--acc-ink)}
 #jListe small{opacity:.7}
 #jCol{position:relative}
+#jSono{position:absolute;right:calc(100% + 8px);bottom:0;width:min(330px,52vw);max-height:84vh;overflow-y:auto;padding:10px;border-radius:18px;display:flex;flex-direction:column;gap:6px;z-index:6}
+#jSono[hidden]{display:none}
+#jSono .sT{font-size:12px;font-weight:600;opacity:.7;margin-top:4px}
+#jSono .sL{display:flex;flex-wrap:wrap;gap:6px}
+#jSono .sL button{height:32px;min-height:32px;border-radius:16px;font-size:13px;padding:0 10px}
+#jSono .sL button.on{background:var(--acc);color:var(--acc-ink)}
+#jSono .sR{display:flex;gap:6px}
+#jSono input{flex:1;min-width:0;height:34px;border-radius:17px;border:none;padding:0 12px;background:var(--glass2);color:var(--ink);font-size:14px}
+#jSono .sR button,#sCouper{height:34px;min-height:34px;border-radius:17px;font-size:13px;padding:0 12px}
+#bSono.on{background:var(--acc);color:var(--acc-ink)}
 .dr{width:18px;height:13px;border-radius:2px;display:inline-block;box-shadow:inset 0 0 0 .5px var(--line)}
 .dr.r{background:var(--drRouge)}.dr.g{background:var(--drVert)}
 #bRouge{box-shadow:inset 0 0 0 1.5px var(--drRouge),0 6px 20px var(--shadow)}
@@ -291,9 +302,18 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 #jGaz .cran{stroke:var(--ink2);stroke-width:3;stroke-linecap:round}
 #jGaz text{font:600 11px var(--font);fill:var(--ink2);text-anchor:middle}
 #jGaz .bras{stroke:var(--levier);stroke-width:9;stroke-linecap:round}
-#jGaz .poign{fill:var(--knob);filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
-#jGaz .bouton{fill:var(--fill2)}
-#jGaz.av .poign{fill:var(--acc)}
+#jGaz .poign{fill:var(--poigneeGaz);filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
+#jGaz .bouton{fill:var(--boitierManette)}
+#jGaz.av .poign{fill:var(--poigneeGazAv)}
+#jTachy{position:fixed;left:calc(var(--m) + var(--sl) + 100px);bottom:calc(14px + var(--sb));width:96px;height:96px;pointer-events:none;filter:drop-shadow(0 2px 6px var(--shadow))}
+#jTachy .fond{fill:var(--tachyFond);stroke:var(--levier);stroke-width:4}
+#jTachy .grad{stroke:var(--tachyGrad);stroke-width:2.5;stroke-linecap:round}
+#jTachy .rouge{fill:none;stroke:var(--tachyRouge);stroke-width:6}
+#jTachy .aig{stroke:var(--tachyAiguille);stroke-width:3.5;stroke-linecap:round}
+#jTachy .moy{fill:var(--levier)}
+#jTachy text{font:700 15px var(--font);fill:var(--tachyGrad);text-anchor:middle}
+#jTachy .u{font:600 8px var(--font);opacity:.75}
+#jTachy .n{font:600 7px var(--font);opacity:.8}
 #jGaz .boitier{fill:var(--boitierManette);stroke:var(--line)}
 #jGaz .pivot{fill:var(--levier)}
 #jGaz small{font-size:11px;font-weight:600;color:var(--ink)}
@@ -396,12 +416,22 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
     </div>
   </div>
   <div class="hud jeu" id="juryHud" hidden>
-    <div id="jVol" aria-hidden="true"><svg id="jVolSvg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/><circle cx="50" cy="50" r="9"/><path d="M50 41V10M41.5 54.5L15 70M58.5 54.5L85 70"/><path class="rep" d="M50 10v8"/></svg></div>
+    <div id="jVol" aria-hidden="true"><svg id="jVolSvg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/><circle class="moyeu" cx="50" cy="50" r="10"/><path d="M50 41V10M41.5 54.5L15 70M58.5 54.5L85 70"/><path class="rep" d="M50 10v8"/></svg></div>
+    <div id="jTachy" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="fond" cx="50" cy="50" r="47"/><path class="rouge" d="M89.4 56.9A40 40 0 0 1 84.6 70.0"/><path class="grad" d="M18.8 68.0L11.9 72.0 M11.6 56.8L6.7 57.6 M14.5 43.7L6.7 42.4 M16.2 30.5L11.9 28.0 M26.9 22.4L21.7 16.3 M36.7 13.4L35.0 8.7 M50.0 14.0L50.0 6.0 M63.3 13.4L65.0 8.7 M73.1 22.4L78.3 16.3 M83.8 30.5L88.1 28.0 M85.5 43.7L93.3 42.4 M88.4 56.8L93.3 57.6 M81.2 68.0L88.1 72.0"/><text class="n" x="24.9" y="67.0">0</text><text class="n" x="21.4" y="47.5">1</text><text class="n" x="31.4" y="30.3">2</text><text class="n" x="50.0" y="23.5">3</text><text class="n" x="68.6" y="30.3">4</text><text class="n" x="78.6" y="47.5">5</text><text class="n" x="75.1" y="67.0">6</text><text id="jTachyV" x="50" y="78">0</text><text class="u" x="50" y="88">tr/min ×1000</text><line id="jAig" class="aig" x1="50" y1="50" x2="50" y2="14"/><circle class="moy" cx="50" cy="50" r="5"/></svg></div>
     <div id="jDroite">
       <div id="jCol">
         <button id="jCible" title="Bateau visé (N)"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span id="jCibleT"></span></button>
         <div id="jListe" class="v" hidden></div>
+        <button id="bMoteur" title="Allumer / couper les moteurs (K)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg><span id="bMoteurT" data-t="Couper moteurs">Couper moteurs</span></button>
         <button id="bRemorque" title="Prendre en remorque les bateaux derrière le semi-rigide, ou larguer (G)"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h6M15 12h6"/><circle cx="12" cy="12" r="3"/><path d="M21 9v6M3 9v6"/></svg><span id="bRemorqueT" data-t="Remorquer">Remorquer</span></button>
+        <button id="bSono" title="Sono du ZOD : radio ou musique pour tout le monde"><svg class="i" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span id="bSonoT" data-t="Sono">Sono</span></button>
+        <div id="jSono" class="v" hidden>
+          <div class="sT" data-t="Radios">Radios</div><div id="sRadios" class="sL"></div>
+          <div class="sT" data-t="Titres (extraits 30 s)">Titres (extraits 30 s)</div>
+          <div class="sR"><input id="sQ" type="search" placeholder="Stan Eminem" autocomplete="off"><button id="sChercher" data-t="Chercher">Chercher</button></div>
+          <div id="sTitres" class="sL"></div>
+          <button id="sCouper" data-t="Couper la sono">Couper la sono</button>
+        </div>
         <button id="bRouge" title="Drapeau rouge : 360° (R)"><i class="dr r"></i><span data-t="Rouge">Rouge</span></button>
         <button id="bVert" title="Drapeau vert : pas de pénalité (V)"><i class="dr g"></i><span data-t="Vert">Vert</span></button>
       </div>
@@ -440,7 +470,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.23</small></h1>
+      <h1>Régate ILCA<small>v1.24</small></h1>
       <p id="accSous"></p>
       <p id="accProfil"></p>
     </div>
@@ -630,6 +660,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="data/palette.js"></script>
 <script src="data/qualite.js"></script>
 <script src="data/semirigide.js"></script>
+<script src="data/sono.js"></script>
 <script src="data/reseau.js"></script>
 <script src="data/relief-garda.js"></script>
 <script src="data/relief-le-havre.js"></script>

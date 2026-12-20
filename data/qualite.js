@@ -6,8 +6,9 @@
 window.ILCA = window.ILCA || {};
 ILCA.qualites = {
   // UNIQUE (Charles 20/12 20h28 : plus de choix de qualité, toujours la mer FFT, un mode simple qui tourne partout)
-  // pas d'ombres portées, définition 1,25, eau QUAL 1 (sans reflets d'objets ni paillettes), 2 cascades FFT sur 3, gerbes allégées
-  unique: { resolutionMax: 1.25, ombres: 0, shader: 1, risees: 16, houleLarge: false, gerbes: 0.6, flocons: false, reflets: 0 },
+  // = l'ancienne « moyenne » (Charles 20h54 : à 1,25 c'était pixelisé, « il était bien avant ») : définition 1,5 sur téléphone,
+  // 2 sur ordinateur, ombres, 3 cascades FFT ; sans flocons ni embruns de mer
+  unique: { resolutionMax: 2, resolutionMaxTel: 1.5, ombres: 1024, shader: 1, risees: 24, houleLarge: true, gerbes: 0.7, flocons: false, reflets: 0 },
   basse: {
     resolutionMax: 1,      // pixels par point d'écran (le plus gros gain sur iPhone)
     ombres: 0,             // ombres portées du bateau sur l'eau et le pont : coupées (une passe de rendu en moins)

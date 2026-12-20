@@ -109,7 +109,19 @@
     const f = 32 + 270 * rpm;   // V6 : 3 allumages par tour
     for (const m of S.motO) m.o.frequency.setTargetAtTime(f * m.k, now, 0.08);
     S.motF.frequency.setTargetAtTime(300 + 2200 * rpm, now, 0.1);
-    S.motG.gain.setTargetAtTime(Math.max(0, Math.min(1, vol)) * (0.05 + 0.16 * rpm), now, 0.1);
+    S.motG.gain.setTargetAtTime(Math.max(0, Math.min(1, vol)) * (0.05 + 0.16 * rpm) * Math.min(1, rpm / 0.1), now, 0.1);   // moteurs coupés : silence
+  };
+  // démarreur des hors-bord : le moteur tousse 3-4 fois puis prend (0,8 s)
+  S.demarreur = function () {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx, t0 = ctx.currentTime;
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = "sawtooth"; o.frequency.setValueAtTime(14, t0); o.frequency.linearRampToValueAtTime(22, t0 + 0.6); o.frequency.linearRampToValueAtTime(60, t0 + 0.8);
+    f.type = "lowpass"; f.frequency.value = 700;
+    g.gain.setValueAtTime(0.0001, t0);
+    for (let i = 0; i < 4; i++) { const ti = t0 + i * 0.16; g.gain.exponentialRampToValueAtTime(0.22, ti + 0.03); g.gain.exponentialRampToValueAtTime(0.04, ti + 0.13); }
+    g.gain.exponentialRampToValueAtTime(0.2, t0 + 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.0);
+    o.connect(f); f.connect(g); g.connect(S.master); o.start(t0); o.stop(t0 + 1.05);
   };
   // sifflet long (drapeau vert)
   S.siffletLong = function () {

@@ -1660,8 +1660,9 @@
     V.root.rotation.set(Z.p, -Z.cap, -Z.th);
     V.volant.rotation.z = -Z.volant * 3 * Math.PI;   // 1,5 tour de chaque côté
     V.manette.rotation.x = -Z.gaz * 0.7;
-    for (const m of V.moteurs) { m.trim.rotation.x = -(Z.trim * 0.35 - 0.05); m.dir.rotation.y = Z.volant * 0.45; }   // virage à gauche : l'arrière des moteurs part à gauche (la poussée pousse le tableau arrière à droite)
-    V.rotH += dt * (8 + 60 * Z.rpm) * (Z.gaz < -0.05 ? -1 : 1);
+    for (const m of V.moteurs) { const D0 = ILCA.semirigideData || {}, tr0 = D0.trimRelevage || 0.75, kT = Math.min(1, Z.trim / tr0), kR = Math.max(0, (Z.trim - tr0) / (1 - tr0));
+      m.trim.rotation.x = -((D0.angleTrimRoute || 0.3) * kT + ((D0.angleRelevage || 1.15) - (D0.angleTrimRoute || 0.3)) * kR * kR * (3 - 2 * kR) - 0.05);   /* trim puis relevage du moteur entier */ m.dir.rotation.y = Z.volant * 0.45; }   // virage à gauche : l'arrière des moteurs part à gauche (la poussée pousse le tableau arrière à droite)
+    V.rotH += dt * (Z.eteint && Z.rpm < 0.05 ? 0 : 8 + 60 * Z.rpm) * (Z.gaz < -0.05 ? -1 : 1);
     for (const h of V.helices) h.rotation.z = V.rotH;
     // drapeau du juge (6 s)
     const tD = performance.now() / 1000 - (V.tDrapT || -99), lev = tD < 6 && V.coulDrap;
@@ -1684,6 +1685,14 @@
       p.x = Z.x - fx * 3.5 + sx * side; p.z = Z.z - fz * 3.5 + sz * side; p.y = Z.ws + 0.1;
       p.vx = Z.vx * 0.35 - fx * Math.random() * 2 + (Math.random() - 0.5); p.vz = Z.vz * 0.35 - fz * Math.random() * 2 + (Math.random() - 0.5); p.vy = 1.5 + Math.random() * 2.5;
       p.life = 0.6 + Math.random() * 0.6; p.taille = 0.25 + Math.random() * 0.4;
+    });
+    // moteur relevé alors qu'il tourne : l'hélice bat la surface à moitié sortie et projette un jet d'eau en éventail
+    const tilt = Z.tilt || 0, kJet = Math.min(1, tilt * 2.2) * (1 - Math.max(0, tilt - 0.75) * 4) * Math.min(1, Math.abs(Z.gaz) * 2.5) * (Z.eteint ? 0 : 1);
+    if (kJet > 0.05) gicler(160 * kJet * dt, p => {
+      const side = Math.random() < 0.5 ? -0.45 : 0.45, a = (Math.random() - 0.5) * 1.6, sp = 2 + Math.random() * 4 * kJet;
+      p.x = Z.x - fx * 3.7 + sx * side; p.z = Z.z - fz * 3.7 + sz * side; p.y = Z.ws + 0.05;
+      p.vx = Z.vx * 0.3 - fx * sp * Math.cos(a) * Math.sign(Z.gaz || 1) + sx * sp * Math.sin(a); p.vz = Z.vz * 0.3 - fz * sp * Math.cos(a) * Math.sign(Z.gaz || 1) + sz * sp * Math.sin(a); p.vy = 1 + Math.random() * 3.5 * kJet;
+      p.life = 0.5 + Math.random() * 0.6; p.taille = 0.15 + Math.random() * 0.35;
     });
     for (const e of Z.evts) if (e.k === "choc" && e.f > 1.6) {
       const I = S.clamp((e.f - 1.2) / 5, 0.15, 1), av = e.avant ? 1 : -1;
@@ -1753,14 +1762,11 @@
   // =================================================================
   // CAMÉRAS et mise à jour par image
   // =================================================================
+  // Charles 20/12 : 3 vues seulement (extérieure, première personne, dessus)
   const VUES = [
     { nom: "Derrière", d: 6.4, h: 1.75, look: 5, lh: 1.25 },
-    { nom: "Derrière haut", d: 16, h: 7, look: 6, lh: 0 },
     { nom: "À bord", bord: true },
-    { nom: "Dessus (nord en haut)", top: 32 },
-    { nom: "Carte (nord en haut)", top: 1800 },
-    { nom: "Regard au vent", side: 1 },
-    { nom: "Regard sous le vent", side: -1 }
+    { nom: "Dessus (nord en haut)", top: 32 }
   ];
   R.VUES = VUES;
   let camYaw = null, camInit = false, nImg = 0;
@@ -1937,7 +1943,9 @@
     // caméra
     const V = VUES[opts.vue] || VUES[0];
     R.bateau.M.torse.visible = true; R.flotte.forEach(F => F.M.torse.visible = true);
-    B.M.torse.visible = !V.bord;   // à bord : on ne voit pas sa propre tête
+    for (const q of (R.semis || [])) if (q.M) q.M.torse.visible = true;
+    const VB = s.semi && opts.visuelCible && opts.visuelCible.semi ? opts.visuelCible : B;   // bateau où l'on est (voilier ou semi-rigide du jury)
+    VB.M.torse.visible = !V.bord;   // à bord : on ne voit pas sa propre tête
     if (camYaw === null) camYaw = s.cap;
     let dy = s.cap - camYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
     camYaw += dy * Math.min(1, dt * 2.4);
@@ -1949,11 +1957,20 @@
       const wind = V.side > 0 ? 0 : Math.PI, lx = Math.sin(wind), lz = -Math.cos(wind);
       tp = new T.Vector3(s.x - lx * 7, 3, s.z - lz * 7); tl = new T.Vector3(s.x + lx * 40, 0.5, s.z + lz * 40);
     } else if (V.bord) {
-      B.root.updateMatrixWorld();
-      const head = new T.Vector3(0, 0.8, -0.14).applyEuler(B.M.torse.rotation).add(B.M.torse.position);
-      tp = B.root.localToWorld(head.clone());
+      // PREMIÈRE PERSONNE (Charles : à améliorer) : les yeux du barreur, regard vers l'étrave et un peu sous le vent
+      // (penons, guindant), l'horizon penche avec la gîte, la tête suit le rappel ; au semi-rigide : debout derrière la console
+      VB.root.updateMatrixWorld();
       const ob = opts.orbite || { yaw: 0, pitch: 0 };
-      tl = B.root.localToWorld(new T.Vector3(-0.3 * s.coteBome - Math.sin(ob.yaw) * 8, 0.9 + ob.pitch * 6, -Math.cos(ob.yaw) * 8));
+      if (VB.semi) {
+        tp = VB.root.localToWorld(new T.Vector3(-0.15, 2.05, 1.0));
+        tl = VB.root.localToWorld(new T.Vector3(-Math.sin(ob.yaw) * 14, 1.5 + ob.pitch * 8, -Math.cos(ob.yaw) * 14));
+        roll = -(s.th || 0) * 0.5;
+      } else {
+        const head = new T.Vector3(0, 0.82, -0.1).applyEuler(B.M.torse.rotation).add(B.M.torse.position);
+        tp = B.root.localToWorld(head.clone());
+        tl = B.root.localToWorld(new T.Vector3(-0.9 * s.coteBome - Math.sin(ob.yaw) * 10, 0.55 + ob.pitch * 7, -Math.cos(ob.yaw) * 10));
+        roll = -s.th * s.coteBome * 0.75;
+      }
     } else {
       const ob = opts.orbite || { yaw: 0, pitch: 0, zoom: 1 };
       const ce = opts.camEch || 1, yw = camYaw + ob.yaw, ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
@@ -1968,7 +1985,7 @@
       if (R.secousse > 0.02) { const a = R.secousse * 0.09; tp.x += (Math.random() - 0.5) * a; tp.y += (Math.random() - 0.5) * a; tp.z += (Math.random() - 0.5) * a; tl.y += (Math.random() - 0.5) * a * 0.6; }
     }
     // champ de vision qui s'ouvre avec la vitesse (sauf vues de dessus)
-    const fovV = R.fovBase + (V.top ? 0 : S.clamp((s.v * (s.fV || 1) / 0.514 - 2) / 7, 0, 1) * 11 + S.clamp((s.v * (s.fV || 1) / 0.514 - 9) / 6, 0, 1) * 7);
+    const fovV = R.fovBase + (V.bord ? 12 : 0) + (V.top ? 0 : S.clamp((s.v * (s.fV || 1) / 0.514 - 2) / 7, 0, 1) * 11 + S.clamp((s.v * (s.fV || 1) / 0.514 - 9) / 6, 0, 1) * 7);
     if (Math.abs(R.cam.fov - fovV) > 0.05) { R.cam.fov += (fovV - R.cam.fov) * Math.min(1, dt * 1.5); R.cam.updateProjectionMatrix(); }
     if (!camInit || V.top || V.bord) { camPos.copy(tp); camLook.copy(tl); camInit = true; }
     else { camPos.lerp(tp, Math.min(1, dt * 6)); camLook.lerp(tl, Math.min(1, dt * 8)); }

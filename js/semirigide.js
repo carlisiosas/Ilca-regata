@@ -39,7 +39,7 @@
   function pasHorizontal(Z, inp, dt, env) {
     const P = D(), mer = env.mer || 0;
     Z.volant += (clamp(inp.volant || 0, -1, 1) - Z.volant) * Math.min(1, dt * (P.reponseVolant || 10));
-    Z.gaz += (clamp(inp.gaz || 0, -1, 1) - Z.gaz) * Math.min(1, dt / (P.reponseGaz || 0.35));
+    Z.gaz += ((Z.eteint ? 0 : clamp(inp.gaz || 0, -1, 1)) - Z.gaz) * Math.min(1, dt / (P.reponseGaz || 0.35));   // moteurs coupés : plus de poussée
     if (inp.trim) Z.trim = clamp(Z.trim + inp.trim * (P.vitesseTrim || 0.45) * dt, 0, 1);
     const av = Math.abs(Z.v), plane = Z.plane = sst(P.vDejauge0, P.vDejauge1, av);
     const topt = clamp(P.trimOpt + P.trimOptVagues * mer, 0, 1), dm = Z.dm = Z.trim - topt;
@@ -131,7 +131,10 @@
     if (cb || cs) Z.th += (Z.thV + thW - Z.th) * Math.min(1, dt / 0.18);
     else Z.th *= 1 - dt * 0.3;
     // hélice hors de l'eau (stern en l'air) : le moteur s'emballe, plus de poussée
-    const prof = (P.profondeurHelice || 0.45) - 0.1 * Z.trim;
+    // trim : jusqu'à trimRelevage le moteur s'incline (trim de route) ; au-delà il se RELÈVE (tilt) et l'hélice sort de l'eau
+    const kTilt = clamp((Z.trim - (P.trimRelevage || 0.75)) / (1 - (P.trimRelevage || 0.75)), 0, 1);
+    Z.tilt = kTilt;
+    const prof = (P.profondeurHelice || 0.45) - 0.1 * Z.trim - (P.relevageHelice || 0.7) * kTilt;
     const out = clamp(-(ws - (Z.y - Lr * sp) + prof) / 0.12, 0, 1);
     Z.propOut += (out - Z.propOut) * Math.min(1, dt * 20);
     // en l'air
@@ -157,7 +160,7 @@
     const P = D(), av = Math.abs(Z.v), ag = Math.abs(Z.gaz);
     const charge = 0.12 + 0.88 * ag * (0.6 + 0.4 * Math.min(1, av / P.vMax));
     const lib = Math.max(Z.propOut, Z.ventil), libre = 0.12 + 0.95 * ag;
-    const cible = charge + (libre - charge) * lib;
+    const cible = Z.eteint ? 0 : charge + (libre - charge) * lib;
     Z.rpm += (cible - Z.rpm) * Math.min(1, dt * (lib > 0.5 ? 9 : 3));
   }
 

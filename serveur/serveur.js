@@ -1,0 +1,293 @@
+// =====================================================================
+// SERVEUR MULTIJOUEUR — Régate ILCA (gratuit : Node.js + WebSocket)
+//
+// Démarrer :  cd serveur && npm install && node serveur.js        (port 8080, ou PORT=xxxx)
+// Le serveur fait autorité : vent (risées, grains, bascules), parcours, procédure de départ,
+// passages, arrivées, incidents, réclamations et pénalités. Chaque joueur calcule son propre bateau
+// et l'envoie 10 fois par seconde ; le serveur renvoie l'état de toute la flotte.
+// Il réutilise le moteur du jeu (dossiers ../data et ../js), sans écran.
+// =====================================================================
+"use strict";
+globalThis.window = globalThis;
+const path = require("path"), http = require("http"), fs = require("fs"), crypto = require("crypto");
+const { WebSocketServer } = require("ws");
+
+const RACINE = path.join(__dirname, "..");
+const MODULES = ["data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js"]
+  .concat(fs.readdirSync(path.join(RACINE, "data")).filter(f => f.startsWith("relief-")).map(f => "data/" + f))
+  .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js"]);
+for (const f of MODULES) require(path.join(RACINE, f));
+const ILCA = globalThis.ILCA, S = ILCA.sim;
+
+const PORT = +process.env.PORT || 8080;
+const TICK = 0.05;                 // s : 20 pas de serveur par seconde
+const TAILLE_RAPIDE = 6;           // course rapide : complétée par des bots jusqu'à 6 bateaux
+const ATTENTE_RAPIDE = 20;         // s avant le départ d'une course rapide (le temps que d'autres arrivent)
+const DELAI_JURY = 2.5;            // s entre une réclamation et le verdict du jury automatique
+const DECO_DNF = 60;               // s : joueur déconnecté plus longtemps → abandon (bateau arrêté en attendant)
+const VERSION = 1;                 // version du protocole (le jeu et le serveur doivent avoir la même)
+
+const CFG_DEFAUT = { lieu: "marseille", heure: 15, journee: null, vent: "lieu", force: 12, dir: 250, parcours: "trapeze", tours: 1, longueur: 250, procedure: 3, serie: "ILCA 6", bots: 4, niveau: "club" };
+const salons = new Map();          // code → salon
+const parJeton = new Map();        // jeton → membre (reconnexion)
+let nId = 1;
+
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const r1 = x => Math.round(x * 10) / 10, r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
+function envoyer(m, msg) { if (m && m.ws && m.ws.readyState === 1) { try { m.ws.send(JSON.stringify(msg)); } catch (e) {} } }
+function diffuser(salon, msg) { const s = JSON.stringify(msg); for (const m of salon.membres.values()) if (m.ws && m.ws.readyState === 1) { try { m.ws.send(s); } catch (e) {} } }
+function code4() { const A = "ABCDEFGHJKMNPQRSTUVWXYZ"; let c; do { c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(""); } while (salons.has(c)); return c; }
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function nettoyerCfg(c) {
+  const o = Object.assign({}, CFG_DEFAUT);
+  if (c && typeof c === "object") for (const k in CFG_DEFAUT) if (c[k] != null) o[k] = c[k];
+  if (!ILCA.lieux[o.lieu]) o.lieu = CFG_DEFAUT.lieu;
+  o.bots = Math.max(0, Math.min(9, o.bots | 0)); o.procedure = Math.max(1, Math.min(5, +o.procedure || 3));
+  o.longueur = Math.max(150, Math.min(1500, +o.longueur || 250)); o.tours = Math.max(1, Math.min(4, o.tours | 0));
+  return o;
+}
+
+// ---------------------------------------------------------------- salons
+function nouveauSalon(prive, cfg) {
+  const code = prive ? code4() : "R" + code4();
+  const s = { code, prive, cfg: nettoyerCfg(cfg), membres: new Map(), createur: null, phase: "attente", tLancement: null, partie: null, tVide: null };
+  salons.set(code, s); log("salon", code, prive ? "privé" : "rapide");
+  return s;
+}
+function infoSalon(s) {
+  return { t: "salon", code: s.code, prive: s.prive, createur: s.createur, phase: s.phase, cfg: s.cfg,
+    compte: s.tLancement ? Math.max(0, Math.ceil((s.tLancement - Date.now()) / 1000)) : null,
+    joueurs: [...s.membres.values()].map(m => ({ id: m.id, pseudo: m.pseudo, numero: m.numero, nation: m.nation, jury: m.jury, connecte: !!m.ws })) };
+}
+function entrer(s, m) {
+  if (m.salon && m.salon !== s) sortir(m);
+  m.salon = s; s.membres.set(m.id, m); m.jury = false; s.tVide = null;
+  if (!s.createur || !s.membres.has(s.createur)) s.createur = m.id;
+  if (!s.prive && s.phase === "attente" && !s.tLancement) s.tLancement = Date.now() + ATTENTE_RAPIDE * 1000;
+  diffuser(s, infoSalon(s));
+  if (s.partie) envoyerDepart(s, m);   // arrive pendant la course : il regarde (et court au prochain départ)
+}
+function sortir(m) {
+  const s = m.salon; if (!s) return;
+  s.membres.delete(m.id); m.salon = null;
+  const b = s.partie && s.partie.bateaux.get(m.id);
+  if (b && b.P.statut === "course") { b.P.statut = "DNF"; b.s.v = 0; }
+  if (s.createur === m.id) s.createur = s.membres.size ? s.membres.keys().next().value : null;
+  if (!s.membres.size) s.tVide = Date.now();
+  diffuser(s, infoSalon(s));
+}
+
+// ---------------------------------------------------------------- partie
+function lancer(s) {
+  const cfg = s.cfg, base = ILCA.lieux[cfg.lieu], lieu = Object.assign({}, base);
+  const graine = (Math.random() * 1e9) | 0, rnd = mulberry(graine * 7 + 3);
+  const sansRegime = !lieu.regimes && !lieu.journees, impose = cfg.vent === "impose" || sansRegime;
+  const vent = ILCA.vent.creer(lieu, { heure: cfg.heure, graine, journee: cfg.journee, forceImposee: impose ? cfg.force : null, dirImposee: impose ? cfg.dir : null });
+  const coureurs = [...s.membres.values()].filter(m => !m.jury);
+  const nBots = s.prive ? cfg.bots : Math.max(0, TAILLE_RAPIDE - coureurs.length);
+  const o = ILCA.moteur.placerCourse(vent, vent.lieu || lieu, cfg, coureurs.length + nBots);
+  const C = ILCA.course.creer(Object.assign({}, o));
+  const estEau = (x, z) => ILCA.vent.estEau(vent.R, x, z);
+  const p = { graine, cfg, o, vent, C, A: ILCA.regles.creerArbitre(), mer: S.composerMer(vent.vagues()), rnd, estEau,
+    bateaux: new Map(), t: 0, protets: [], juryTxt: [], fini: false, n: 0, flotte: [] };
+  const Q = ILCA.iaParams, niv = Q.niveaux[cfg.niveau] != null ? Q.niveaux[cfg.niveau] : 0.5, noms = Q.noms.slice().sort(() => rnd() - 0.5);
+  const ajouter = (id, meta, bot, i) => {
+    const pl = ILCA.moteur.placeDepart(C, i, estEau);
+    const sb = S.nouveauBateau({ serie: cfg.serie, x: pl.x, z: pl.z, cap: pl.cap + (bot ? (rnd() - 0.5) * 40 : 0), v: 2 });
+    sb.id = id; sb.rappelMax = 1; sb.t = 0;
+    const P = ILCA.course.inscrire(C, id, meta.pseudo); sb.fiche = P;
+    const b = { id, s: sb, P, bot, meta, poids: 66 + (rnd() - 0.5) * 10 };
+    if (bot) b.I = ILCA.ia.creer(sb, Math.max(0, Math.min(1, niv + (rnd() - 0.5) * 2 * Q.dispersion)), rnd);
+    p.bateaux.set(id, b); p.flotte.push(Object.assign({ id, bot, place: pl }, meta));
+  };
+  coureurs.forEach((m, i) => ajouter(m.id, { pseudo: m.pseudo, numero: m.numero, nation: m.nation, gilet: m.gilet }, false, i));
+  for (let k = 0; k < nBots; k++) ajouter("bot" + (k + 1), { pseudo: noms[k % noms.length], numero: String(100 + Math.floor(rnd() * 219800)), nation: Q.nations[Math.floor(rnd() * Q.nations.length)], gilet: Q.gilets[k % Q.gilets.length] }, true, coureurs.length + k);
+  p.etats = [...p.bateaux.values()].map(b => b.s);
+  s.partie = p; s.phase = "course"; s.tLancement = null;
+  log("départ", s.code, coureurs.length, "joueur(s) +", nBots, "bot(s),", cfg.lieu, "vent", vent.typeVent);
+  diffuser(s, infoSalon(s));
+  for (const m of s.membres.values()) envoyerDepart(s, m);
+}
+function envoyerDepart(s, m) {
+  const p = s.partie;
+  envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, toi: m.id, jury: m.jury });
+}
+
+function pasPartie(s) {
+  const p = s.partie, C = p.C, vent = p.vent, dt = TICK;
+  vent.avance(dt, p.o.centre.x, p.o.centre.z);
+  const b0 = vent.base();
+  ILCA.course.maj(C, dt, { dir: b0.dir, force: b0.force });
+  while (C.evts.length) { const e = C.evts.shift(); if (e.k !== "fin" && e.txt) diffuser(s, { t: "evt", k: e.k, txt: e.txt }); }
+  const now = Date.now();
+  for (const b of p.bateaux.values()) {
+    const sb = b.s, P = b.P;
+    if (b.bot) {
+      for (let k = 0; k < 3; k++) {   // bots : 3 sous-pas de 1/60 s (même pas que dans le jeu)
+        const d2 = dt / 3, we = ventBateau(p, sb);
+        const inp = ILCA.ia.piloter(b.I, sb, { C, P, vent: we, flotte: p.etats, t: p.t, dt: d2, estEau: p.estEau, modele: vent });
+        inp.courant = vent.courant(sb.x, sb.z);
+        const sx = sb.x, sz = sb.z;
+        S.pas(sb, d2, inp, we, p.mer, { poids: b.poids });
+        if (!p.estEau(sb.x + Math.sin(sb.cap) * 2, sb.z - Math.cos(sb.cap) * 2)) { sb.x = sx; sb.z = sz; sb.v *= 0.5; sb.barre = sb.coteBome < 0 ? 0.8 : -0.8; }
+        if (sb.chavire && !sb.redresse) { b.tChav = (b.tChav || 0) + d2; if (b.tChav > 4) { sb.redresse = 3.5; b.tChav = 0; } }
+        sb.evts.length = 0;
+        ILCA.course.majBateau(C, P, sb, d2);
+      }
+    } else {
+      const m = s.membres.get(b.id);
+      if (!m || !m.ws) { sb.v = 0; sb.vx = sb.vz = 0; if (P.statut === "course" && (!m || now - (m.deco || now) > DECO_DNF * 1000)) { P.statut = "DNF"; P.evts.push({ k: "dnf", txt: "Déconnecté : abandon" }); } }
+      sb.t = p.t;
+      ILCA.course.majBateau(C, P, sb, dt);
+    }
+    sb.fini = P.statut !== "course";
+    while (P.evts.length) { const e = P.evts.shift(); if (!b.bot && e.txt) envoyer(s.membres.get(b.id), { t: "evt", k: e.k, txt: e.txt, moi: true }); }
+  }
+  // arbitrage : incidents, réclamations, jury (humain s'il y en a un de connecté, sinon automatique)
+  if (C.etat !== "procedure") for (const inc of ILCA.regles.majArbitre(p.A, p.etats, C, b0.dir, p.t)) traiterIncident(s, inc);
+  majJury(s);
+  p.t += dt; p.n++;
+  if (p.n % 2 === 0) diffuser(s, { t: "etats", cT: r2(C.t), b: p.etats.map(e => [e.id, r2(e.x), r2(e.z), r3(e.cap), r2(e.v), r3(e.th || 0), e.coteBome || 1, r2(e.ecoute || 0), r2(e.barre || 0), e.chavire ? 1 : 0, r2(e.surf || 0), r2(e.vx || 0), r2(e.vz || 0), r1(e.TWA || 0), r1(e.AWA || 0)]) });
+  if (p.n % 10 === 0) diffuser(s, { t: "fiches", f: [...p.bateaux.values()].map(b => [b.id, b.P.statut, b.P.i, b.P.penalite, b.P.arriveeT, b.P.ocs && !b.P.retourFait ? 1 : 0, b.P.dsq ? 1 : 0, r1(b.P.progres || 0)]), premierT: C.premierT });
+  if (p.n % 40 === 0) diffuser(s, { t: "vent", e: vent.exporter() });
+  if (C.etat === "fini" && !p.fini) finPartie(s);
+}
+function ventBateau(p, b) {
+  const w = p.vent.a(b.x, b.z);
+  const d = ILCA.regles.devent(b, p.etats, w.dir);
+  return d.perte > 0 ? { dir: w.dir + d.refus, force: w.force * (1 - d.perte), rafale: w.rafale, devent: d.perte } : w;
+}
+function nomB(p, id) { const b = p.bateaux.get(id); return b ? b.meta.nation + " " + b.meta.numero : id; }
+function deposer(p, par, contre) {
+  if (p.protets.some(q => q.par === par && q.contre === contre && !q.jugee)) return false;
+  p.protets.push({ par, contre, t: p.t, n: p.protets.length + 1 }); return true;
+}
+function traiterIncident(s, inc) {
+  const p = s.partie, f = p.bateaux.get(inc.fautif), a = p.bateaux.get(inc.autre); if (!f || !a) return;
+  if (f.bot) {
+    if (p.rnd() < f.I.tours) { f.P.penalite += 1; f.P.cumCap = 0; inc.tours = true; if (!a.bot) envoyer(s.membres.get(a.id), { t: "hail", txt: f.meta.numero + " : Désolé, je fais mon 360°" }); }
+    else if (a.bot && p.rnd() < a.I.proteste) deposer(p, a.id, f.id);
+    if (!a.bot && !inc.tours) envoyer(s.membres.get(a.id), { t: "incident", role: "victime", autre: f.id, regle: inc.regle });
+  } else {
+    envoyer(s.membres.get(f.id), { t: "incident", role: "fautif", autre: a.id, regle: inc.regle });
+    if (a.bot && p.rnd() < a.I.proteste) { deposer(p, a.id, f.id); envoyer(s.membres.get(f.id), { t: "hail", txt: a.meta.numero + " : Protest !" }); }
+    if (!a.bot) envoyer(s.membres.get(a.id), { t: "incident", role: "victime", autre: f.id, regle: inc.regle });
+  }
+}
+function juryHumain(s) { for (const m of s.membres.values()) if (m.jury && m.ws) return m; return null; }
+function majJury(s) {
+  const p = s.partie;
+  for (const pr of p.protets) {
+    if (pr.jugee || pr.envoye || p.t - pr.t < DELAI_JURY) continue;
+    const v = ILCA.regles.juger(p.A, pr.par, pr.contre), J = juryHumain(s);
+    if (J) { pr.envoye = true; pr.v = v; envoyer(J, { t: "aJuger", n: pr.n, par: nomB(p, pr.par), contre: nomB(p, pr.contre), avis: v.txt, sanctionConseillee: v.verdict === "dsq" }); continue; }
+    rendreVerdict(s, pr, v.verdict === "dsq", v.txt);
+  }
+}
+function rendreVerdict(s, pr, sanction, txt) {
+  const p = s.partie; if (pr.jugee) return; pr.jugee = true;
+  const Q = p.bateaux.get(pr.contre);
+  if (sanction && Q && Q.P.statut === "course") { Q.P.penalite += 1; Q.P.cumCap = 0; if (pr.v && pr.v.inc) pr.v.inc.tours = true; if (!Q.bot) envoyer(s.membres.get(Q.id), { t: "penalite", n: 1, txt: "Le jury t'impose un 360°" }); }
+  const ligne = nomB(p, pr.par) + " contre " + nomB(p, pr.contre) + " : " + (txt || (sanction ? "360° imposé." : "pas de sanction."));
+  p.juryTxt.push(ligne); diffuser(s, { t: "jury", txt: ligne, par: pr.par, contre: pr.contre, sanction });
+}
+function finPartie(s) {
+  const p = s.partie; p.fini = true;
+  for (const pr of p.protets) if (!pr.jugee) { const v = pr.v || ILCA.regles.juger(p.A, pr.par, pr.contre); rendreVerdict(s, pr, v.verdict === "dsq", v.txt); }
+  const pts = ILCA.course.points(p.C);
+  const lignes = ILCA.course.classement(p.C).map(q => ({ id: q.id, nom: q.nom, statut: q.statut, arriveeT: q.arriveeT, dsq: q.dsq, pts: pts[q.id] }));
+  diffuser(s, { t: "resultats", lignes, jury: p.juryTxt, flotte: p.flotte });
+  s.phase = "fini"; log("arrivée", s.code);
+  diffuser(s, infoSalon(s));
+  if (!s.prive) setTimeout(() => { if (salons.get(s.code) === s && s.phase === "fini") { s.phase = "attente"; s.partie = null; s.tLancement = s.membres.size ? Date.now() + ATTENTE_RAPIDE * 1000 : null; diffuser(s, infoSalon(s)); } }, 30000);
+}
+
+// ---------------------------------------------------------------- messages des joueurs
+function recevoir(m, msg) {
+  const s = m.salon, p = s && s.partie;
+  switch (msg.t) {
+    case "creer": { const n = nouveauSalon(true, msg.cfg); entrer(n, m); n.createur = m.id; diffuser(n, infoSalon(n)); break; }
+    case "rejoindre": { const n = salons.get(String(msg.code || "").toUpperCase().trim()); if (!n || !n.prive) envoyer(m, { t: "erreur", txt: "Salon introuvable : vérifie le code." }); else entrer(n, m); break; }
+    case "rapide": {
+      let n = [...salons.values()].find(x => !x.prive && x.phase === "attente" && x.membres.size < TAILLE_RAPIDE);
+      if (!n) n = nouveauSalon(false, Object.assign({}, CFG_DEFAUT, { lieu: ["marseille", "garda", "quiberon", "hyeres", "le-havre"][Math.floor(Math.random() * 5)] }));
+      entrer(n, m); break;
+    }
+    case "cfg": if (s && s.createur === m.id && s.phase !== "course") { s.cfg = nettoyerCfg(Object.assign({}, s.cfg, msg.cfg)); diffuser(s, infoSalon(s)); } break;
+    case "jury": if (s && s.phase !== "course" && (s.createur === m.id || msg.id === m.id || msg.id == null)) { const c = s.membres.get(msg.id || m.id); if (c) { c.jury = !!msg.on; diffuser(s, infoSalon(s)); } } break;
+    case "lancer": if (s && s.createur === m.id && s.phase !== "course") lancer(s); break;
+    case "relancer": if (s && s.prive && s.createur === m.id && s.phase === "fini") lancer(s); break;
+    case "etat": {
+      const b = p && p.bateaux.get(m.id); if (!b || !msg.s) break;
+      const e = msg.s, sb = b.s;
+      for (const k of ["x", "z", "cap", "v", "vx", "vz", "TWA", "AWA", "coteBome", "th", "ecoute", "barre", "surf"]) if (typeof e[k] === "number" && isFinite(e[k])) sb[k] = e[k];
+      sb.chavire = !!e.chavire;
+      sb.tVirement = typeof e.vire === "number" && e.vire >= 0 ? p.t - e.vire : null;
+      break;
+    }
+    case "proteste": if (p && p.bateaux.has(msg.contre) && deposer(p, m.id, msg.contre)) envoyer(m, { t: "evt", k: "info", txt: "Réclamation déposée contre " + nomB(p, msg.contre) }); break;
+    case "tours": {   // le joueur fautif fait son 360° de lui-même : le jury n'aura plus à le sanctionner
+      const b = p && p.bateaux.get(m.id); if (!b || b.P.statut !== "course") break;
+      const inc = p.A.incidents.slice().reverse().find(i => i.fautif === m.id && !i.tours);
+      if (inc) { inc.tours = true; b.P.penalite += 1; b.P.cumCap = 0; }
+      break;
+    }
+    case "penalite42": { const b = p && p.bateaux.get(m.id); if (b && b.P.statut === "course") b.P.penalite += 1; break; }
+    case "verdict": if (p && m.jury) { const pr = p.protets.find(q => q.n === msg.n); if (pr) rendreVerdict(s, pr, !!msg.sanction, msg.sanction ? "360° imposé par le jury." : "Pas de sanction (jury)."); } break;
+    case "quitter": sortir(m); envoyer(m, { t: "sorti" }); break;
+    case "ping": envoyer(m, { t: "pong", c: msg.c, s: Date.now() }); break;
+  }
+}
+
+// ---------------------------------------------------------------- réseau
+const serveurHttp = http.createServer((req, res) => {
+  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" });
+  res.end("Régate ILCA : serveur multijoueur en marche. Salons : " + salons.size + "\n");
+});
+const wss = new WebSocketServer({ server: serveurHttp, maxPayload: 64 * 1024 });
+wss.on("connection", ws => {
+  let m = null;
+  ws.on("message", data => {
+    let msg; try { msg = JSON.parse(data); } catch (e) { return; }
+    if (!msg || typeof msg.t !== "string") return;
+    if (!m) {
+      if (msg.t !== "bonjour") return;
+      if (msg.v !== VERSION) { ws.send(JSON.stringify({ t: "erreur", txt: "Version du jeu différente de celle du serveur : recharge la page." })); return; }
+      const ancien = msg.jeton && parJeton.get(msg.jeton);
+      if (ancien) { m = ancien; if (m.ws && m.ws !== ws) try { m.ws.close(); } catch (e) {} m.ws = ws; m.deco = null; }
+      else {
+        m = { id: "j" + (nId++), jeton: crypto.randomBytes(12).toString("hex"), ws, salon: null, jury: false, deco: null };
+        parJeton.set(m.jeton, m);
+      }
+      m.pseudo = String(msg.pseudo || "Marin").replace(/[<>]/g, "").slice(0, 16) || "Marin";
+      m.numero = String(msg.numero || "1").replace(/\D/g, "").slice(0, 6) || "1";
+      m.nation = String(msg.nation || "FRA").replace(/[^A-Z]/g, "").slice(0, 3) || "FRA";
+      m.gilet = typeof msg.gilet === "string" ? msg.gilet.slice(0, 9) : "#2E6BD6";
+      envoyer(m, { t: "bienvenue", id: m.id, jeton: m.jeton });
+      if (m.salon) { diffuser(m.salon, infoSalon(m.salon)); if (m.salon.partie) envoyerDepart(m.salon, m); }
+      return;
+    }
+    recevoir(m, msg);
+  });
+  ws.on("close", () => { if (m && m.ws === ws) { m.ws = null; m.deco = Date.now(); if (m.salon) diffuser(m.salon, infoSalon(m.salon)); } });
+  ws.on("error", () => {});
+});
+
+// boucle : 20 pas par seconde pour les courses, ménage des salons et des joueurs partis
+let dernier = Date.now(), reste = 0;
+setInterval(() => {
+  const now = Date.now(); reste += Math.min(0.5, (now - dernier) / 1000); dernier = now;
+  while (reste >= TICK) {
+    reste -= TICK;
+    for (const s of salons.values()) if (s.phase === "course" && s.partie && !s.partie.fini) { try { pasPartie(s); } catch (e) { log("erreur", s.code, e.stack); s.phase = "fini"; } }
+  }
+  for (const s of salons.values()) {
+    if (!s.prive && s.phase === "attente" && s.tLancement && now >= s.tLancement && [...s.membres.values()].some(m => m.ws)) lancer(s);
+    if (s.tLancement && s.phase === "attente" && (now / 1000 | 0) !== ((now - 25) / 1000 | 0)) diffuser(s, infoSalon(s));
+    for (const m of s.membres.values()) if (!m.ws && m.deco && now - m.deco > (s.phase === "course" ? DECO_DNF : 30) * 1000) sortir(m);
+    if (!s.membres.size && s.tVide && now - s.tVide > 60000) { salons.delete(s.code); log("salon fermé", s.code); }
+  }
+  for (const [j, m] of parJeton) if (!m.ws && !m.salon && m.deco && now - m.deco > 600000) parJeton.delete(j);
+}, 25);
+
+serveurHttp.listen(PORT, () => log("Régate ILCA : serveur multijoueur sur le port", PORT));

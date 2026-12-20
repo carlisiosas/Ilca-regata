@@ -1,0 +1,505 @@
+// =====================================================================
+// MENUS : accueil, préparation de course, profil, options, pause,
+// résultats (jury compris), championnat, langue.
+// =====================================================================
+(function () {
+  const ILCA = window.ILCA, ST = ILCA.stock, Pt = ILCA.partie, S = ILCA.sim;
+  const $ = id => document.getElementById(id);
+  const T = s => ILCA.t(s), TR = s => ILCA.tr(s);
+  const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code"];
+  const TITRES = { multi: "Salon privé", regate: "Compétition", champ: "Championnat", chrono: "Entraînement", libre: "Navigation libre", "entr-depart": "Entraînement : départs", "entr-virement": "Entraînement : virements", "entr-bouee": "Entraînement : bouées" };
+  let menuPrec = "m_accueil", modePrep = "regate", cfgCourant = null;
+  const C = ST.course;
+  const fmtDir = d => String(Math.round(((d % 360) + 360) % 360)).padStart(3, "0") + "°";
+
+  function montrer(id) {
+    MENUS.forEach(m => $(m).hidden = m !== id);
+    document.body.classList.toggle("menu", !!id);
+    if (id) Pt.pause(true);
+    majCurseurs();
+  }
+
+  // ---------------- Thème (clair / sombre) : couleurs de data/palette.js ----------------
+  const mqSombre = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+  function appliquerTheme() {
+    const UI = ILCA.interface, mode = ST.options.theme || "auto";
+    const sombre = mode === "sombre" || (mode === "auto" && !!(mqSombre && mqSombre.matches));
+    const c = UI[sombre ? "sombre" : "clair"], st = document.documentElement.style;
+    const v = { "--acc": UI.accent, "--acc-ink": UI.accentTexte, "--bad": UI.alerte, "--glass": c.verre, "--glass2": c.verreFort, "--ink": c.texte, "--ink2": c.texte2,
+      "--line": c.trait, "--fill": c.remplissage, "--fill2": c.remplissageFort, "--knob": c.bouton, "--shadow": c.ombre, "--scrim": c.voile, "--grad": c.degrade, "--txtBtn": c.texte };
+    for (const k in v) st.setProperty(k, v[k]);
+    st.setProperty("--chev", `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${c.texte2}' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>`)}")`);
+    document.documentElement.dataset.theme = sombre ? "sombre" : "clair";
+    ILCA.themeUI = Object.assign({ sombre, accent: UI.accent, alerte: UI.alerte, penonVent: UI.penonVent, penonSous: UI.penonSous }, c);
+    const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = sombre ? "#000000" : "#F2F2F7";
+  }
+  if (mqSombre && mqSombre.addEventListener) mqSombre.addEventListener("change", () => { if ((ST.options.theme || "auto") === "auto") appliquerTheme(); });
+
+  // curseurs iOS : la partie à gauche du rond prend la couleur d'accent
+  function majCurseur(el) { const a = +el.min || 0, b = +el.max || 1; el.style.setProperty("--p", ((+el.value - a) / ((b - a) || 1) * 100) + "%"); }
+  function majCurseurs() { document.querySelectorAll('input[type=range]').forEach(majCurseur); }
+  document.addEventListener("input", e => { if (e.target.type === "range") majCurseur(e.target); }, true);
+
+  // retour haptique léger : vibration Android, et sur iPhone (iOS 18+) le petit « clic » d'un interrupteur système
+  const hap = (() => {
+    try {
+      const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", ""); i.id = "hapI";
+      const l = document.createElement("label"); l.htmlFor = "hapI";
+      const w = document.createElement("div"); w.style.cssText = "position:fixed;left:-99px;top:-99px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none";
+      w.append(i, l); document.body.appendChild(w); return l;
+    } catch (e) { return null; }
+  })();
+  ILCA.haptique = function (ms) {
+    if (!ST.options.vibrations) return;
+    if (navigator.vibrate) { try { navigator.vibrate(ms || 8); } catch (e) {} }
+    else if (hap) { try { hap.click(); } catch (e) {} }
+  };
+  document.addEventListener("pointerdown", e => { const b = e.target.closest && e.target.closest("button"); if (b && !b.disabled && b.id !== "bIn" && b.id !== "bOut") ILCA.haptique(6); }, true);
+  function jouer() { MENUS.forEach(m => $(m).hidden = true); document.body.classList.remove("menu"); Pt.pause(false); if (ST.options.son) ILCA.son.demarrer(); }
+
+  // ---------------- Langue ----------------
+  function appliquerLangue() {
+    ILCA.setLangue(ST.profil.langue);
+    document.documentElement.lang = ST.profil.langue;
+    document.querySelectorAll("[data-t]").forEach(el => { if (!el.dataset.fr) el.dataset.fr = el.dataset.t; el.textContent = T(el.dataset.fr); });
+    $("bLang").textContent = ST.profil.langue === "fr" ? "English" : "Français";
+    accueil(true);
+  }
+  $("bLang").onclick = () => { ST.profil.langue = ST.profil.langue === "fr" ? "en" : "fr"; ST.sauver(); appliquerLangue(); };
+
+  // ---------------- Accueil ----------------
+  const nomLieu = L => ST.profil.langue === "en" && L.nomEn ? L.nomEn : L.nom;
+  const momentDe = h => { const M = ILCA.momentsJournee; let best = null, d = 99; for (const k in M) { const x = Math.abs(M[k].heure - h); if (x < d) { d = x; best = k; } } return d < 1.6 ? best : null; };
+  function sousTitre() {
+    const L = ILCA.lieux[C.lieu] || ILCA.lieux.garda, P = ILCA.palette(L.ambiance), en = ST.profil.langue === "en";
+    let txt = en && P.nomEn ? P.nomEn : P.nom;
+    try {
+      if (C.vent === "impose" || (!L.regimes && !L.journees)) txt += " · " + C.force + " " + T("nds du") + " " + fmtDir(C.dir);
+      else if (C.vent === "reel") txt += " · " + T("Conditions réelles");
+      else { const V = ILCA.vent.creer(L, { heure: C.heure, graine: 1, journee: C.journee }), rg = V.regime(); txt += " · " + (rg.nom ? TR(rg.nom) + ", " : "") + Math.round(rg.force) + " " + T("nds du") + " " + fmtDir(rg.dir); }
+    } catch (e) {}
+    return txt;
+  }
+  function accueil(sansMontrer) {
+    const p = ST.profil;
+    $("accProfil").textContent = p.nom + " · " + p.nation + " " + p.numero + " · " + p.serie;
+    $("accLieuT").textContent = nomLieu(ILCA.lieux[C.lieu] || ILCA.lieux.garda);
+    $("accSous").textContent = sousTitre();
+    const mo = momentDe(C.heure);
+    $("accMoment").querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.v === mo); b.setAttribute("aria-checked", b.dataset.v === mo); });
+    const J = Pt.J;
+    $("bReprendre").hidden = true;   // l'accueil est à part : on n'y revient qu'en quittant la course
+    $("bRegater").classList.toggle("go", $("bReprendre").hidden); $("bRegater").classList.toggle("sec", !$("bReprendre").hidden);
+    if (!sansMontrer) montrer("m_accueil");
+  }
+  // le bateau du fond (vitrine) : refait quand on change de lieu, relit l'heure quand on change de moment
+  function vitrine() {
+    try { Pt.construire(Object.assign({}, ST.course, { mode: "libre", vent: ST.course.vent === "reel" ? "lieu" : ST.course.vent, serie: ST.course.serie || ST.profil.serie }), null); Pt.J.mode = "vitrine"; } catch (e) { console.error(e); }
+  }
+  $("accMoment").querySelectorAll("button").forEach(b => b.onclick = () => {
+    C.heure = ILCA.momentsJournee[b.dataset.v].heure; ST.sauver();
+    const J = Pt.J; if (J && J.mode === "vitrine") { if (J.vent.reglerHeure) J.vent.reglerHeure(C.heure); ILCA.rendu.setHeure(C.heure); J.heureVitrine = C.heure; }
+    accueil(true);
+  });
+  // feuilles de choix : modes et lieux
+  const IC = {
+    regate: '<path d="M12 3v14M12 3c4 3 6 8 6 14h-6"/><path d="M4 20c2 1 4 1 6 0s4-1 6 0 4 1 4 0"/>',
+    champ: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+    chrono: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
+    libre: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+    "entr-depart": '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    "entr-virement": '<path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/>',
+    "entr-bouee": '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+    multi: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3 2.3 3.5 5"/>',
+    rapide: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    salon: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+    lieu: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'
+  };
+  const SOUS = { regate: "Contre une flotte d'adversaires IA", champ: "Plusieurs manches, avec retrait", chrono: "Seul contre ton fantôme", libre: "Sans course, pour régler",
+    "entr-depart": "Procédure d'une minute en boucle", "entr-virement": "Vitesse perdue et mètres perdus", "entr-bouee": "Parcours court, passages chronométrés", multi: "Arrive avec la mise en ligne",
+    rapide: "Rejoindre une course, complétée par des bots", salon: "Créer ou rejoindre un salon avec un code" };
+  const CHEV = '<svg class="i ch" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+  const svgI = k => '<svg class="i" viewBox="0 0 24 24">' + IC[k] + "</svg>";
+  function feuille(titre, items) {
+    $("modesTitre").textContent = titre;
+    const ul = $("modesListe"); ul.innerHTML = "";
+    items.forEach(it => {
+      const b = document.createElement("button"); b.disabled = !!it.off; if (it.on) b.classList.add("on");
+      b.innerHTML = `<span class="ic">${svgI(it.ic)}</span><span class="tx"><b></b><small></small></span>${it.on ? '<svg class="i ch" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : CHEV}`;
+      b.querySelector("b").textContent = it.t; b.querySelector("small").textContent = it.s || "";
+      b.onclick = it.f; ul.appendChild(b);
+    });
+    montrer("m_modes");
+  }
+  function lancerMode(m) {
+    if (m === "champ" && ST.champ && ST.champ.manches.length < ST.champ.nb) { champ(); return; }
+    prep(m);
+  }
+  const itemMode = m => ({ ic: m, t: T(TITRES[m] || "Multijoueur"), s: T(SOUS[m]), off: m === "multi", f: () => lancerMode(m) });
+  // 3 modes seulement (Charles) : Compétition contre 5-10 bots, Entraînement seul (conditions au choix), Multijoueur
+  $("bRegater").onclick = () => prep("regate");
+  $("bEntr").onclick = () => prep("chrono");
+  $("bModes").onclick = () => {
+    const N = ILCA.reseau, ok = N && N.disponible(), pas = ok ? "" : " · " + T("serveur pas encore installé");
+    feuille(T("Multijoueur"), [
+      { ic: "rapide", t: T("Course rapide"), s: T(SOUS.rapide) + pas, off: !ok, f: () => multi(m => N.envoyer({ t: "rapide" })) },
+      { ic: "salon", t: T("Créer un salon privé"), s: T("Tu choisis le plan d'eau et les conditions, tes amis entrent avec le code") + pas, off: !ok, f: () => prep("multi") },
+      { ic: "salon", t: T("Rejoindre avec un code"), s: T("Un ami t'a donné un code à 4 lettres") + pas, off: !ok, f: () => { $("codeErreur").textContent = ""; $("f_code").value = ""; montrer("m_code"); setTimeout(() => $("f_code").focus(), 50); } }]);
+  };
+  $("bReglages").onclick = () => { menuPrec = "m_accueil"; options(); };
+  $("accLieu").onclick = () => feuille(T("Plan d'eau"), Object.keys(ILCA.lieux).map(k => {
+    const L = ILCA.lieux[k], P = ILCA.palette(L.ambiance), en = ST.profil.langue === "en";
+    return { ic: "lieu", t: nomLieu(L), s: (en && P.nomEn ? P.nomEn : P.nom) + (en ? "" : " · " + P.vent), on: k === C.lieu, f: async () => {
+      if (k !== C.lieu) { C.lieu = k; C.journee = null; ST.sauver(); $("charg").hidden = false; MENUS.forEach(m => $(m).hidden = true); await new Promise(r => setTimeout(r, 30)); vitrine(); $("charg").hidden = true; }
+      accueil();
+    } };
+  }));
+  $("bModesRetour").onclick = () => accueil();
+  $("bReprendre").onclick = jouer;
+  $("bProfil").onclick = () => { menuPrec = "m_accueil"; profil(); };
+  $("bOptions").onclick = () => { menuPrec = "m_accueil"; options(); };
+  $("bAide").onclick = () => montrer("m_aide");
+  $("bAideOk").onclick = () => accueil();
+
+  // ---------------- Préparation ----------------
+  function remplirLieux() {
+    const s = $("p_lieu"); s.innerHTML = "";
+    for (const k in ILCA.lieux) { const o = document.createElement("option"); o.value = k; o.textContent = ST.profil.langue === "en" && ILCA.lieux[k].nomEn ? ILCA.lieux[k].nomEn : ILCA.lieux[k].nom; s.appendChild(o); }
+    s.value = ILCA.lieux[C.lieu] ? C.lieu : "garda";
+  }
+  function remplirJournees() {
+    const L = ILCA.lieux[C.lieu], s = $("p_journee"); s.innerHTML = "";
+    const js = L.journees ? Object.keys(L.journees) : [];
+    $("l_journee").hidden = js.length < 2;
+    js.forEach(k => { const o = document.createElement("option"); o.value = k; o.textContent = ST.profil.langue === "en" && L.journees[k].nomEn ? L.journees[k].nomEn : L.journees[k].nom; s.appendChild(o); });
+    if (!js.includes(C.journee)) C.journee = js[0] || null;
+    if (C.journee) s.value = C.journee;
+  }
+  function seg(id, val, onc) {
+    const el = $(id);
+    el.querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.v === val); b.onclick = e => { e.preventDefault(); onc(b.dataset.v); seg(id, b.dataset.v, onc); }; });
+  }
+  function prevision() {
+    const L = ILCA.lieux[C.lieu], en = ST.profil.langue === "en";
+    let txt = "";
+    if (C.vent === "reel") txt = T("Conditions réelles du moment sur le lieu (vent, vagues, houle, courant, marée), sans plafond. Disponible une fois le jeu en ligne.");
+    else if (C.vent === "impose" || (!L.regimes && !L.journees)) txt = T("Vent imposé") + " : " + C.force + " " + T("nds du") + " " + fmtDir(C.dir) + ".";
+    else {
+      const V = ILCA.vent.creer(L, { heure: C.heure, graine: 1, journee: C.journee });
+      const rg = V.regime(), w = V.vagues();
+      txt = T("À") + " " + Pt.fmtH(C.heure) + " : " + TR(rg.nom) + ", " + Math.round(rg.force) + " " + T("nds du") + " " + fmtDir(rg.dir) + ", " + T("clapot") + " " + w.vagues.toFixed(1) + " m" + (w.houle ? ", " + T("houle") + " " + w.houle.toFixed(1) + " m" : "") + ".";
+      const m = V.maree && V.maree();
+      if (m) { const Tm = V.lieu.maree; txt += " " + T("Marée") + " : " + T("pleine mer à") + " " + Pt.fmtH(Tm.heurePM) + ", " + T("marnage") + " " + Tm.marnage + " m, " + T("courant jusqu'à") + " " + Tm.courantMax + " " + T("nds") + " (" + T(m.monte ? "flot" : "jusant") + ")."; }
+      else if (V.lieu.courantFixe) txt += " " + T("Léger courant") + " (" + V.lieu.courantFixe.vitesse + " " + T("nds") + ").";
+    }
+    $("prevision").innerHTML = "<b>" + T("Prévision") + "</b> · " + txt + "<br><span class='small'>" + ((en ? L.previsionEn : L.prevision) || "") + "</span>";
+    const reel = C.vent === "reel", imp = C.vent === "impose" || (!L.regimes && !L.journees);
+    $("l_heure").hidden = reel; $("l_moment").hidden = reel; $("l_force").hidden = !imp || reel; $("l_dir").hidden = !imp || reel;
+  }
+  function prep(mode) {
+    modePrep = mode;
+    $("prepTitre").textContent = T(TITRES[mode]);
+    remplirLieux(); remplirJournees();
+    const sv = () => { ST.sauver(); prevision(); };
+    $("p_lieu").onchange = e => { C.lieu = e.target.value; remplirJournees(); sv(); };
+    $("p_journee").onchange = e => { C.journee = e.target.value; sv(); };
+    seg("p_vent", C.vent, v => { C.vent = v; sv(); });
+    const rng = (id, k, o, f) => { const el = $(id); el.value = C[k]; $(o).textContent = f(C[k]); el.oninput = e => { C[k] = +e.target.value; $(o).textContent = f(C[k]); sv(); }; };
+    rng("p_heure", "heure", "o_heure", Pt.fmtH);
+    const majMoment = () => seg("p_moment", momentDe(C.heure), v => { C.heure = ILCA.momentsJournee[v].heure; $("p_heure").value = C.heure; $("o_heure").textContent = Pt.fmtH(C.heure); majCurseur($("p_heure")); sv(); });
+    majMoment(); $("p_heure").addEventListener("change", majMoment); rng("p_force", "force", "o_force", v => v + " " + T("nds")); rng("p_dir", "dir", "o_dir", fmtDir);
+    rng("p_flotte", "flotte", "o_flotte", v => v);
+    seg("p_serie", C.serie || ST.profil.serie, v => { C.serie = v; ST.sauver(); });
+    seg("p_niveau", C.niveau, v => { C.niveau = v; ST.sauver(); });
+    [["parcours", String], ["tours", Number], ["longueur", Number], ["procedure", Number], ["pavillon", String], ["O", String]].forEach(([k, f]) => {
+      const el = $("p_" + k); el.value = String(C[k]); el.onchange = e => { C[k] = f(e.target.value); ST.sauver(); };
+    });
+    $("blocParcours").hidden = !["regate", "champ", "chrono", "multi"].includes(mode);
+    $("blocFlotte").hidden = !["regate", "champ", "entr-depart", "multi"].includes(mode);
+    $("blocChamp").hidden = mode !== "champ";
+    $("prepNote").textContent = mode === "chrono" ? (() => { const r = ST.record(ST.cleParcours(Object.assign({}, C, { serie: C.serie || ST.profil.serie }))); return r ? T("Record sur ce parcours") + " : " + Pt.fmtT1(r.t) : T("Pas encore de record sur ce parcours."); })() : "";
+    prevision();
+    montrer("m_prep");
+  }
+  $("bPrepRetour").onclick = () => accueil();
+  $("bPartir2").onclick = () => $("bPartir").click();
+  $("bPartir").onclick = () => {
+    const cfg = Object.assign({}, C, { mode: modePrep, serie: C.serie || ST.profil.serie });
+    if (modePrep === "multi") { multi(() => ILCA.reseau.envoyer({ t: "creer", cfg: Object.assign({}, cfg, { bots: Math.min(9, C.flotte || 0) }) })); return; }
+    if (modePrep === "champ") {
+      if (!ST.champ || ST.champ.manches.length >= ST.champ.nb) nouveauChamp(+$("p_manches").value);
+      cfg.adversaires = ST.champ.adversaires; cfg.flotte = ST.champ.adversaires.length; cfg.niveau = ST.champ.niveau;
+    }
+    lancer(cfg);
+  };
+
+  // écran de chargement : nom du spot et vent prévu
+  function ecranChargement(cfg) {
+    const L = ILCA.lieux[cfg.lieu] || ILCA.lieux.garda; let v = "";
+    try {
+      if (cfg.vent === "impose" || (!L.regimes && !L.journees)) v = cfg.force + " " + T("nds du") + " " + fmtDir(cfg.dir);
+      else if (cfg.vent === "reel") v = T("Conditions réelles");
+      else { const V = ILCA.vent.creer(L, { heure: cfg.heure, graine: 1, journee: cfg.journee }), rg = V.regime(); v = (rg.nom ? TR(rg.nom) + " · " : "") + Math.round(rg.force) + " " + T("nds du") + " " + fmtDir(rg.dir); }
+    } catch (e) {}
+    $("chargLieu").textContent = cfg ? nomLieu(L) : ""; $("chargVent").textContent = v;
+  }
+  async function lancer(cfg) {
+    cfgCourant = cfg;
+    ecranChargement(cfg);
+    $("charg").hidden = false; MENUS.forEach(m => $(m).hidden = true);
+    await new Promise(r => setTimeout(r, 350));   // court, le temps de lire le spot et le vent
+    await new Promise(r => setTimeout(r, 30));
+    let reel = null;
+    if (cfg.vent === "reel") {
+      try { reel = await Promise.race([ILCA.meteo.conditions(ILCA.lieux[cfg.lieu]), new Promise((_, k) => setTimeout(() => k(new Error("délai")), 8000))]); }
+      catch (e) { reel = null; setTimeout(() => Pt.bandeau(T("Météo réelle indisponible ici (elle marchera une fois le jeu en ligne) : vent du lieu à la place."), "info"), 600); }
+    }
+    try { Pt.construire(Object.assign({}, cfg, { vent: reel ? "reel" : cfg.vent === "reel" ? "lieu" : cfg.vent }), reel); }
+    catch (e) { console.error(e); $("charg").hidden = true; montrer("m_accueil"); Pt.toast("Erreur : " + e.message); return; }
+    $("charg").hidden = true;
+    jouer();
+    if (reel) Pt.bandeau(T("Conditions réelles") + " : " + Math.round(reel.force) + " " + T("nds du") + " " + fmtDir(reel.dir) + (reel.vagues != null ? ", " + T("vagues") + " " + reel.vagues.toFixed(1) + " m" : ""), "info");
+  }
+
+  // ---------------- Pause ----------------
+  function pause() { if (!Pt.J || Pt.J.mode === "vitrine") return; $("pauseNote").hidden = !Pt.J.multi; montrer("m_pause"); }
+  $("bContinuer").onclick = jouer;
+  $("bRecommencer").onclick = () => lancer(cfgCourant);
+  $("bAbandon").onclick = () => { Pt.abandonner(); jouer(); };
+  $("bPauseOptions").onclick = () => { menuPrec = "m_pause"; options(); };
+  // Quitter : la partie est libérée (scène, flotte, parcours) et l'accueil retrouve son bateau au calme
+  async function quitter() {
+    if (ILCA.reseau && (ILCA.reseau.salon || ILCA.reseau.voulu)) { ILCA.reseau.envoyer({ t: "quitter" }); ILCA.reseau.deconnecter(); }
+    $("juryPanel").hidden = true;
+    $("chargLieu").textContent = ""; $("chargVent").textContent = "";
+    $("charg").hidden = false; MENUS.forEach(m => $(m).hidden = true);
+    await new Promise(r => setTimeout(r, 30));
+    if (ILCA.son.arreter) ILCA.son.arreter();
+    vitrine(); $("charg").hidden = true; accueil();
+  }
+  $("bMenu").onclick = quitter;
+  function echap() {
+    if (!$("m_pause").hidden) jouer();
+    else if (!$("m_prep").hidden || !$("m_aide").hidden || !$("m_modes").hidden) accueil();
+    else if (!$("m_profil").hidden) $("bProfilOk").click();
+    else if (!$("m_options").hidden) $("bOptionsOk").click();
+  }
+
+  // ---------------- Profil ----------------
+  function profil() {
+    const p = ST.profil;
+    $("f_nom").value = p.nom; $("f_numero").value = p.numero; $("f_poids").value = p.poids; $("o_poids").textContent = p.poids + " kg"; $("f_serie").value = p.serie;
+    const sel = $("f_nation"); sel.innerHTML = "";
+    Object.keys(ST.NATIONS).forEach(k => { const o = document.createElement("option"); o.value = o.textContent = k; sel.appendChild(o); });
+    sel.value = p.nation;
+    const pal = $("f_gilet"); pal.innerHTML = "";
+    ST.GILETS.forEach(c => { const b = document.createElement("button"); b.style.background = c; b.classList.toggle("on", c === p.gilet); b.onclick = () => { p.gilet = c; pal.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); }; pal.appendChild(b); });
+    $("f_poids").oninput = e => { $("o_poids").textContent = e.target.value + " kg"; };
+    const h = ST.historique.slice(0, 12);
+    $("histo").innerHTML = h.length ? "<table class='tl'>" + h.map(r => `<tr><td>${new Date(r.d).toLocaleDateString()}</td><td>${T(TITRES[r.mode] || r.mode)}</td><td>${(ILCA.lieux[r.lieu] || {}).nom || r.lieu}</td><td>${r.code || (r.place + " / " + r.n)}</td></tr>`).join("") + "</table>" : "<p class='small'>" + T("Aucune course pour l'instant.") + "</p>";
+    montrer("m_profil");
+  }
+  $("bProfilOk").onclick = () => {
+    const p = ST.profil;
+    p.nom = $("f_nom").value.trim().slice(0, 16) || "Moi";
+    p.numero = ($("f_numero").value.replace(/\D/g, "") || "206").slice(0, 6);
+    p.nation = $("f_nation").value; p.poids = +$("f_poids").value; p.serie = $("f_serie").value;
+    ST.sauver(); ILCA.rendu.setProfil(ST.visuelJoueur());
+    if (menuPrec === "m_pause") montrer("m_pause"); else accueil();
+  };
+
+  // ---------------- Options ----------------
+  function options() {
+    const o = ST.options;
+    $("o_regl").value = o.regl; $("o_mode").value = o.mode; $("o_mer").value = o.mer || "fft"; $("o_qualite").value = o.qualite || "auto"; $("o_son").checked = o.son; $("o_vib").checked = o.vibrations;
+    $("o_classt").checked = o.classementVisible; $("o_calib").checked = o.calib; $("o_langue").value = ST.profil.langue;
+    seg("o_theme", o.theme || "auto", v => { o.theme = v; appliquerTheme(); ST.sauver(); });
+    dessinePolaire();
+    montrer("m_options");
+  }
+  function majModes() {
+    document.body.classList.toggle("expert", ST.options.mode === "expert");
+    document.body.classList.toggle("calib", !!ST.options.calib);
+    document.body.classList.toggle("manuel", ST.options.regl === "manuel");
+  }
+  $("bOptionsOk").onclick = () => {
+    const o = ST.options;
+    o.regl = $("o_regl").value; o.mode = $("o_mode").value; o.mer = $("o_mer").value; o.qualite = $("o_qualite").value; if (ILCA.rendu && ILCA.rendu.setQualite) ILCA.rendu.setQualite(o.qualite); o.son = $("o_son").checked; o.vibrations = $("o_vib").checked;
+    o.classementVisible = $("o_classt").checked; o.calib = $("o_calib").checked;
+    const lg = $("o_langue").value, chg = lg !== ST.profil.langue; ST.profil.langue = lg;
+    ST.sauver(); majModes(); Pt.majSon(); if (chg) appliquerLangue();
+    const J = Pt.J; if (J) $("classt").hidden = !(J.flotte.length > 1 && o.classementVisible);
+    if (menuPrec === "m_pause") montrer("m_pause"); else accueil();
+  };
+  function dessinePolaire() {
+    const c = $("polar"), x = c.getContext("2d"), W = c.width, H = c.height, serie = ST.profil.serie, D2R = Math.PI / 180;
+    x.clearRect(0, 0, W, H);
+    const cx0 = 36, cy0 = H / 2, sc = (W - 56) / 10;
+    const U = ILCA.themeUI || {};
+    x.strokeStyle = U.trait || "rgba(255,255,255,.18)"; x.lineWidth = 2; x.fillStyle = U.texte2 || "rgba(255,255,255,.6)"; x.font = "17px system-ui";
+    for (let v = 2; v <= 10; v += 2) { x.beginPath(); x.arc(cx0, cy0, v * sc, -Math.PI / 2, Math.PI / 2); x.stroke(); x.fillText(v, cx0 + 4, cy0 - v * sc + 17); }
+    for (let a = 0; a <= 180; a += 30) { const r = a * D2R; x.beginPath(); x.moveTo(cx0, cy0); x.lineTo(cx0 + Math.sin(r) * 10 * sc, cy0 - Math.cos(r) * 10 * sc); x.stroke(); }
+    [[8, U.texte2 || "#999"], [12, U.accent || "#E4570B"], [20, U.texte || "#fff"]].forEach(([tws, col]) => {
+      x.strokeStyle = col; x.lineWidth = 3; x.beginPath();
+      for (let a = 0; a <= 180; a += 2) { const v = S.polaire(serie, a, tws), r = a * D2R; const X = cx0 + Math.sin(r) * v * sc, Y = cy0 - Math.cos(r) * v * sc; a ? x.lineTo(X, Y) : x.moveTo(X, Y); }
+      x.stroke(); x.fillStyle = col; x.fillText(tws + " " + T("nds"), W - 70, 30 + tws * 4);
+    });
+    x.fillStyle = U.texte || "#fff"; x.fillText(serie, cx0 + 6, 20);
+  }
+
+  // ---------------- Résultats ----------------
+  function ligneBateau(j, id) { const e = j.parId[id]; return `${e.nation} ${e.numero}`; }
+  function resultats(j) {
+    const C = j.C, pts = j.resultat, P = j.moi.P, r = pts.moi;
+    let h = "";
+    if (j.mode === "chrono") {
+      $("resTitre").textContent = T("Contre-la-montre");
+      if (P.statut === "arrive" && !P.dsq) {
+        h += `<p><b>${T("Temps")} : ${Pt.fmtT1(P.arriveeT)}</b> · ${j.nouveauRecord ? T("Nouveau record sur ce parcours !") : T("Record") + " : " + Pt.fmtT1(j.ancienRecord) + " (+" + (P.arriveeT - j.ancienRecord).toFixed(1) + " s)"}</p>`;
+      } else h += `<p><b>${r.code || P.statut}</b></p>`;
+      h += `<p class="small">${C.o.type === "trapeze" ? T("Trapèze") : T("Banane")} ${C.o.tours} ${T("tour(s)")}, ${C.longueurReelle} m ${T("au vent")}. ${T("Le fantôme rejoue ton meilleur temps.")}</p>`;
+      let prev = 0;
+      h += `<table class="tl"><tr><th>${T("Passage")}</th><th>${T("Bord")}</th><th>${T("Cumul")}</th></tr>` + P.tours.filter(x => x.nom !== "Départ").map(x => { const s = `<tr><td>${TR(x.nom)}</td><td>${Pt.fmtT1(x.t - prev)}</td><td>${Pt.fmtT1(x.t)}</td></tr>`; prev = x.t; return s; }).join("") + "</table>";
+    } else {
+      $("resTitre").textContent = T(j.mode === "champ" ? "Manche" : "Résultats") + (j.mode === "champ" ? " " + ST.champ.manches.length + " / " + ST.champ.nb : "");
+      const premier = Math.min(...C.flotte.filter(q => q.statut === "arrive" && !q.dsq).map(q => q.arriveeT));
+      const rows = ILCA.course.classement(C).map(q => ({ q, r: pts[q.id] })).sort((a, b) => a.r.pts - b.r.pts || (a.q.arriveeT || 1e9) - (b.q.arriveeT || 1e9));
+      h += `<p><b>${r.place ? T("Tu finis") + " " + r.place + (r.place === 1 ? T("er") : T("e")) + " / " + C.flotte.length : T("Tu es classé") + " " + r.code}</b>${C.pavO ? " · " + T("pavillon O") : ""}</p>`;
+      h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th><th>${T("Temps")}</th><th>${T("Écart")}</th><th>${T("Points")}</th></tr>` +
+        rows.map(({ q, r }) => `<tr class="${q.id === "moi" ? "moi" : ""}"><td>${r.place || ""}</td><td>${ligneBateau(j, q.id)}</td><td>${q.nom}</td><td>${q.statut === "arrive" ? Pt.fmtT1(q.arriveeT) : ""}</td><td>${q.statut === "arrive" && !q.dsq && isFinite(premier) ? "+" + (q.arriveeT - premier).toFixed(0) + " s" : ""}</td><td>${r.pts}${r.code ? " " + r.code : ""}</td></tr>`).join("") + "</table>";
+    }
+    if (j.juryTxt.length) h += `<h2>${T("Jury")}</h2>` + j.juryTxt.join("");
+    else if (j.flotte.length > 1) h += `<p class="small">${T("Pas de réclamation.")}</p>`;
+    $("resCorps").innerHTML = h;
+    const champFini = j.mode === "champ" && ST.champ && ST.champ.manches.length >= ST.champ.nb;
+    const Nr = ILCA.reseau, chef = j.multi && Nr.salon && Nr.salon.prive && Nr.salon.createur === Nr.id;
+    $("bResSuite").textContent = T(j.mode === "champ" ? (champFini ? "Classement final" : "Classement et manche suivante") : j.multi && !chef ? "Retour au salon" : "Relancer");
+    $("bResLibre").hidden = !!j.multi;
+    montrer("m_res");
+  }
+  $("bResSuite").onclick = () => {
+    const J = Pt.J;
+    if (J && J.multi) { const N = ILCA.reseau; if (N.salon && N.salon.prive && N.salon.createur === N.id) N.envoyer({ t: "relancer" }); else salon(N.salon); return; }
+    if (J && J.mode === "champ") champ(); else lancer(cfgCourant);
+  };
+  $("bResReplay").onclick = () => { MENUS.forEach(m => $(m).hidden = true); if (!ILCA.replay.ouvrir(Pt.J)) montrer("m_res"); };
+  $("bResLibre").onclick = jouer;
+  $("bResMenu").onclick = quitter;
+  function apresReplay() { montrer("m_res"); }
+
+  // ---------------- Championnat ----------------
+  function nouveauChamp(nb) {
+    const Q = ILCA.iaParams, n = clamp(C.flotte, 1, 19), niv = Q.niveaux[C.niveau] != null ? Q.niveaux[C.niveau] : 0.5;
+    const noms = Q.noms.slice().sort(() => Math.random() - 0.5), adv = [];
+    for (let i = 0; i < n; i++) adv.push({ id: "b" + (i + 1), nom: noms[i % noms.length], numero: String(100 + Math.floor(Math.random() * 219800)), nation: Q.nations[Math.floor(Math.random() * Q.nations.length)], gilet: Q.gilets[i % Q.gilets.length], niveau: Math.max(0, Math.min(1, niv + (Math.random() - 0.5) * 2 * Q.dispersion)) });
+    ST.champ = { nb, niveau: C.niveau, adversaires: adv, manches: [], d: Date.now() };
+    ST.sauverChamp();
+  }
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  function classementChamp() {
+    const ch = ST.champ, n = ch.manches.length, retraits = n >= 8 ? 2 : n >= 4 ? 1 : 0;
+    const ids = ["moi"].concat(ch.adversaires.map(a => a.id));
+    const lignes = ids.map(id => {
+      const sc = ch.manches.map(m => m.pts[id] || { pts: ids.length + 1, code: "DNC" });
+      const tri = sc.map((s, i) => ({ p: s.pts, i })).sort((a, b) => b.p - a.p).slice(0, retraits).map(x => x.i);
+      const total = sc.reduce((s, x) => s + x.pts, 0), net = total - tri.reduce((s, i) => s + sc[i].pts, 0);
+      return { id, sc, tri, total, net };
+    });
+    lignes.sort((a, b) => a.net - b.net || a.total - b.total);
+    return { lignes, retraits };
+  }
+  function champ() {
+    const ch = ST.champ;
+    if (!ch) { prep("champ"); return; }
+    const { lignes, retraits } = classementChamp(), n = ch.manches.length;
+    const nom = id => id === "moi" ? { nom: ST.profil.nom, voile: ST.profil.nation + " " + ST.profil.numero } : (a => ({ nom: a.nom, voile: a.nation + " " + a.numero }))(ch.adversaires.find(a => a.id === id));
+    let h = `<p>${n} / ${ch.nb} ${T("manches courues")} · ${T("retrait")} : ${retraits}</p>`;
+    h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th>${ch.manches.map((m, i) => `<th>M${i + 1}</th>`).join("")}<th>${T("Total")}</th><th>${T("Net")}</th></tr>` +
+      lignes.map((l, k) => { const o = nom(l.id); return `<tr class="${l.id === "moi" ? "moi" : ""}"><td>${k + 1}</td><td>${o.voile}</td><td>${o.nom}</td>${l.sc.map((s, i) => `<td>${l.tri.includes(i) ? "(" : ""}${s.pts}${s.code ? " " + s.code : ""}${l.tri.includes(i) ? ")" : ""}</td>`).join("")}<td>${l.total}</td><td><b>${l.net}</b></td></tr>`; }).join("") + "</table>";
+    if (n >= ch.nb) h = `<p><b>${T("Championnat terminé")} : ${T("tu finis")} ${lignes.findIndex(l => l.id === "moi") + 1} / ${lignes.length}</b></p>` + h;
+    $("champCorps").innerHTML = h;
+    $("bChampManche").hidden = n >= ch.nb;
+    montrer("m_champ");
+  }
+  $("bChampManche").onclick = () => prep("champ");
+  $("bChampNouveau").onclick = () => { ST.champ = null; ST.sauverChamp(); prep("champ"); };
+  $("bChampRetour").onclick = () => accueil();
+
+  // ---------------- Démarrage ----------------
+  appliquerTheme();
+  majModes();
+  appliquerLangue();
+  // fond animé derrière l'accueil : le lieu choisi, le bateau qui danse sur l'eau, la caméra qui tourne lentement
+  vitrine();
+  accueil();
+  // installation hors ligne (une fois en ligne ; refusé sans bruit dans l'aperçu)
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  // ---------------- Multijoueur : connexion, salle d'attente, départ ----------------
+  async function multi(apres) {
+    const N = ILCA.reseau;
+    $("chargLieu").textContent = T("Multijoueur"); $("chargVent").textContent = T("Connexion au serveur…");
+    $("charg").hidden = false; MENUS.forEach(m => $(m).hidden = true);
+    try { await N.connecter(ST.profil); apres(); }   // l'écran de chargement reste jusqu'à la réponse du serveur (salon ou erreur)
+    catch (e) { $("charg").hidden = true; accueil(); Pt.toast(T("Serveur injoignable") + " : " + TR(e.message)); }
+  }
+  function salon(m) {
+    const N = ILCA.reseau; if (!m) { accueil(); return; }
+    const chef = m.createur === N.id, enCourse = m.phase === "course";
+    $("salonTitre").textContent = m.prive ? T("Salon") + " " + m.code : T("Course rapide");
+    let info = m.prive ? T("Code à donner à tes amis") + " : <b class='code'>" + m.code + "</b>" : "";
+    if (!m.prive && m.compte != null) info = T("Départ dans") + " " + m.compte + " s · " + T("complétée par des bots");
+    if (enCourse) info += (info ? "<br>" : "") + T("Course en cours : tu pars à la prochaine.");
+    else if (m.prive && !chef) info += "<br>" + T("Le créateur du salon lance la course.");
+    $("salonInfo").innerHTML = info;
+    const L = ILCA.lieux[m.cfg.lieu];
+    $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive ? " · " + T("Lien direct") + " : " + location.origin + location.pathname + "?salon=" + m.code : "");
+    const ul = $("salonListe"); ul.innerHTML = "";
+    for (const p of m.joueurs) {
+      const d = document.createElement("div"); d.className = "pl";
+      d.innerHTML = `<span class="pt ${p.connecte ? "on" : ""}"></span><span class="n"><b></b> <small></small></span>`;
+      d.querySelector("b").textContent = p.pseudo + (p.id === N.id ? " (" + T("toi") + ")" : "") + (p.id === m.createur && m.prive ? " · " + T("créateur") : "");
+      d.querySelector("small").textContent = p.nation + " " + p.numero;
+      if (m.prive && !enCourse && (chef || p.id === N.id)) {
+        const b = document.createElement("button"); b.textContent = T("Jury"); b.classList.toggle("on", p.jury); b.title = T("Ce joueur ne court pas : il juge les réclamations depuis le zodiac");
+        b.onclick = () => N.envoyer({ t: "jury", id: p.id, on: !p.jury }); d.appendChild(b);
+      } else if (p.jury) { const sp = document.createElement("small"); sp.textContent = T("Jury"); d.appendChild(sp); }
+      ul.appendChild(d);
+    }
+    $("bSalonLancer").hidden = !(m.prive && chef && !enCourse);
+    $("charg").hidden = true; montrer("m_salon");
+  }
+  if (ILCA.reseau) {
+    const N = ILCA.reseau;
+    N.sur("salon", m => { const J = Pt.J; if (J && J.multi && !J.fini) return; if (!$("m_salon").hidden || !$("m_code").hidden || !$("charg").hidden) salon(m); });
+    N.sur("depart", async m => {
+      const cfg = Object.assign({}, m.cfg, { mode: "multi", net: m, graine: m.graine, flotte: 0 });
+      cfgCourant = cfg; ecranChargement(cfg); $("charg").hidden = false; MENUS.forEach(x => $(x).hidden = true); $("juryPanel").hidden = true;
+      await new Promise(r => setTimeout(r, 30));
+      try { Pt.construire(cfg, null); } catch (e) { console.error(e); $("charg").hidden = true; Pt.toast("Erreur : " + e.message); return; }
+      $("charg").hidden = true; jouer();
+      if (m.jury) Pt.bandeau(T("Tu es le jury : tu regardes la course et tu juges les réclamations."), "info");
+    });
+    N.sur("erreur", m => { $("charg").hidden = true; if (!$("m_code").hidden || /code|Salon/.test(m.txt)) { montrer("m_code"); $("codeErreur").textContent = TR(m.txt); } else Pt.toast(TR(m.txt)); });
+    $("bSalonQuitter").onclick = () => { N.envoyer({ t: "quitter" }); N.deconnecter(); quitter(); };
+    $("bSalonLancer").onclick = () => N.envoyer({ t: "lancer" });
+    $("bCodeRetour").onclick = () => accueil();
+    $("bCodeOk").onclick = () => { const c = $("f_code").value.trim().toUpperCase(); if (c.length < 4) { $("codeErreur").textContent = T("Le code a 4 lettres."); return; } multi(() => N.envoyer({ t: "rejoindre", code: c })); };
+    $("f_code").addEventListener("keydown", e => { if (e.key === "Enter") $("bCodeOk").click(); });
+    // lien direct ?salon=ABCD
+    const cLien = new URLSearchParams(location.search).get("salon");
+    if (cLien && N.disponible()) setTimeout(() => { $("f_code").value = cLien.toUpperCase(); multi(() => N.envoyer({ t: "rejoindre", code: cLien.toUpperCase() })); }, 400);
+  }
+  // jury humain : une réclamation à juger
+  const filJury = [];
+  function aJuger(m) { filJury.push(m); if ($("juryPanel").hidden) prochainJury(); }
+  function prochainJury() {
+    const m = filJury.shift(); if (!m) { $("juryPanel").hidden = true; return; }
+    $("juryQ").innerHTML = "<b>" + T("Réclamation") + " · " + m.par + " " + T("contre") + " " + m.contre + "</b><br><span class='small'>" + T("Avis des traces") + " : " + TR(m.avis) + "</span>";
+    $("juryPanel").hidden = false; ILCA.son.sifflet(1);
+    $("bJurySanction").onclick = () => { ILCA.reseau.envoyer({ t: "verdict", n: m.n, sanction: true }); prochainJury(); };
+    $("bJuryRien").onclick = () => { ILCA.reseau.envoyer({ t: "verdict", n: m.n, sanction: false }); prochainJury(); };
+  }
+
+  ILCA.ui = { pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger };
+})();

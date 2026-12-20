@@ -1,0 +1,158 @@
+// =====================================================================
+// RÉGLAGES DE LA PHYSIQUE — tous les chiffres que Charles peut faire ajuster.
+// Chaque ligne dit ce qu'elle change. [H] = hypothèse à valider sur l'eau.
+// =====================================================================
+window.ILCA = window.ILCA || {};
+ILCA.physique = {
+  // --- Bateau ---
+  priseAuVent: 0.25,         // N par (m/s)² : arrêté face au vent, la voile qui faseye fait reculer le bateau (marche arrière, Charles) [H]
+  marcheArriereMax: 1.0,     // m/s : vitesse maxi en marche arrière (~2 nds)
+  facteurVitesse: 1.5,       // JEU FUN (Charles) : le bateau avance 1,5 fois plus vite qu'en vrai (1 = réaliste). Vitesse affichée aussi.
+  masseCoque: 59,            // kg, coque gréée
+  masseAjoutee: 30,          // kg, eau entraînée + matériel [H]
+  inertie: { trainee2: 9.6, trainee1: 8 }, // relance/freinage : plus grand = réagit plus vite [H]
+
+  // --- Voile et écoute ---
+  bomeMin: 7,                // degrés de bôme écoute bordée à bloc (block to block) [H]
+  bomeMax: 92,               // degrés de bôme écoute choquée en grand
+  progressiviteEcoute: 1.4,  // >1 = écoute plus fine près de l'axe (bôme bouge peu par cran au près)
+  vitesseEcoute: 0.30,       // fraction de course d'écoute par seconde quand on tient le bouton
+  traineeCreux: 6,           // coût en traînée d'une voile creuse (plus grand = il faut plus aplatir) [H]
+  incidenceOptimale: 22,     // degrés entre vent apparent et bôme pour la portance max [H]
+  hauteurCentreVelique: 2.25,// m entre centre de poussée et centre de dérive [H]
+  penonsFenetre: [12, 8],    // degrés (élargi v1.3 : conduite plus facile, Charles) d'incidence sous / au-dessus de l'optimum où les deux penons filent : vitesse pleine [H]
+  penonsFaseye: 20,          // degrés sous la fenêtre où la voile faseye complètement (plus de puissance) [H]
+  penonsDecroche: 0.008,     // perte par degré au-dessus de la fenêtre (penon sous le vent qui décroche) [H]
+  penonsDecrocheMin: 0.85,   // puissance mini quand la voile est trop bordée : bordé à bloc ne doit jamais trop freiner (Charles) [H]
+  penonsDecrocheMinPortant: 0.45, // même chose au largue / portant : voile trop bordée = le bateau ralentit nettement (Charles) [H]
+  sensibiliteReglage: 0.38,  // exposant : vitesse = polaire × (puissance relative)^x — plus grand = écoute et gîte comptent plus [H]
+
+  // --- Gîte et rappel ---
+  raideurCoque: 900,         // N·m par radian de gîte, stabilité de forme seule [H]
+  inertieRoulis: 160,        // kg·m² [H]
+  amortissementRoulis: 330,  // [H]
+  brasRappelMin: -0.25,      // m, marin assis sous le vent (petit temps)
+  brasRappelAssis: 0.30,     // m, assis sur le bord
+  brasRappelMax: 1.1,        // m, rappel complet jambes tendues [H]
+  reactionMarin: 1.0,        // m/s, vitesse à laquelle le marin sort ou rentre (plus petit = la rafale fait gîter avant qu'on rappelle) [H]
+  giteSansPerte: 5,          // degrés de gîte sans perte de vitesse [H]
+  perteGite: 0.4,            // perte de puissance à 35° de gîte (0.6 = 60 %) [H]
+  expGite: 1.0,              // poids de la gîte dans la vitesse (0.5 = indulgent ; 1 = ne pas choquer dans la risée coûte cher, Charles) [H]
+  excesGite: 0.22,           // part de la surpuissance qui fait encore gîter (le reste s'ouvre en tête de mât) [H]
+  limiteOuverture: 1.8,      // au-delà de 2,6 fois ce que tient le rappel, la voile ne s'ouvre plus : risque de dessaler [H]
+  perteOuverture: 0.3,       // perte de puissance quand la voile s'ouvre toute seule [H]
+  chavirageSousLeVent: 42,   // degrés
+  chavirageAuVent: 40,       // degrés
+
+  // --- Barre ---
+  angleSafranMax: 30,        // degrés
+  empattement: 2.6,          // m, longueur utile pour le rayon de giration [H]
+  efficaciteSafran: 0.9,     // [H]
+  ardeurGite: 0,             // tendance à lofer quand le bateau gîte sous le vent (abattre s'il gîte au vent) [H]
+  ardeurGiteForte: 0,        // la tendance grandit vite avec la gîte : vers 25° le safran ne tient plus, ça part au lof [H]
+  perteSafranGite: 0,        // part d'efficacité du safran perdue à 35° de gîte (il décroche / ventile) [H]
+  traineeSafran: 0.45,       // perte de vitesse barre à fond
+  barreExpo: 1.8,            // curseur de barre : >1 = plus fin près du centre (petites corrections faciles), 1 = linéaire
+
+  // --- Dérive (côté) ---
+  derivePres: 2.2,           // degrés de dérive au près à vitesse normale [H]
+  deriveMax: 9,              // degrés de dérive maxi, même lent ou dérive relevée [H]
+
+  // --- Dévent (jeu FUN, Charles) : zone de vent perturbé derrière / sous le vent de chaque voile, dans l'axe du vent apparent ---
+  devent: { longueur: 20, perte: 0.42, largeur: 1.8, ouverture: 0.2, refus: 6 },   // m, part du vent perdue au cœur, m, m par m, degrés
+
+  // --- Vagues ---
+  effetPenteVague: 0.5,      // part de la gravité ressentie dans la pente (monter freine, descendre accélère / surf) [H]
+  fluxEau: 0.6,              // image seulement : les petites rides défilent 60 % plus vite que le bateau (sensation de vitesse ; 0 = réaliste)
+  vagueVitesseMin: 0.72,     // dans les vagues, le bateau ne descend pas sous 72 % de sa vitesse cible à cause d'elles (Charles : « même si t'es pas pixel, tu avances »)
+  decelMaxPortant: 0.45,     // m/s² : au portant le bateau ne ralentit jamais plus vite que ça (fin de surf, bas de vague : il glisse au lieu de s'arrêter)
+  chocVague: 0.12,           // perte quand l'étrave tape dans la vague (plus grand = ça tape plus) [H]
+  ventCreteVague: 0.15,      // vent en plus par mètre au-dessus du niveau moyen (rafale en haut de vague) [H]
+  roulisVague: 0.6,          // part de la pente latérale de la vague que la coque suit en gîte [H]
+  byTheLeeMax: 38,           // degrés de fausse panne (vent apparent) avant l'empannage involontaire ; avant, on n'empanne que sur commande (Charles) [H]
+  byTheLeeRoulis: 10,        // degrés de marge en moins quand le bateau roule fort (la bôme passe plus facilement) [H]
+  byTheLeePerte: 0.01,       // perte de vitesse par degré au-delà de 22° de fausse panne (l'écoulement s'inverse) [H]
+  empannageVolontaire: 4,    // degrés de fausse panne suffisants pour faire passer la bôme quand on demande l'empannage [H]
+  bomeRetour: 0.5,           // image : la bôme revient vers l'axe de tant de degrés par degré de fausse panne apparente (max 24°) [H]
+
+  // --- Portant ---
+  surfVitesseMin: 0.8,       // fraction de la vitesse de la vague à atteindre pour partir au surf [H]
+  surfRaideurMin: 0.8,       // seules les vagues au moins aussi raides que 80 % de la plus raide portent le bateau (au largue aussi) [H]
+  surfGain: 0.22,            // vitesse en plus (fraction de la vitesse cible) quand le bateau surfe à fond [H]
+  surfMontee: 0.5,           // s pour partir au surf ; il en faut 3 fois plus pour en sortir [H]
+  surfDureeMax: 8,           // s : une vague de clapot ne porte pas plus longtemps (elle s'efface ou te dépasse) [H]
+  surfVentApparent: 14,      // degrés dont le vent apparent remonte au surf à fond : l'écoute auto borde en partant au surf, choque à la sortie [H]
+  surfTrainee: 0.3,          // part de la traînée en moins au surf quand on va plus vite que la cible (planing) [H]
+  byTheLeeBonus: 0.04,       // gain de vitesse vers 10° by the lee par rapport au vent arrière pur [H]
+  roulisPortant: 1.0,        // roulis rythmique au vent arrière dans la brise, écoute choquée (0 = aucun) [H]
+  roulisVentMin: 15,         // nds : en dessous, pas de roulis rythmique [H]
+
+  // --- Mer ---
+  clapotSousHoule: 0.45,     // part du clapot qui reste quand la houle domine (Charles : avec de la houle, le clapot doit s'effacer) [H]
+  vaguelettes: 1.0,          // force des vaguelettes de vent de quelques cm (image seulement, 0 = aucune) [H]
+
+  // --- Écoute assistée (option, par défaut) : le marin choque tout seul si ça gîte trop
+  //     ou si la voile est trop bordée, et reborde si elle faseye. Le joueur garde la main avec les boutons.
+  // Écoute AUTOMATIQUE selon l'allure (joueur et bots, Charles 22h54 : la voile se règle toute seule, un seul bouton Choquer) : [angle au vent réel, écoute] avec 1 = bordée à bloc,
+  // 0 = choquée en grand ; interpolée entre les lignes. Calée sur la physique (tcal.js).
+  ecouteAllure: [[0, 1], [45, 1], [52, 0.85], [60, 0.75], [70, 0.68], [80, 0.6], [90, 0.53], [100, 0.47], [110, 0.38], [120, 0.3], [135, 0.16], [150, 0.04], [165, 0.02], [180, 0.08]],
+  surfEcouteTwa: 1.3,        // au surf, l'écoute se règle comme si on était plus lofé de 1,3 × le décalage du vent apparent (on borde)
+  // Régulation de l'écoute automatique : choque quand ça gîte dans la risée (joueur et bots).
+  freinChoquer: 2.5,         // bouton Choquer : le bateau ralentit 2,5 fois plus vite que sur son erre
+  vitesseChoquer: 2,         // bouton Choquer : course d'écoute choquée par seconde (2 = la voile part en grand en une demi-seconde)
+  regulation: { giteDebut: 7, choqueParDegre: 0.05, amortiGite: 0.012, choqueMax: 0.4, vitesseChoque: 3, vitesseBorde: 1.6, bordeSurf: 0.1, vitesse: 0.5 },   // Charles 23h50 : plus rapide, ne lâche plus tout (test /tmp/t/treg5.js : gîte max 26° → 14° à 20 nds)
+  assistanceGite: 12,        // degrés de gîte au-delà desquels l'assistance choque [H]
+  assistanceVitesse: 0.9,    // fraction de course d'écoute par seconde [H]
+
+  // --- Pompage et roll (règle 42) ---
+  pompageGain: 0.6,          // m/s gagnés par coup d'écoute (jeu FUN : effet énorme, surtout au portant et dans le petit temps) [H]
+  pompageBoost: 0.12,        // vitesse cible en plus par coup (s'additionne si on martèle le bouton)
+  pompageBoostMax: 0.5,      // au plus +50 % de vitesse cible en pompant sans arrêt
+  pompageBoostBaisse: 0.2,   // le surplus retombe de 20 % par seconde quand on arrête
+  jury42Base: 0.01,          // risque de pavillon jaune par coup de pompe...
+  jury42ParCoup: 0.006,      // ...plus ça par coup donné dans les 15 dernières secondes (plus on pompe, plus c'est risqué)
+  pompageIntervalle: 0.3,    // s mini entre deux coups (on martèle le bouton) [H]
+  pompageEffort: 0.006,      // forme physique dépensée par coup [H]
+  rollVentMax: 13.5,         // nds : en dessous, virements et empannages basculés (roll tack / roll gybe), au-dessus classiques (Charles)
+  rollRecup: 0.98,           // vitesse de sortie d'une manœuvre basculée normale (fraction de la vitesse d'entrée) : pas de perte
+  rollBonus: 0.08,           // ± : réappui pile au passage de bôme = +8 % ; à contretemps = -8 %
+  rollGite: 4,               // force du coup de gîte au vent avant le passage de bôme (Charles : « beaucoup plus grosse bascule »)
+  rollGiteBrise: 0.6,        // part de cette bascule dans la brise (virement classique)
+  rollGiteMax: 38,           // ° de gîte au vent visés au petit temps (bascule)
+  rollGiteMaxBrise: 22,      // ° visés dans la brise
+  penonsPresMax: 62,         // ° de TWA au-delà desquels les penons disparaissent du HUD (seulement au près)
+  rollGiteEmpannage: 0.5,    // à l'empannage la bascule est moitié moins forte (sinon dessalage après le passage de bôme)
+  rollTenue: 0.3,            // s pendant lesquelles la gîte reste après le passage de bôme, avant la remise à plat
+  // --- Fin de course ---
+  limiteArrivee: 120,        // s : après le premier arrivé, la ligne ferme au bout de 2 min (ensuite DNF) (Charles)
+  accelSpectateur: 3,        // une fois arrivé : le temps passe ×3 pendant qu'on regarde les autres finir
+  // --- Vent tactique (brief 23h37) ---
+  typesVent: { tirage: ["oscillant", "persistant", "mixte"], ampMin: 15, ampMax: 40, dureeRef: 480 },   // type tiré au hasard à chaque course ; amplitude totale des bascules en ° ; persistant : rotation complète en dureeRef s [H]
+  // côte : vent freiné tout près du bord, molle irrégulière sous le vent d'une terre haute, accélération quand le vent longe la côte
+  cote: { frottement: 0.7, distFrottement: 200, deventParMetre: 8, deventMin: 250, deventMax: 1400, deventForce: 0.5, deventBascule: 14, acceleration: 0.16, accelPortee: 700, distParcours: 420 },   // distParcours : distance visée entre le centre du parcours et la côte (m) [H]
+  grains: 2,                 // gros nuages noirs en même temps sur le plan d'eau (pression + bascule dessous, molle derrière) ; 0 = aucun
+  rollFenetre: 0.35,         // s : écart toléré entre le réappui et le passage de bôme pour un timing parfait
+  rollGain: 0.35,            // m/s rendus par un roll tack bien placé en petit temps (0 au-dessus de 14 nds) [H]
+  ventPavillonO: 99,         // nds : au-dessus, le comité envoie le pavillon O (pompage libre). 99 = jamais : le pompage reste un pari risqué (Charles) [H]
+
+  // --- Fatigue ---
+  enduranceRappel: 900,      // secondes de plein rappel avant d'être vidé [H]
+  recuperation: 90,          // secondes pour récupérer complètement assis [H]
+
+  // --- Guide de réglage : réglages idéaux selon le vent (nds) ---
+  // 0 = choqué / relâché, 1 = étarqué à bloc. Une ligne par force de vent, interpolée entre les lignes.
+  // [cunningham, bordure, hale-bas]. Charles : corrige ces chiffres selon ce que tu fais sur l'eau.
+  guideReglage: {
+    pres:    { 5: [0, .35, .05], 8: [0, .45, .25], 11: [.15, .55, .5], 14: [.55, .75, .75], 18: [.9, .9, .95], 25: [1, 1, 1] },   // près (TWA ≤ 50°)
+    travers: { 5: [0, .35, .1],  8: [0, .4, .2],   11: [0, .45, .35],  14: [.1, .55, .5],   18: [.3, .65, .65], 25: [.5, .75, .8] }, // travers (90°)
+    portant: { 5: [0, .2, .05],  8: [0, .25, .15], 11: [0, .25, .3],   14: [0, .3, .4],     18: [0, .35, .5],   25: [.1, .4, .6] }  // portant (≥ 140°)
+  },
+  // perte de vitesse si le réglage est complètement à l'opposé de l'idéal (écart de 1) ; un écart de 0,3 coûte ~16 % de ça
+  perteReglage: { cunningham: 0.06, bordure: 0.07, halebas: 0.08 }, // [H]
+  perteReglageBrise: 0.3,    // pertes +30 % à 25 nds (les réglages comptent plus quand on est surtoilé) [H]
+  pertePosition: 0.10,       // perte si le marin est à 1 m de la bonne position avant/arrière [H]
+  perteDeriveBasseAuPortant: 0.07, // perte au vent arrière avec la dérive complètement descendue [H]
+
+  // --- Poids du marin ---
+  effetPoidsPetitTemps: 0.0035 // perte de vitesse par kg au-dessus du poids de référence, en petit temps [H]
+};

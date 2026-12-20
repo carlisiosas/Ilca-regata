@@ -1,0 +1,108 @@
+// =====================================================================
+// PALETTES : l'ambiance de chaque plan d'eau (couleurs + lumière).
+// Toutes les couleurs du décor viennent d'ici : rien n'est codé en dur dans le rendu.
+// Couleurs en hexadécimal « écran » (comme dans un logiciel de dessin).
+// Pour un nouveau spot : ajouter une ambiance ici, puis `ambiance: "<clé>"` dans data/lieux.js.
+// =====================================================================
+(function (G) {
+  const ILCA = G.ILCA = G.ILCA || {};
+
+  ILCA.palettes = {
+    mediterranee: {
+      nom: "Méditerranée", nomEn: "Mediterranean",
+      // soleil fort, eau turquoise, côte calcaire
+      eauProfonde: "#0A4D68", eauClaire: "#1FA4B6", ciel: "#8FD3F4", horizon: "#F7E3C4",
+      cote: "#E8DCC8", batiments: "#F2E8D8", vegetation: "#8C8A68", roche: "#E2D8C6", soleil: "#FFD58A", ecume: "#F7FBFC",
+      soleilHauteur: 70,      // degrés au plus haut de la journée
+      soleilForce: 1.25,      // intensité du soleil (1 = normal)
+      brume: 0.25,            // 0 = air très pur, 1 = brume épaisse
+      nuages: 0.08,           // couverture par défaut si la journée n'en donne pas
+      eauIntensite: 1.0,      // luminosité de l'eau (plus = eau plus claire)
+      vent: "thermique régulier, 8-15 nds l'après-midi ; mistral fort et rafaleux"
+    },
+    manche: {
+      nom: "Bretagne / Manche", nomEn: "Brittany / Channel",
+      // lumière changeante, eau vert-gris, granit
+      eauProfonde: "#1E3A44", eauClaire: "#4C7A78", ciel: "#B8C7CE", horizon: "#DDE3E3",
+      cote: "#6E6A62", batiments: "#D9D6CF", vegetation: "#4E5E45", roche: "#7C776E", soleil: "#F2EBDD", ecume: "#EEF3F2",
+      soleilHauteur: 58, soleilForce: 0.95, brume: 0.55, nuages: 0.55, eauIntensite: 0.85,
+      vent: "irrégulier, 12-22 nds, bascules et grains"
+    },
+    atlantique: {
+      nom: "Atlantique", nomEn: "Atlantic",
+      // grand ciel, eau bleu océan, dunes
+      eauProfonde: "#12355B", eauClaire: "#3A7CA5", ciel: "#9CC9E3", horizon: "#F3E9D2",
+      cote: "#D9C9A3", batiments: "#F3EFE6", vegetation: "#5E6B45", roche: "#B8AD95", soleil: "#FFE2A8", ecume: "#F5F9FB",
+      soleilHauteur: 62, soleilForce: 1.1, brume: 0.35, nuages: 0.3, eauIntensite: 0.95,
+      vent: "thermique de baie 9-16 nds, nord-ouest frais après un front"
+    },
+    lacAlpin: {
+      nom: "Lac alpin", nomEn: "Alpine lake",
+      // eau émeraude, montagnes, lumière nette
+      eauProfonde: "#0F4C4A", eauClaire: "#2E8B7F", ciel: "#A7D8F0", horizon: "#E6EEF2",
+      cote: "#4F6B4A", batiments: "#EDE3CF", vegetation: "#4A5A40", roche: "#8F8C82", soleil: "#FFF1C9", ecume: "#F4FAF8",
+      soleilHauteur: 66, soleilForce: 1.15, brume: 0.15, nuages: 0.12, eauIntensite: 0.95,
+      vent: "vents de lac réguliers : Pelèr le matin, Ora l'après-midi"
+    },
+    merDuNord: {
+      nom: "Mer du Nord", nomEn: "North Sea",
+      // ciel bas, ambiance froide, eau grise
+      eauProfonde: "#233038", eauClaire: "#56676F", ciel: "#C3CBD0", horizon: "#E4E7E8",
+      cote: "#8A8F86", batiments: "#A9826C", vegetation: "#59624F", roche: "#8E9089", soleil: "#EDEFF0", ecume: "#EEF1F2",
+      soleilHauteur: 50, soleilForce: 0.85, brume: 0.7, nuages: 0.75, eauIntensite: 0.8,
+      vent: "brise forte, 16-25 nds"
+    }
+  };
+
+  // Moments de la journée proposés avant la course (heure locale, change la lumière)
+  ILCA.momentsJournee = {
+    matin:     { nom: "Matin",            nomEn: "Morning",   heure: 9.0 },
+    apresMidi: { nom: "Après-midi",       nomEn: "Afternoon", heure: 15.0 },
+    coucher:   { nom: "Coucher de soleil", nomEn: "Sunset",   heure: 20.4 }
+  };
+
+  // Lumière chaude du lever et du coucher (mélangée aux couleurs du spot quand le soleil est bas)
+  ILCA.lumiereBasse = { soleil: "#FF9B4A", horizon: "#FFB27A", ciel: "#7F9FC4" };
+
+  // Interface (menus, HUD) : style iOS, monochrome + UNE couleur d'accent, mode clair et mode sombre.
+  // Les menus et le HUD ne prennent leurs couleurs qu'ici (écrites en variables CSS au démarrage).
+  ILCA.interface = {
+    accent: "#E4570B",          // la seule couleur vive de l'interface (boutons principaux, cap du vent)
+    accentTexte: "#FFFFFF",
+    alerte: "#FF3B30",          // fausse panne critique, rappel, réclamation
+    penonVent: "#FF453A", penonSous: "#30D158",   // penons rouge / vert comme sur la voile
+    adonne: "#30D158", refuse: "#FF453A",         // compas tactique : adonnante / refusante
+    clair: {
+      verre: "rgba(255,255,255,.72)", verreFort: "rgba(248,248,250,.86)", texte: "#1C1C1E", texte2: "#6E6E73",
+      trait: "rgba(60,60,67,.16)", remplissage: "rgba(118,118,128,.12)", remplissageFort: "rgba(118,118,128,.22)",
+      bouton: "#FFFFFF", ombre: "rgba(0,0,0,.12)", voile: "rgba(242,242,247,.25)", degrade: "rgba(255,255,255,.6)",
+      carteTerre: "rgba(120,130,105,.55)", carteTrait: "rgba(28,28,30,.55)"
+    },
+    sombre: {
+      verre: "rgba(28,28,30,.58)", verreFort: "rgba(28,28,30,.84)", texte: "#FFFFFF", texte2: "rgba(235,235,245,.62)",
+      trait: "rgba(235,235,245,.14)", remplissage: "rgba(118,118,128,.24)", remplissageFort: "rgba(118,118,128,.36)",
+      bouton: "#FFFFFF", ombre: "rgba(0,0,0,.35)", voile: "rgba(0,0,0,.28)", degrade: "rgba(0,0,0,.55)",
+      carteTerre: "rgba(170,180,150,.55)", carteTrait: "rgba(255,255,255,.7)"
+    }
+  };
+
+  // Parcours : bouées gonflables, repère de la prochaine marque, lignes sur l'eau
+  ILCA.couleursParcours = {
+    ecumeBouee: 0xf2f6f7,   // couronne d'écume autour des bouées
+    bouee: "#FF6A13",        // bouées de parcours (orange vif, se voit de loin sur l'eau bleue)
+    boueeBande: "#FFFFFF",   // bande blanche autour de la bouée
+    porte: "#FFD21A",        // bouées de la porte (jaune)
+    viseur: "#FFD21A",
+    repere: "#E4570B",       // anneau et flèche au-dessus de la prochaine marque
+    ligneDepart: "#FFFFFF",
+    ligneArrivee: "#6FB6FF",
+    comiteCoque: "#F2F2F0", comiteListon: "#1D3F73", comiteCabine: "#DFE5EA", comiteVitre: "#223344"
+  };
+
+  // ÉTALONNAGE (« look film ») : lumières un peu plus chaudes, ombres un peu plus froides, légère vignette.
+  // force 0 = coupé. Une ambiance peut le surcharger avec `etalonnage: { ... }`.
+  ILCA.etalonnage = { chaud: "#FFB26B", froid: "#4F7DB0", force: 0.10, vignette: 0.20, vignetteCouleur: "#000000" };
+  ILCA.palettes.manche.etalonnage = { chaud: "#F2D6A8", froid: "#4E7F86", force: 0.08, vignette: 0.24 };
+  ILCA.palettes.mediterranee.etalonnage = { chaud: "#FFB060", froid: "#3F86B8", force: 0.11, vignette: 0.18 };
+  ILCA.palette = function (cle) { return ILCA.palettes[cle] || ILCA.palettes.atlantique; };
+})(typeof window !== "undefined" ? window : globalThis);

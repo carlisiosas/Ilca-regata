@@ -1,0 +1,9 @@
+{
+  "name": "regate-ilca-serveur",
+  "version": "1.0.0",
+  "description": "Serveur multijoueur gratuit de Régate ILCA (Node.js + WebSocket)",
+  "main": "serveur.js",
+  "scripts": { "start": "node serveur.js" },
+  "dependencies": { "ws": "^8.18.0" },
+  "engines": { "node": ">=18" }
+}

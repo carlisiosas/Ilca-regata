@@ -1,0 +1,317 @@
+// =====================================================================
+// COURSE — sans affichage, réutilisable par le serveur.
+// Comité : procédure de départ (pavillons P, I, U, noir), rappel individuel
+// (X), rappel général (1er substitut), report (Aperçu) si le vent tombe ou
+// tourne trop, parcours banane et trapèze ILCA remouillé face au vent,
+// pavillon O (pompage libre) selon le vent, limite de temps après le premier.
+// Chaque bateau a sa progression : bords, bouées, porte, arrivée, pénalités
+// (un tour pour une marque touchée, deux tours pour une règle de priorité).
+// =====================================================================
+(function (G) {
+  const ILCA = G.ILCA;
+  const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+  const wrap180 = a => ((a + 180) % 360 + 360) % 360 - 180;
+  const add = (a, u, k) => ({ x: a.x + u.x * k, z: a.z + u.z * k });
+
+  // Intersection du déplacement [p1,p2] avec le segment [a,b] : position le long de [a,b] (0..1) ou null
+  function croise(p1, p2, a, b) {
+    const s = croiseDroite(p1, p2, a, b);
+    return s !== null && s >= 0 && s <= 1 ? s : null;
+  }
+  // même chose avec la droite (a,b) prolongée
+  function croiseDroite(p1, p2, a, b) {
+    const d1x = p2.x - p1.x, d1z = p2.z - p1.z, d2x = b.x - a.x, d2z = b.z - a.z;
+    const den = d1x * d2z - d1z * d2x; if (Math.abs(den) < 1e-9) return null;
+    const ux = a.x - p1.x, uz = a.z - p1.z;
+    const t = (ux * d2z - uz * d2x) / den, s = (ux * d1z - uz * d1x) / den;
+    return t >= 0 && t <= 1 ? s : null;
+  }
+
+  // Place les marques face au vent ventDir autour du centre
+  function mouiller(C, ventDir) {
+    const o = C.o;
+    const wd = ventDir * D2R;
+    const u = { x: Math.sin(wd), z: -Math.cos(wd) };         // vers le vent
+    const p = { x: -u.z, z: u.x };                             // à droite en regardant le vent
+    const M = o.centre, L = o.longueur;
+    const mk = {};
+    mk.C = Object.assign(add(M, p, o.ligne / 2), { type: "comite", nom: "Comité" });
+    mk.V = Object.assign(add(M, p, -o.ligne / 2), { type: "viseur", nom: "Viseur" });
+    mk["1"] = Object.assign(add(M, u, L), { type: "bouee", nom: "1" });
+    const legs = [{ type: "depart" }];
+    if (o.type === "trapeze") {
+      // trapèze (Charles) : 1 au près, 2 au travers, porte 3s/3p au vent arrière, 2 au près, porte 3, arrivée au largue.
+      // Tout à bâbord sauf la porte (on choisit sa bouée).
+      const dir2 = { x: -u.x * Math.cos(60 * D2R) - p.x * Math.sin(60 * D2R), z: -u.z * Math.cos(60 * D2R) - p.z * Math.sin(60 * D2R) };
+      mk["2"] = Object.assign(add(mk["1"], dir2, L * 0.67), { type: "bouee", nom: "2" });
+      const g3 = add(mk["2"], u, -L), lp = Math.max(30, Math.min(50, L * 0.14));
+      mk["3s"] = Object.assign(add(g3, p, lp / 2), { type: "bouee", nom: "3s" });     // à droite en regardant le vent = à gauche en descendant
+      mk["3p"] = Object.assign(add(g3, p, -lp / 2), { type: "bouee", nom: "3p" });
+      // arrivée au largue : sous le vent et sur le côté de la porte, ligne perpendiculaire à la route
+      const dirA = { x: -p.x * 0.8 - u.x * 0.6, z: -p.z * 0.8 - u.z * 0.6 }, perpA = { x: -dirA.z, z: dirA.x };
+      const cA = add(g3, dirA, Math.max(110, L * 0.5));
+      mk.A = Object.assign(add(cA, perpA, 25), { type: "arrivee", nom: "Arrivée (bateau)" });
+      mk.A2 = Object.assign(add(cA, perpA, -25), { type: "viseur", nom: "Arrivée (bouée)" });
+      legs.push({ type: "bouee", m: "1", cote: -1, allure: "pres" }, { type: "bouee", m: "2", cote: -1, allure: "travers" }, { type: "porte", a: "3s", b: "3p", allure: "portant" });
+      for (let i = 0; i < Math.max(1, o.tours); i++) legs.push({ type: "bouee", m: "2", cote: -1, allure: "pres" }, { type: "porte", a: "3s", b: "3p", allure: "portant" });
+      legs.push({ type: "arrivee", a: "A", b: "A2", sens: dirA, allure: "largue" });
+    } else {
+      mk["1a"] = Object.assign(add(add(mk["1"], p, -70), u, -10), { type: "bouee", nom: "1a" });
+      const g = add(M, u, 90);
+      mk["4s"] = Object.assign(add(g, p, -25), { type: "bouee", nom: "4s" });
+      mk["4p"] = Object.assign(add(g, p, 25), { type: "bouee", nom: "4p" });
+      for (let i = 0; i < o.tours; i++) {
+        legs.push({ type: "bouee", m: "1", cote: -1, allure: "pres" }, { type: "bouee", m: "1a", cote: -1, allure: "travers" });
+        if (i < o.tours - 1) legs.push({ type: "porte", a: "4s", b: "4p", allure: "portant" });
+      }
+      // arrivée : ligne entre le bateau arrivée (au vent de la porte, à droite) et une bouée
+      const fA = add(add(M, u, 60), p, 45);
+      mk.A = Object.assign(fA, { type: "arrivee", nom: "Arrivée (bateau)" });
+      mk.A2 = Object.assign(add(fA, p, -90), { type: "viseur", nom: "Arrivée (bouée)" });
+      legs.push({ type: "arrivee", a: "A", b: "A2", sens: { x: -u.x, z: -u.z }, allure: "portant" });
+    }
+    Object.assign(C, { u, p, mk, legs, ventDir });
+    C.version = (C.version || 0) + 1;
+  }
+
+  // o = { type: "banane"|"trapeze", tours, longueur (m), procedure (min), pavillon: "P"|"I"|"U"|"noir",
+  //       ventDir, centre, ligne (m), limite (s après le premier), O: true|false|"auto", nbBateaux }
+  function creer(o) {
+    o = Object.assign({ type: "banane", tours: 2, longueur: 700, procedure: 5, pavillon: "P", ligne: 120, limite: 900, O: "auto", nbBateaux: 1 }, o);
+    // ligne : environ 1,5 longueur de coque par bateau, au moins 120 m
+    if (!o.ligneFixe) o.ligne = Math.max(o.ligne, Math.round(o.nbBateaux * 4.06 * 1.5 + 60));
+    const C = {
+      o, t: -o.procedure * 60 - 0.5, etat: "procedure", evts: [], pavillons: [], flotte: [],
+      rappels: 0, ap: false, tAP: 0, premierT: null, pavO: false, axeVent: o.ventDir, pavillonDepart: o.pavillon
+    };
+    mouiller(C, o.ventDir);
+    C.prochaine = P => C.legs[P.i];
+    return C;
+  }
+
+  function inscrire(C, id, nom) {
+    const P = {
+      id, nom, i: 0, statut: "course", ocs: false, retourFait: false, ufd: false, bfd: false, iFaute: false, auDessus: false,
+      penalite: 0, cumCap: 0, capPrec: null, touchee: {}, tours: [], arriveeT: null, prev: null,
+      balayage: 0, prevBrg: null, mauvais: false, tBord: 0, evts: [], jaunes: 0, dsq: false, progres: 0
+    };
+    C.flotte.push(P); return P;
+  }
+
+  function cote(C, pt) { const M = { x: (C.mk.C.x + C.mk.V.x) / 2, z: (C.mk.C.z + C.mk.V.z) / 2 }; return (pt.x - M.x) * C.u.x + (pt.z - M.z) * C.u.z; }
+  function dansTriangle(C, pt) {
+    const a = C.mk.C, b = C.mk.V, c = C.mk["1"];
+    const s = (p1, p2, p3) => (p1.x - p3.x) * (p2.z - p3.z) - (p2.x - p3.x) * (p1.z - p3.z);
+    const d1 = s(pt, a, b), d2 = s(pt, b, c), d3 = s(pt, c, a);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  }
+
+  // Pavillons envoyés sur le bateau comité selon la situation
+  function pavillons(C) {
+    const t = C.t, P = C.o.procedure * 60, out = [];
+    if (C.ap) { out.push("AP"); return out; }
+    if (C.etat === "procedure") {
+      if (C.rappelGeneral && t < -P + 1) out.push("1S");
+      if (t >= -P) out.push("classe");
+      if (P > 60 && t >= (P >= 180 ? -P + 60 : -P + Math.min(60, P * 0.2)) && t < -60) out.push(C.pavillonDepart);
+      if (P <= 60 && t >= -P && t < -0.01 && C.pavillonDepart !== "P") out.push(C.pavillonDepart);
+      if (C.pavO && t >= -P) out.push("O");
+    } else if (C.etat === "course") {
+      if (C.xLeve && t < 240) out.push("X");
+      if (C.pavO) out.push("O");
+      if (C.premierT != null) out.push("bleu");
+    } else out.push("bleu");
+    return out;
+  }
+  const nomPav = k => k === "noir" ? "noir" : k;
+
+  // Horloge, signaux, report, rappel général. ventMoyen = { dir, force } du vent sur la zone
+  function maj(C, dt, ventMoyen) {
+    const ev = C.evts, avant = C.t;
+    C.t += dt;
+    const P = C.o.procedure * 60, passe = s => avant < s && C.t >= s;
+    if (C.ap) {
+      // report : on remouille si besoin et on repart une minute après l'affalé
+      if (C.t >= C.tAP) {
+        C.ap = false;
+        if (C.nouvelAxe != null) { mouiller(C, C.nouvelAxe); C.axeVent = C.nouvelAxe; ev.push({ k: "remouille", txt: "Parcours remouillé au " + Math.round((C.nouvelAxe + 360) % 360) + "°" }); C.nouvelAxe = null; }
+        C.t = -P - 60; ev.push({ k: "signal", txt: "Aperçu affalé : attention dans une minute", son: 1 });
+      }
+      C.pavillons = pavillons(C); return;
+    }
+    if (C.etat === "procedure") {
+      // report si le vent est trop faible ou a trop tourné avant le préparatoire
+      if (ventMoyen && C.t < -P + 30 && C.t > -P - 60) {
+        const rot = wrap180(ventMoyen.dir - C.axeVent);
+        if (ventMoyen.force < 3 || Math.abs(rot) > 20) {
+          C.ap = true; C.tAP = C.t + 60 + (ventMoyen.force < 3 ? 60 : 0);
+          C.nouvelAxe = Math.abs(rot) > 20 ? ventMoyen.dir : null;
+          ev.push({ k: "ap", txt: ventMoyen.force < 3 ? "Aperçu : pas assez de vent, départ retardé" : "Aperçu : le vent a tourné de " + Math.round(Math.abs(rot)) + "°, on remouille", son: 2 });
+          C.pavillons = pavillons(C); return;
+        }
+      }
+      if (passe(-P)) {
+        ev.push({ k: "signal", txt: "Signal d'attention", son: 1 });
+        if (C.o.O === "auto" && ventMoyen) C.pavO = ventMoyen.force >= ILCA.physique.ventPavillonO; else C.pavO = C.o.O === true;
+        if (C.pavO) ev.push({ k: "info", txt: "Pavillon O : pompage autorisé" });
+      }
+      const tPrep = P >= 180 ? -P + 60 : -P + Math.min(60, P * 0.2);   // 5-4-1-0 ou 3-2-1-0
+      if (P > 60 && passe(tPrep)) ev.push({ k: "signal", txt: "Préparatoire : pavillon " + nomPav(C.pavillonDepart), son: 1 });
+      if (P > 60 && passe(-60)) ev.push({ k: "signal", txt: "Une minute", son: 1, long: true });
+      if (C.t >= 0) {
+        C.etat = "course";
+        ev.push({ k: "depart", son: 1 });
+        const enTort = C.flotte.filter(Q => Q.statut === "course" && (Q.auDessus || Q.iFaute) && !Q.ufd && !Q.bfd);
+        const nb = C.flotte.filter(Q => Q.statut === "course").length;
+        if (nb >= 4 && enTort.length >= Math.max(3, nb * 0.3) && C.pavillonDepart !== "noir") {
+          // rappel général : nouvelle procédure, sous un pavillon plus sévère
+          C.rappels++; C.rappelGeneral = true; C.etat = "procedure"; C.t = -P - 60; C.xLeve = false;
+          C.pavillonDepart = C.pavillonDepart === "P" || C.pavillonDepart === "I" ? "U" : "noir";
+          C.flotte.forEach(Q => { Q.ufd = false; Q.bfd = false; Q.iFaute = false; Q.auDessus = false; });
+          ev.push({ k: "rappelGeneral", txt: "Rappel général ! Nouveau départ sous pavillon " + nomPav(C.pavillonDepart), son: 2 });
+        } else {
+          for (const Q of C.flotte) {
+            if (Q.statut !== "course") continue;
+            if (Q.ufd || Q.bfd) { Q.statut = Q.ufd ? "UFD" : "BFD"; Q.evts.push({ k: "disq", txt: Q.ufd ? "UFD : dans le triangle pendant la dernière minute sous pavillon U" : "BFD : dans le triangle pendant la dernière minute sous pavillon noir" }); }
+            else if (Q.auDessus || Q.iFaute) {
+              Q.ocs = true; Q.retourFait = false; C.xLeve = true;
+              Q.evts.push({ k: "ocs", txt: C.pavillonDepart === "I" ? "Rappel individuel : repasse par une extrémité de la ligne" : "Rappel individuel : repasse la ligne" });
+            }
+          }
+          if (C.xLeve) ev.push({ k: "rappel", txt: "Rappel individuel (pavillon X)", son: 2 });
+        }
+      }
+    }
+    if (C.etat === "course" && C.premierT != null && C.t > C.premierT + C.o.limite) {
+      for (const Q of C.flotte) if (Q.statut === "course") { const ocs = Q.ocs && !Q.retourFait; Q.statut = ocs ? "OCS" : "DNF"; Q.evts.push({ k: "dnf", txt: ocs ? "Pas reparti après le rappel individuel (OCS)" : "Hors temps limite (DNF)" }); }
+    }
+    if (C.etat === "course" && C.flotte.length && C.flotte.every(Q => Q.statut !== "course")) { C.etat = "fini"; ev.push({ k: "fin" }); }
+    C.pavillons = pavillons(C);
+  }
+
+  // Progression d'un bateau b = { x, z, cap, v } ; P = sa fiche
+  function majBateau(C, P, b, dt) {
+    const fx = Math.sin(b.cap), fz = -Math.cos(b.cap);
+    const proue = { x: b.x + fx * 2.03, z: b.z + fz * 2.03 };
+    const prev = P.prev || proue;
+    const ev = P.evts;
+    // dernière minute : I, U, noir ; position au coup de canon
+    if (C.etat === "procedure" && !C.ap) {
+      P.auDessus = cote(C, proue) > 0;
+      if (C.t > -60 && C.t < 0) {
+        if ((C.pavillonDepart === "U" || C.pavillonDepart === "noir") && dansTriangle(C, proue)) { if (C.pavillonDepart === "U") P.ufd = true; else P.bfd = true; }
+        if (C.pavillonDepart === "I" && cote(C, proue) > 0) P.iFaute = true;
+      }
+    }
+    if (C.etat !== "procedure" && P.statut === "course") {
+      const leg = C.legs[P.i];
+      if (leg.type === "depart") {
+        if (P.ocs && !P.retourFait) {
+          if (C.pavillonDepart === "I") {
+            // sous I : revenir par une extrémité (couper le prolongement de la ligne)
+            const s = croiseDroite(prev, proue, C.mk.C, C.mk.V);
+            if (s !== null && (s < 0 || s > 1) && cote(C, proue) < 0) P.retourFait = true;
+          } else if (cote(C, proue) < 0) P.retourFait = true;
+          if (P.retourFait) ev.push({ k: "info", txt: "Retour fait : repars" });
+        } else {
+          const s = croise(prev, proue, C.mk.C, C.mk.V);
+          if (s !== null && cote(C, proue) > 0 && cote(C, prev) <= 0) { avancer(C, P, "Départ pris"); P.ocs = false; P.tDepart = C.t; }
+        }
+      } else if (leg.type === "bouee") {
+        const m = C.mk[leg.m], dx = b.x - m.x, dz = b.z - m.z, d = Math.hypot(dx, dz);
+        const brg = Math.atan2(dx, -dz) * R2D;
+        if (d < 70) {
+          if (P.prevBrg !== null) P.balayage += wrap180(brg - P.prevBrg);
+          P.prevBrg = brg;
+          if (P.balayage * leg.cote > 100) avancer(C, P, "Bouée " + m.nom + " passée");
+          else if (P.balayage * leg.cote < -140 && !P.mauvais) { P.mauvais = true; ev.push({ k: "info", txt: "Mauvais côté : la bouée " + m.nom + " se laisse à " + (leg.cote < 0 ? "bâbord" : "tribord") }); }
+        } else { P.balayage = 0; P.prevBrg = null; P.mauvais = false; }
+      } else if (leg.type === "porte") {
+        const s = croise(prev, proue, C.mk[leg.a], C.mk[leg.b]);
+        if (s !== null && ((proue.x - prev.x) * -C.u.x + (proue.z - prev.z) * -C.u.z) > 0) avancer(C, P, "Porte passée");
+      } else if (leg.type === "arrivee") {
+        const s = croise(prev, proue, C.mk[leg.a], C.mk[leg.b]);
+        if (s !== null && ((proue.x - prev.x) * leg.sens.x + (proue.z - prev.z) * leg.sens.z) > 0) {
+          if (P.penalite > 0) { ev.push({ k: "info", txt: "Arrivée avec un 360° non fait : disqualifié" }); P.dsq = true; P.codeDSQ = "DSQ"; }
+          avancer(C, P, "Arrivée !"); P.statut = "arrive"; P.arriveeT = C.t;
+          if (C.premierT == null) { C.premierT = C.t; C.evts.push({ k: "premier", txt: P.nom + " arrive en tête", son: 1 }); }
+          ev.push({ k: "arrivee" });
+        }
+      }
+    }
+    // marque touchée : un tour (360°). Le bateau comité compte aussi.
+    for (const id in C.mk) {
+      const m = C.mk[id]; const r = m.type === "comite" || m.type === "arrivee" ? 4.5 : m.type === "viseur" ? 0.75 : 1.05;   // bouées gonflables plus grosses
+      const ax = b.x - fx * 2.03, az = b.z - fz * 2.03, vx = fx * 4.06, vz = fz * 4.06;
+      const tt = Math.max(0, Math.min(1, ((m.x - ax) * vx + (m.z - az) * vz) / (vx * vx + vz * vz)));
+      const d = Math.hypot(ax + vx * tt - m.x, az + vz * tt - m.z);
+      if (d < r + 0.25) {
+        if (!P.touchee[id]) {
+          P.touchee[id] = true;
+          if (P.statut === "course" && C.etat !== "procedure") { P.penalite += 1; P.cumCap = 0; ev.push({ k: "touche", txt: (m.type === "comite" || m.type === "arrivee" ? "Bateau comité" : "Bouée " + m.nom) + " touché : 360° de pénalité" }); }
+          b.v *= 0.4;
+        }
+      } else if (d > 10) P.touchee[id] = false;
+    }
+    // tours de pénalité : chaque tour = 360° de cap dans le même sens
+    if (P.penalite > 0) {
+      P.cumCap += wrap180((b.cap - (P.capPrec != null ? P.capPrec : b.cap)) * R2D);
+      if (Math.abs(P.cumCap) >= 360) { P.penalite--; P.cumCap = 0; ev.push({ k: "tour", txt: P.penalite > 0 ? "360° fait, encore " + P.penalite : "Pénalité effectuée" }); }
+    } else P.cumCap = 0;
+    P.capPrec = b.cap;
+    P.prev = proue;
+    if (C.etat === "course") P.tBord += dt;
+    P.progres = progression(C, P, b);
+  }
+
+  function avancer(C, P, txt) {
+    P.tours.push({ nom: legNom(C, C.legs[P.i]), t: C.t });
+    P.i++; P.balayage = 0; P.prevBrg = null; P.tBord = 0;
+    P.evts.push({ k: "passage", txt });
+  }
+  function legNom(C, l) {
+    if (!l) return "";
+    if (l.type === "depart") return "Départ";
+    if (l.type === "bouee") return "Bouée " + C.mk[l.m].nom;
+    if (l.type === "porte") return "Porte";
+    return "Arrivée";
+  }
+  // Point visé par la prochaine étape d'un bateau
+  function cible(C, P) {
+    const l = C.legs[P.i]; if (!l) return null;
+    if (l.type === "depart") return { x: (C.mk.C.x + C.mk.V.x) / 2, z: (C.mk.C.z + C.mk.V.z) / 2, nom: P.ocs && !P.retourFait ? "Retour sous la ligne" : "Ligne de départ" };
+    if (l.type === "bouee") { const m = C.mk[l.m]; return { x: m.x, z: m.z, nom: "Bouée " + m.nom + (l.cote < 0 ? " (bâbord)" : " (tribord)"), m: l.m }; }
+    if (l.type === "porte") { const a = C.mk[l.a], bb = C.mk[l.b]; return { x: (a.x + bb.x) / 2, z: (a.z + bb.z) / 2, nom: "Porte " + a.nom + " / " + bb.nom }; }
+    const a = C.mk[l.a], bb = C.mk[l.b]; return { x: (a.x + bb.x) / 2, z: (a.z + bb.z) / 2, nom: "Arrivée" };
+  }
+  function progression(C, P, b) {
+    if (P.statut === "arrive") return 1000 - (P.arriveeT || 0) / 1e4;
+    const c = cible(C, P); if (!c) return 0;
+    const leg = C.legs[P.i];
+    let d;
+    if (leg && leg.allure === "pres") d = Math.max(0, (c.x - b.x) * C.u.x + (c.z - b.z) * C.u.z);
+    else d = Math.hypot(c.x - b.x, c.z - b.z);
+    return P.i - Math.min(0.999, d / (C.o.longueur * 1.3));
+  }
+  function classement(C) {
+    const rang = P => P.statut === "arrive" && !P.dsq ? 0 : P.statut === "course" ? 1 : 2;
+    return C.flotte.slice().sort((a, b) => {
+      const ra = rang(a), rb = rang(b);
+      if (ra !== rb) return ra - rb;
+      if (ra === 0) return a.arriveeT - b.arriveeT;
+      return (b.progres || 0) - (a.progres || 0);
+    });
+  }
+  // Points (système à minima) : place, ou nombre d'inscrits + 1 pour DNF / DSQ / OCS / UFD / BFD
+  function points(C) {
+    const n = C.flotte.length, res = {};
+    let place = 0;
+    for (const P of classement(C)) {
+      if (P.statut === "arrive" && !P.dsq) { place++; res[P.id] = { place, pts: place, code: "" }; }
+      else res[P.id] = { place: null, pts: n + 1, code: P.dsq ? (P.codeDSQ || "DSQ") : P.statut === "course" ? (P.ocs ? "OCS" : "DNF") : P.statut };
+    }
+    return res;
+  }
+
+  ILCA.course = { creer, inscrire, maj, majBateau, cible, legNom, cote, croise, classement, points, mouiller, dansTriangle };
+})(typeof window !== "undefined" ? window : globalThis);

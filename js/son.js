@@ -1,0 +1,98 @@
+// =====================================================================
+// SONS (Web Audio, synthétisés) : vent apparent, eau, faseyement, chocs.
+// Démarre au premier appui (règle des navigateurs).
+// =====================================================================
+(function () {
+  const ILCA = window.ILCA;
+  const S = { actif: false, coupe: false };
+  S.demarrer = function () {
+    if (S.ctx) { if (S.ctx.state === "suspended") S.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      const ctx = new AC(); S.ctx = ctx;
+      const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const bruit = () => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(0, Math.random() * 2); return s; };
+      S.master = ctx.createGain(); S.master.gain.value = 0.9; S.master.connect(ctx.destination);
+      // vent
+      S.ventF = ctx.createBiquadFilter(); S.ventF.type = "bandpass"; S.ventF.Q.value = 0.6; S.ventF.frequency.value = 500;
+      S.ventG = ctx.createGain(); S.ventG.gain.value = 0;
+      bruit().connect(S.ventF); S.ventF.connect(S.ventG); S.ventG.connect(S.master);
+      // eau le long de la coque
+      S.eauF = ctx.createBiquadFilter(); S.eauF.type = "highpass"; S.eauF.frequency.value = 900;
+      S.eauF2 = ctx.createBiquadFilter(); S.eauF2.type = "lowpass"; S.eauF2.frequency.value = 4500;
+      S.eauG = ctx.createGain(); S.eauG.gain.value = 0;
+      bruit().connect(S.eauF); S.eauF.connect(S.eauF2); S.eauF2.connect(S.eauG); S.eauG.connect(S.master);
+      // faseyement
+      S.fasF = ctx.createBiquadFilter(); S.fasF.type = "bandpass"; S.fasF.frequency.value = 700; S.fasF.Q.value = 1.2;
+      S.fasG = ctx.createGain(); S.fasG.gain.value = 0;
+      bruit().connect(S.fasF); S.fasF.connect(S.fasG); S.fasG.connect(S.master);
+      // chocs dans la vague
+      S.chocF = ctx.createBiquadFilter(); S.chocF.type = "lowpass"; S.chocF.frequency.value = 260;
+      S.chocG = ctx.createGain(); S.chocG.gain.value = 0;
+      bruit().connect(S.chocF); S.chocF.connect(S.chocG); S.chocG.connect(S.master);
+      // surf : grondement d'eau qui file sous la coque
+      S.surfF = ctx.createBiquadFilter(); S.surfF.type = "bandpass"; S.surfF.frequency.value = 1400; S.surfF.Q.value = 0.5;
+      S.surfG = ctx.createGain(); S.surfG.gain.value = 0;
+      bruit().connect(S.surfF); S.surfF.connect(S.surfG); S.surfG.connect(S.master);
+      S.actif = true; S.dernierChoc = 0;
+    } catch (e) { S.actif = false; }
+  };
+  S.couper = function (c) { S.coupe = c; if (S.master) S.master.gain.value = c ? 0 : 0.9; };
+  S.maj = function (b, t) {
+    if (!S.actif || S.coupe) return;
+    const now = S.ctx.currentTime, k = 0.08;
+    const aws = b.AWS;                       // nœuds
+    S.ventG.gain.setTargetAtTime(Math.min(0.5, (aws / 22) ** 2 * 0.5), now, 0.15);
+    S.ventF.frequency.setTargetAtTime(300 + aws * 28, now, 0.2);
+    const v = b.v / 0.514;
+    S.eauG.gain.setTargetAtTime(Math.min(0.35, (v / 7) ** 2 * 0.35), now, k);
+    S.eauF.frequency.setTargetAtTime(700 + v * 120, now, 0.2);
+    const fas = Math.max(0, Math.min(1, (7 - b.incidence) / 7)) * Math.min(1, aws / 6);
+    const flap = Math.pow(0.5 + 0.5 * Math.sin(t * 2 * Math.PI * (6 + aws * 0.25)), 3);
+    S.fasG.gain.setTargetAtTime(fas * flap * 0.45, now, 0.02);
+    if (S.surfG) { S.surfG.gain.setTargetAtTime(Math.min(1, b.surf || 0) * Math.min(0.5, v / 18), now, 0.12); S.surfF.frequency.setTargetAtTime(900 + v * 90, now, 0.2); }
+    if (b.choc > 0.35 && t - S.dernierChoc > 0.35) {
+      S.dernierChoc = t;
+      const g = S.chocG.gain; g.cancelScheduledValues(now); g.setValueAtTime(Math.min(0.9, b.choc * 0.7), now); g.exponentialRampToValueAtTime(0.0001, now + 0.25);
+    }
+  };
+  // corne du comité : n coups
+  S.corne = function (n) {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx;
+    for (let i = 0; i < (n || 1); i++) {
+      const t0 = ctx.currentTime + i * 0.75, d = n > 1 ? 0.5 : 0.9;
+      const g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1400;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.04);
+      g.gain.setValueAtTime(0.35, t0 + d - 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      [233, 349].forEach(fr => { const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = fr; o.connect(f); o.start(t0); o.stop(t0 + d + 0.05); });
+      f.connect(g); g.connect(S.master);
+    }
+  };
+  // contact entre deux coques : choc sourd (bruit grave) + « toc » de coque creuse
+  S.contact = function (force) {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx, t0 = ctx.currentTime, k = Math.max(0.3, Math.min(1, force || 0.5));
+    const g = S.chocG.gain; g.cancelScheduledValues(t0); g.setValueAtTime(0.9 * k, t0); g.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
+    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = "triangle";
+    o.frequency.setValueAtTime(190, t0); o.frequency.exponentialRampToValueAtTime(70, t0 + 0.18);
+    og.gain.setValueAtTime(0.0001, t0); og.gain.exponentialRampToValueAtTime(0.5 * k, t0 + 0.01); og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+    o.connect(og); og.connect(S.master); o.start(t0); o.stop(t0 + 0.25);
+  };
+  // sifflet du jury : n coups brefs
+  S.sifflet = function (n) {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx;
+    for (let i = 0; i < (n || 1); i++) {
+      const t0 = ctx.currentTime + i * 0.35, d = 0.25;
+      const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
+      o.type = "sine"; o.frequency.value = 2800; lfo.frequency.value = 38; lg.gain.value = 140;
+      lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.02); g.gain.setValueAtTime(0.18, t0 + d - 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      o.connect(g); g.connect(S.master); o.start(t0); lfo.start(t0); o.stop(t0 + d + 0.02); lfo.stop(t0 + d + 0.02);
+    }
+  };
+  ILCA.son = S;
+})();

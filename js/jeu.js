@@ -240,7 +240,7 @@
   // Commandes
   // ---------------------------------------------------------------
   const keys = {};
-  let barreTouch = null, barreKey = 0, ecouteBtn = 0, ecouteT0 = 0, pompeDemande = false;
+  let barreTouch = null, barreKey = 0, ecouteBtn = 0, ecouteT0 = 0, pompeDemande = false, surfDemande = false;
   addEventListener("keydown", e => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
     if (document.body.classList.contains("menu")) { if (e.code === "Escape") ILCA.ui.echap(); return; }
@@ -267,6 +267,7 @@
     if ((k === "Space" || k === "Enter") && !e.repeat) virer();
     if (k === "KeyT" && !e.repeat) tours();
     if (k === "KeyQ" && !e.repeat) pompeDemande = true;
+    if (k === "KeyF" && !e.repeat) surfDemande = true;
     if (k === "KeyX" && !e.repeat) protester();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Enter"].includes(k)) e.preventDefault();
   });
@@ -405,6 +406,7 @@
   $("bTack").addEventListener("pointerdown", e => { e.preventDefault(); virer(); });
   $("bTours").addEventListener("pointerdown", e => { e.preventDefault(); tours(); });
   $("bPompe").addEventListener("pointerdown", e => { e.preventDefault(); pompeDemande = true; });
+  $("bSurf").addEventListener("pointerdown", e => { e.preventDefault(); surfDemande = true; });
   // VMG (Charles, comme Virtual Regatta) : le bateau tient tout seul le meilleur angle de VMG (près ou portant selon l'allure),
   // il suit les bascules et les risées ; il reste actif après un virement ; toucher la barre l'arrête
   function vmgOff() { if (J && J.vmg) { J.vmg = false; $("bVmg").classList.remove("on"); } }
@@ -637,6 +639,8 @@
     }
     $("bPompe").classList.toggle("on", !!(j.C && j.C.pavO));
     $("bPompe").hidden = false;   // toujours là : énorme au portant et dans le petit temps, peu utile au près
+    { const SCw = ILCA.physique.surfCoup || {}, port = Math.abs(B.TWA || 0) > (SCw.twaMin || 100) && !B.chavire;   // bouton Surf : seulement au portant
+      $("bSurf").hidden = !port; if (port) $("bSurf").classList.toggle("on", B.t - (B.tSurfCoup || -9) < 0.6); }
     $("bTours").hidden = !(j.C && j.moi.P && !j.toursAuto && (j.moi.P.penalite > 0 || (j.incJoueur && j.incJoueur.fautif === "moi" && !j.incJoueur.tours && j.t - j.incJoueur.tj < FEN_TOURS)));
     $("bProt").hidden = !(j.C && j.autreProt && j.t - j.tProtestable < FEN_PROT && !j.protets.some(p => p.par === "moi" && p.contre === j.autreProt && j.t - p.t < 30));
   }
@@ -1219,8 +1223,8 @@
     const rq = j.multi ? chefRemorque(j) : null;
     if (rq) { ILCA.semirigide.remorquer(B, rq.chef, dt, rq.arr, (ILCA.semirigideData.remorque || {}).corde || 8); if (!j.vuRemorque) { j.vuRemorque = true; bandeau(T("Le jury te remorque"), "info"); } }
     else { if (j.vuRemorque) { j.vuRemorque = false; B.remorque = false; bandeau(T("Remorque larguée"), "info"); }
-    S.pas(B, dt, { assiste: true, choquer: choquerTenu || !!keys.ArrowDown, ecoute: 0, pompe: pompeDemande, manoeuvre: !!j.auto, empanner: !!(j.auto && j.auto.type === "empannage"), courant: vent.courant(B.x, B.z) }, w, j.mer, { poids: ST.profil.poids }); }
-    pompeDemande = false;
+    S.pas(B, dt, { assiste: true, choquer: choquerTenu || !!keys.ArrowDown, ecoute: 0, pompe: pompeDemande, surfer: surfDemande, manoeuvre: !!j.auto, empanner: !!(j.auto && j.auto.type === "empannage"), courant: vent.courant(B.x, B.z) }, w, j.mer, { poids: ST.profil.poids }); }
+    pompeDemande = false; surfDemande = false;
     if (C && P) ILCA.course.majBateau(C, P, B, dt);
     if (!estEau(B.x + Math.sin(B.cap) * 2, B.z - Math.cos(B.cap) * 2)) { B.x = px; B.z = pz; B.v = 0; if (!j.echoue) { j.echoue = true; toast(T("Échoué ! Abats ou vire pour repartir")); vibrer(200); } }
     else j.echoue = false;
@@ -1285,6 +1289,10 @@
       const e = B.evts.shift();
       if (e === "empannage" && !j.auto) { toast(T(B.btl > 0 || Math.abs(B.TWA) > 150 ? "Empannage involontaire !" : "Empannage !")); vibrer(120); }
       if (e === "surf") vibrer(25);
+      if (e === "surfCoup") {   // bouton Surf : dire si le coup était bien placé
+        const m = B.surfMoment, tx = m === "parfait" ? "Surf !" : m === "tot" ? "Trop tôt" : m === "tard" ? "Trop tard" : "Pas de vague";
+        toast(T(tx)); vibrer(m === "parfait" ? [30, 40, 60] : 20);
+      }
       if ((e === "virement" || e === "empannage") && j.mode === "entr-virement") debutVirement(e);
       if ((e === "virement" || e === "empannage") && B.rollT != null) {
         B.rollJuge = false;

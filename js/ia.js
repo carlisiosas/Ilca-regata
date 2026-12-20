@@ -206,6 +206,8 @@
     if (ev) { if (ev.virer && t - I.dernierVirement > 6) virer(I, b, t); else if (ev.dCap) { capVise = (capVise != null ? capVise : vent.dir - (cible || 0)) + ev.dCap; cible = null; } }
     // ---- pompage sous pavillon O (bons marins, au portant, sur la vague)
     if (C.pavO && I.niv > 0.4 && Math.abs(twa) > 110 && b.pente < -0.02 && I.r() < dt * 2) inp.pompe = true;
+    // ---- coup de surf au portant quand l'arrière se soulève (les bons le placent mieux)
+    if (Math.abs(twa) > 110 && b.pente < -0.008 && b.t - (b.tSurfCoup || -9) > 2.5 && I.r() < dt * 1.2 * I.niv) inp.surfer = true;
     // ---- erreurs humaines
     if (!I.erreur && I.r() < I.erreursH / 3600 * dt) { I.erreur = ["bouee", "virement", "barre"][Math.floor(I.r() * 3)]; I.tErreur = t; }
     if (I.erreur && t - I.tErreur > 25) I.erreur = null;

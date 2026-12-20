@@ -395,7 +395,15 @@
           if(loinK>0.){   // vagues vues de loin : motifs plus larges (le détail fin se moyenne dans le pixel)
             vec2 t7=texture2D(uDet,vec2(pw.x*.93+pw.y*.37,pw.y*.93-pw.x*.37)/47.-vec2(uT*.065,uT*.01)).xy-.5;
             vec2 t8=texture2D(uDet,vec2(pw.x*.9-pw.y*.44,pw.y*.9+pw.x*.44)/131.-vec2(uT*.04,-uT*.006)).xy-.5;
-            gl+=(t7*.16+t8*.12)*loinK*(1.+.6*max(gs,0.)-.5*max(-gs,0.));
+            gl+=(t7*.09+t8*.06)*loinK*(1.+.6*max(gs,0.)-.5*max(-gs,0.));
+            // détail qui suit la distance : la texture de rides est reprise à une échelle qui grandit avec la distance
+            // (≈ 3 % de la distance), donc le pixel voit toujours des vagues au lieu d'une nappe lisse
+            float lg=log2(max(dist,50.)/50.),lf=floor(lg),lt=lg-lf,s1=1.6*exp2(lf);
+            // deux directions croisées (±40° du vent) : crêtes courtes comme un vrai clapot, pas de longues lignes
+            vec2 q1=vec2(pw.x*.77+pw.y*.64,pw.y*.77-pw.x*.64),q2=vec2(pw.x*.77-pw.y*.64,pw.y*.77+pw.x*.64);
+            vec2 e1=texture2D(uDet,q1/s1-vec2(uT*.9/s1+lf*.37,0.)).xy-.5+texture2D(uDet,q2/s1-vec2(uT*.9/s1+lf*.21,.5)).xy-.5;
+            vec2 e2=texture2D(uDet,q1/(2.*s1)-vec2(uT*.9/(2.*s1)+lf*.61,.3)).xy-.5+texture2D(uDet,q2/(2.*s1)-vec2(uT*.9/(2.*s1)+lf*.13,.7)).xy-.5;
+            gl+=mix(e1,e2,lt)*.75*${(ILCA.merLoin && ILCA.merLoin.detail || 0.3).toFixed(2)}*smoothstep(30.,120.,dist)*(1.+.8*max(gs,0.)-.5*max(-gs,0.));
           }
           // vaguelettes de vent de quelques cm (pattes de chat) : 2 couches très fines qui filent
           // sous le vent, par plaques, plus marquées dans les risées ; visibles de près seulement
@@ -458,6 +466,15 @@
           }
           vec3 N=normalize(vN+vec3(-gW.x,0.,-gW.y)+(vec3(-g.x,0.,-g.y)*max(chopK,.08)*(1.-.65*uFP.w)+vec3(-sF.x,0.,-sF.y)*uNG)*kD+vec3(-gK.x,0.,-gK.y));
           vec3 V=normalize(uCam-vW);
+          // au loin, les faces des vagues tournées vers nous cachent les autres (masquage) : on voit surtout des faces
+          // inclinées vers nous, qui reflètent un ciel plus haut et plus foncé. Sans ça l'eau lointaine est un miroir
+          // laiteux de l'horizon et paraît plate. Pente moyenne de la mer selon le vent (Cox-Munk) ; par plaques
+          // allongées le long des crêtes, comme des rangées de vagues.
+          {vec2 vh=uCam.xz-p;vh/=max(length(vh),.01);
+           float mss=.01+.022*uChop*(1.+.6*max(gs,0.)-.5*max(-gs,0.));
+           float rang=.45+1.1*ns(vec2(dot(p,wd)*.045,dot(p,wp)*.012)-vec2(uT*.05,0.))*(.6+.8*ns(p*.006+3.1));
+           float far=smoothstep(25.,260.,dist)*(1.-smoothstep(.04,.4,V.y))*(1.-.7*smoothstep(3000.,12000.,dist));
+           N=normalize(N+vec3(vh.x,0.,vh.y)*sqrt(mss)*${(ILCA.merLoin && ILCA.merLoin.masquage || 1.4).toFixed(2)}*far*mix(1.,rang,smoothstep(.3,1.,far)*.8));}
           float cosV=max(dot(N,V),0.);
           float fr=.02+.98*pow(1.-cosV,5.);
           fr=mix(fr,min(fr,.6),smoothstep(500.,4000.,dist));
@@ -563,6 +580,8 @@
       t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; };
     R.texFA = mkFT(R.ocean.A.texA); R.texFAs = mkFT(R.ocean.A.texB); R.texFB = mkFT(R.ocean.B.texB);
     R.texFC = mkFT(R.ocean.C.texA); R.texFCs = mkFT(R.ocean.C.texB);
+    { const an = renderer.capabilities.getMaxAnisotropy ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;   // pentes FFT gardées plus loin en regard rasant (sinon la mer lointaine s'aplatit)
+      for (const t of [R.texFAs, R.texFB, R.texFCs]) t.anisotropy = an; }
     // sillage persistant (js/sillage.js) : texture vue de dessus qui suit le bateau
     R.trail = new ILCA.Sillage(T, { N: 256, L: 180, vie: 12 });
     R.texDet = texDetailEau(); R.texDet.anisotropy = renderer.capabilities.getMaxAnisotropy ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
@@ -989,16 +1008,18 @@
     o = o || {};
     const root = new T.Group(); root.rotation.order = "YXZ";
     const B = { root, bobY: 0, pitchS: 0, o };
-    const blanc = new T.MeshStandardMaterial({ color: 0xf4f5f2, roughness: 0.28, envMapIntensity: 0.9 });
-    const antiderap = new T.MeshStandardMaterial({ color: 0xdfe3e1, roughness: 0.85, map: texAntiderapant() });
-    const gris = new T.MeshStandardMaterial({ color: 0x5f6a70, roughness: 0.8, side: T.BackSide });
+    // gelcoat blanc verni (vernis = clearcoat : reflet net par-dessus, comme une coque neuve)
+    const blanc = new T.MeshPhysicalMaterial({ color: 0xf5f6f3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.9 });
+    const antiderap = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, map: texPont() });
+    const gris = new T.MeshStandardMaterial({ color: 0xb9c0c2, roughness: 0.75, side: T.BackSide });
     const noirM = new T.MeshStandardMaterial({ color: 0x15191c, roughness: 0.5 });
-    const metal = new T.MeshStandardMaterial({ color: 0xc4cad0, metalness: 0.85, roughness: 0.3 });
+    const metal = new T.MeshStandardMaterial({ color: 0xd3d8dc, metalness: 0.6, roughness: 0.32 });   // alu anodisé (mât, bôme, stick)
+    const chrome = new T.MeshStandardMaterial({ color: 0xe8ecef, metalness: 0.95, roughness: 0.12 });   // inox poli (ferrures)
     const corde = new T.MeshStandardMaterial({ color: 0x2b3a8c, roughness: 0.9 });
     const cordeR = new T.MeshStandardMaterial({ color: 0xc23a2a, roughness: 0.9 });
 
     // Coque
-    const NL = 40, NS = 12, W = 2 * NS + 1, pos = [], idx = [];
+    const NL = 64, NS = 16, W = 2 * NS + 1, pos = [], idx = [];
     for (let i = 0; i <= NL; i++) {
       const s = i / NL, z = zDe(s), w = demiLarg(s), d = tirant(s), dh = pont(s), ex = 0.6 + 0.12 * s;
       for (let j = 0; j < W; j++) {
@@ -1011,14 +1032,15 @@
     for (let j = 0; j < W - 1; j++) idx.push(c0, NL * W + j + 1, NL * W + j);
     const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
     const coque = new T.Mesh(geo, blanc); coque.castShadow = true; coque.receiveShadow = true; root.add(coque);
-    const mkL = sg => { const pts = []; for (let i = 0; i <= NL; i++) { const s = i / NL; pts.push(new T.Vector3(sg * demiLarg(s) * 1.004, pont(s) - 0.012, zDe(s))); } return new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 60, 0.016, 6, false), new T.MeshStandardMaterial({ color: 0x9aa3a8, roughness: 0.6 })); };
+    const mkL = sg => { const pts = []; for (let i = 0; i <= NL; i++) { const s = i / NL; pts.push(new T.Vector3(sg * demiLarg(s) * 1.004, pont(s) - 0.012, zDe(s))); } return new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 80, 0.02, 8, false), listonM); };
+    const listonM = new T.MeshStandardMaterial({ color: 0x7c868c, roughness: 0.55 });   // liston gris (bord de pont)
     root.add(mkL(1)); root.add(mkL(-1));
 
     // Pont avec trou de cockpit
-    const NJ = 12, zc0 = -0.22, zc1 = 0.88, pp = [], pi = [], uv = [];
+    const NJ = 24, zc0 = -0.22, zc1 = 0.88, pp = [], pi = [], uv = [];
     for (let i = 0; i <= NL; i++) {
       const s = i / NL, w = demiLarg(s) * 0.998, dh = pont(s);
-      for (let j = 0; j <= NJ; j++) { const u = j / NJ * 2 - 1; pp.push(u * w, dh + 0.03 * (1 - u * u), zDe(s)); uv.push(u * w * 2, zDe(s) * 2); }
+      for (let j = 0; j <= NJ; j++) { const u = j / NJ * 2 - 1; pp.push(u * w, dh + 0.03 * (1 - u * u), zDe(s)); uv.push(u * 0.5 + 0.5, s); }
     }
     for (let i = 0; i < NL; i++) for (let j = 0; j < NJ; j++) {
       const zm = zDe((i + 0.5) / NL), um = ((j + 0.5) / NJ) * 2 - 1;
@@ -1032,13 +1054,24 @@
     const well = new T.Mesh(new T.BoxGeometry(wellW, 0.26, wellL), gris);
     well.position.set(0, dhc - 0.13, zcm); well.receiveShadow = true; root.add(well);
     B.yFond = dhc - 0.25;
-    const sangle = new T.Mesh(new T.BoxGeometry(0.05, 0.012, wellL * 0.9), corde);
-    sangle.position.set(0, B.yFond + 0.1, zcm); root.add(sangle);
+    // fond du cockpit plus foncé, bord du puits, sangle de rappel rembourrée qui fait un arc, vide-vite
+    const fondC = new T.Mesh(new T.PlaneGeometry(wellW * 0.98, wellL * 0.98), new T.MeshStandardMaterial({ color: 0x9aa2a5, roughness: 0.8 }));
+    fondC.rotation.x = -Math.PI / 2; fondC.position.set(0, B.yFond + 0.012, zcm); fondC.receiveShadow = true; root.add(fondC);
+    const sangleM = new T.MeshStandardMaterial({ color: 0x1f3f8f, roughness: 0.85 }), padM = new T.MeshStandardMaterial({ color: 0x23272b, roughness: 0.7 });
+    const zs0 = zc0 + 0.05, zs1 = zc1 - 0.06;
+    const sangle = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([new T.Vector3(0, B.yFond + 0.03, zs0), new T.Vector3(0, B.yFond + 0.14, zs0 + 0.25), new T.Vector3(0, B.yFond + 0.13, zs1 - 0.3), new T.Vector3(0, B.yFond + 0.03, zs1)]), 24, 0.022, 6, false), sangleM);
+    sangle.scale.x = 2.2; root.add(sangle);
+    const pad = new T.Mesh(new T.BoxGeometry(0.11, 0.035, 0.42), padM); pad.position.set(0, B.yFond + 0.155, (zs0 + zs1) / 2 - 0.05); pad.castShadow = true; root.add(pad);
+    for (const zz of [zs0, zs1]) { const at = new T.Mesh(new T.BoxGeometry(0.08, 0.02, 0.05), chrome); at.position.set(0, B.yFond + 0.025, zz); root.add(at); }
+    const videVite = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.012, 16), noirM); videVite.scale.z = 1.8; videVite.position.set(0, B.yFond + 0.016, zc1 - 0.1); root.add(videVite);
 
     // Dérive (sort du pont quand on la relève)
     const zDer = -0.48;
     const derive = new T.Mesh(new T.BoxGeometry(0.035, 1.2, 0.32), new T.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.4 }));
     derive.castShadow = true; derive.position.z = zDer; root.add(derive);
+    { const poi = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 0.3), noirM); poi.position.set(0, 0.6, 0); derive.add(poi);   // tête de dérive noire (butée)
+      const bout = new T.Mesh(new T.TorusGeometry(0.035, 0.006, 6, 14), cordeR); bout.position.set(0, 0.6, 0.17); bout.rotation.y = Math.PI / 2; derive.add(bout); }
+    { const joint = new T.Mesh(new T.BoxGeometry(0.075, 0.01, 0.37), noirM); joint.position.set(0, pont(sDe(zDer)) + 0.032, zDer); root.add(joint); }
     B.derive = derive; B.yDerTop0 = pont(sDe(zDer)) + 0.06;
 
     const zMat = zDe(0.27), yPont = pont(0.27) + 0.03;
@@ -1048,9 +1081,14 @@
     matBas.position.set(0, yPont + 1.3, zMat); matBas.castShadow = true; root.add(matBas);
     const matHaut = new T.Mesh(new T.CylinderGeometry(0.02, 0.029, hTot - 2.6, 12), metal);
     matHaut.position.set(0, yPont + 2.6 + (hTot - 2.6) / 2, zMat); matHaut.castShadow = true; root.add(matHaut);
+    { const pied = new T.Mesh(new T.CylinderGeometry(0.048, 0.055, 0.06, 18), noirM); pied.position.set(0, yPont + 0.02, zMat); root.add(pied);   // collier de pied de mât
+      const racc = new T.Mesh(new T.CylinderGeometry(0.034, 0.034, 0.05, 14), noirM); racc.position.set(0, yPont + 2.6, zMat); root.add(racc);   // raccord des deux tubes
+      const tete = new T.Mesh(new T.CylinderGeometry(0.024, 0.022, 0.07, 12), noirM); tete.position.set(0, yPont + hTot + 0.02, zMat); root.add(tete);
+      const vit = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 0.09), noirM); vit.position.set(0, yBome, zMat + 0.045); root.add(vit); }   // vit-de-mulet
     const bomeG = new T.Group(); bomeG.position.set(0, yBome, zMat); bomeG.rotation.order = "YXZ";
     const bome = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 2.75, 10), metal);
     bome.rotation.x = Math.PI / 2; bome.position.z = 1.375; bome.castShadow = true; bomeG.add(bome);
+    { const emb = new T.Mesh(new T.CylinderGeometry(0.033, 0.033, 0.06, 10), noirM); emb.rotation.x = Math.PI / 2; emb.position.z = 2.73; bomeG.add(emb); }   // embout de bôme
     root.add(bomeG); B.bomeG = bomeG; B.yBome = yBome;
     B.ecoute1 = new T.Mesh(unitCyl(0.006), corde); root.add(B.ecoute1);
     B.ecoute2 = new T.Mesh(unitCyl(0.006), corde); root.add(B.ecoute2);
@@ -1096,6 +1134,11 @@
     B.pTraveller = new T.Vector3(0, pont(1) + 0.16, L / 2 - 0.08);
     for (const sx of [-0.42, 0.42]) { const tv = new T.Mesh(unitCyl(0.006), corde); lien(tv, new T.Vector3(sx, pont(1) + 0.02, L / 2 - 0.05), B.pTraveller); root.add(tv); }
 
+    // étrave : anneau inox ; tableau arrière : ferrures du safran, bouchon de vidange, filoirs de la barre d'écoute
+    { const an = new T.Mesh(new T.TorusGeometry(0.022, 0.006, 8, 16), chrome); an.position.set(0, pont(0) - 0.03, -L / 2 + 0.035); an.rotation.y = Math.PI / 2; root.add(an);
+      for (const yy of [pont(1) - 0.04, pont(1) - 0.16]) { const fe = new T.Mesh(new T.BoxGeometry(0.05, 0.03, 0.03), chrome); fe.position.set(0, yy, L / 2 + 0.012); root.add(fe); }
+      const bou = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.012, 12), noirM); bou.rotation.x = Math.PI / 2; bou.position.set(0.18, pont(1) - 0.08, L / 2 - 0.002); root.add(bou);
+      for (const sx of [-0.42, 0.42]) { const fi = new T.Mesh(new T.BoxGeometry(0.04, 0.022, 0.05), noirM); fi.position.set(sx, pont(1) + 0.03, L / 2 - 0.06); root.add(fi); } }
     // Voile
     const NU = 14, NV = 22;
     const sg = new T.BufferGeometry();
@@ -1128,11 +1171,15 @@
     root.add(gir); B.gir = gir;
     // Safran et stick
     const saf = new T.Group(); saf.position.set(0, pont(1) + 0.08, L / 2 + 0.03);
-    saf.add(new T.Mesh(new T.BoxGeometry(0.06, 0.16, 0.14), noirM));
-    const lame = new T.Mesh(new T.BoxGeometry(0.022, 0.95, 0.26), new T.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.4 }));
-    lame.position.set(0, -0.5, 0.1); saf.add(lame);
-    const stick = new T.Mesh(new T.BoxGeometry(0.032, 0.032, 1.0), new T.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.6 }));
-    stick.position.set(0, 0.04, -0.5); stick.castShadow = true; saf.add(stick);
+    // tête de safran en alu avec joues noires, safran profilé (bord d'attaque arrondi, bas arrondi), stick alu à poignée noire
+    saf.add(new T.Mesh(new T.BoxGeometry(0.07, 0.17, 0.16), metal));
+    for (const sx of [-0.037, 0.037]) { const jo = new T.Mesh(new T.BoxGeometry(0.006, 0.13, 0.13), noirM); jo.position.set(sx, -0.01, 0.01); saf.add(jo); }
+    const lame = new T.Mesh(profilSafran(), new T.MeshStandardMaterial({ color: 0xf2f2ec, roughness: 0.35 }));
+    lame.position.set(0, -0.08, 0.02); lame.castShadow = true; saf.add(lame);
+    const stick = new T.Mesh(new T.CylinderGeometry(0.016, 0.018, 1.0, 10), metal);
+    stick.rotation.x = Math.PI / 2; stick.position.set(0, 0.04, -0.5); stick.castShadow = true; saf.add(stick);
+    const grip = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.3, 10), noirM); grip.rotation.x = Math.PI / 2; grip.position.set(0, 0.04, -0.82); saf.add(grip);
+    const cardan = new T.Mesh(new T.SphereGeometry(0.022, 10, 8), noirM); cardan.position.set(0, 0.05, -0.99); saf.add(cardan);
     root.add(saf); B.saf = saf;
     B.ext = new T.Mesh(unitCyl(0.011), noirM); B.ext.castShadow = true; root.add(B.ext);
 
@@ -1179,6 +1226,37 @@
     return B;
   }
 
+  // pont d'ILCA : gelcoat lisse sur les bords, antidérapant en pointes de diamant sur les passavants et l'arrière,
+  // logo de classe sur la plage avant, bouchon de pont, bord du cockpit. Une seule texture partagée par toute la flotte.
+  let _texPont = null;
+  function texPont() {
+    if (_texPont) return _texPont;
+    const W = 256, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"), Y = s => (1 - s) * H, X = u => (u * 0.5 + 0.5) * W;
+    x.fillStyle = "#f3f5f3"; x.fillRect(0, 0, W, H);
+    // antidérapant : petits losanges gris clair, sauf la plage avant et une bande lisse le long du liston
+    x.save(); x.beginPath(); x.rect(X(-0.88), Y(1) + 6, X(0.88) - X(-0.88), Y(0.2) - Y(1) - 6); x.clip();
+    for (let yy = 0; yy < H; yy += 6) for (let xx = (yy / 6) % 2 ? 3 : 0; xx < W; xx += 6) { x.fillStyle = "rgba(120,130,130,.22)"; x.fillRect(xx, yy, 2, 2); x.fillStyle = "rgba(255,255,255,.7)"; x.fillRect(xx + 1, yy + 1, 1, 1); }
+    x.restore();
+    x.strokeStyle = "rgba(150,158,160,.55)"; x.lineWidth = 2; x.strokeRect(X(-0.88), Y(1) + 6, X(0.88) - X(-0.88), Y(0.2) - Y(1) - 6);
+    // bord du cockpit (la texture sert aussi au fond du puits : simple gris)
+    const sC0 = sDe(-0.22), sC1 = sDe(0.88);
+    x.fillStyle = "rgba(90,98,102,.5)"; x.fillRect(X(-0.4), Y(sC1) - 4, X(0.4) - X(-0.4), Y(sC0) - Y(sC1) + 8);
+    // logo de classe sur la plage avant (lisible depuis le cockpit)
+    x.save(); x.translate(W / 2, Y(0.15)); x.scale(1, -2.2);   // vu depuis le cockpit, l'étrave est en bas de la texture : on retourne verticalement
+    x.font = "bold 46px system-ui,Arial,sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillStyle = "#c8102e"; x.fillText("ILCA", 0, 0); x.fillStyle = "#1d3f73"; x.fillRect(-52, 16, 104, 4); x.restore();
+    // bouchon de pont (inspection) devant le mât
+    x.fillStyle = "#202427"; x.beginPath(); x.ellipse(W / 2, Y(0.065), 13, 9, 0, 0, Math.PI * 2); x.fill();
+    x.fillStyle = "#3a4045"; x.beginPath(); x.ellipse(W / 2, Y(0.065), 7, 5, 0, 0, Math.PI * 2); x.fill();
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8; return (_texPont = t);
+  }
+  // safran : profil épais au bord d'attaque, fin au bord de fuite, bas arrondi
+  function profilSafran() {
+    const sh = new T.Shape(); sh.moveTo(-0.13, 0); sh.lineTo(0.13, 0); sh.lineTo(0.13, -0.78); sh.quadraticCurveTo(0.12, -0.97, -0.02, -0.99); sh.quadraticCurveTo(-0.13, -0.95, -0.13, -0.8); sh.lineTo(-0.13, 0);
+    const g = new T.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.008, bevelSegments: 2, curveSegments: 8 });
+    g.translate(0, 0, -0.011); g.rotateY(Math.PI / 2); g.translate(0, 0, 0.1); return g;
+  }
   function texAntiderapant() {
     const c = document.createElement("canvas"); c.width = c.height = 128;
     const x = c.getContext("2d"); x.fillStyle = "#e6e9e7"; x.fillRect(0, 0, 128, 128);
@@ -1208,6 +1286,14 @@
     dr.forEach((c, i) => { x.fillStyle = c; if (hz) x.fillRect(120, 640 + i * 46 / dr.length, 140, 46 / dr.length + 0.5); else x.fillRect(120 + i * 140 / dr.length, 640, 140 / dr.length + 0.5, 46); });
     x.strokeStyle = "rgba(0,0,0,.3)"; x.lineWidth = 2; x.strokeRect(120, 640, 140, 46);
     x.fillStyle = "rgba(180,175,160,.6)"; x.fillRect(0, 0, 18, H);
+    // détails de voile de série : coutures doubles des laizes, bordure de chute, logo de classe en tête, marque du voilier
+    x.strokeStyle = "rgba(255,255,255,.55)"; x.lineWidth = 1.5;
+    for (let i = 1; i < 9; i++) { x.beginPath(); x.moveTo(W, H - 4); x.lineTo(0, H - i * 125 - 4); x.stroke(); }
+    x.strokeStyle = "rgba(150,140,120,.45)"; x.lineWidth = 7; x.beginPath(); x.moveTo(0, 2); x.lineTo(W, H - 2); x.stroke();   // bordure de chute (diagonale de la texture)
+    x.save(); x.translate(64, 190); x.rotate(Math.atan2(H, W) * 0.08); x.scale(1, 0.7);
+    x.font = "bold 58px system-ui,Arial,sans-serif"; x.textAlign = "left"; x.fillStyle = "#c8102e"; x.fillText("ILCA", 0, 0);
+    x.fillStyle = "#1d3f73"; x.font = "bold 34px system-ui,Arial,sans-serif"; x.fillText(String(o.serie || 6), 150, 0); x.restore();
+    x.fillStyle = "rgba(60,60,60,.35)"; x.font = "600 18px system-ui,Arial,sans-serif"; x.textAlign = "left"; x.fillText("ILCA SAILS", 40, H - 40);
     const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
   }
 
@@ -1220,6 +1306,11 @@
     // coup de pompe : la bôme rentre d'un coup puis ressort
     const pf = s.tPompe != null ? Math.max(0, 1 - (s.t - s.tPompe) / 0.45) : 0;
     B._pompe = Math.sin(pf * Math.PI);
+    // coup de surf : il prend l'écoute, borde un grand coup (plus ample et plus long qu'un coup de pompe) et relâche
+    const uS = s.tSurfCoup != null ? (s.t - s.tSurfCoup) : 9;
+    if (uS >= 0 && uS < 0.75) B._pompe = Math.max(B._pompe, 1.4 * Math.sin(Math.PI * Math.min(1, uS / 0.75) ** 0.7));
+    // puis il s'avance un peu dans le bateau pour faire plonger l'étrave et partir au surf, et revient
+    B._avance = uS >= 0.15 && uS < 2.4 ? Math.min(1, (uS - 0.15) / 0.35) * Math.min(1, (2.4 - uS) / 0.8) : 0;
     const side = s.coteBome, b0 = (s.bomeVis - Math.sign(s.bomeVis) * Math.min(Math.abs(s.bomeVis) * 0.4, 16 * B._pompe)) * D2R;
     const F = s.forme || { depth: 0.1, twist: 8, draft: 0.45 };
     const vr = F.twist * D2R;
@@ -1292,7 +1383,7 @@
   const tmpV = Array.from({ length: 12 }, _v);
   function majMarin(B, s, t) {
     // le marin avance au près, recule au portant (réglage « position »)
-    const M = B.M, ws = -s.coteBome, arm = s.bras, zH = 0.38 - 0.3 * ((s.reg && s.reg.position) || 0);
+    const M = B.M, ws = -s.coteBome, arm = s.bras, zH = 0.38 - 0.3 * ((s.reg && s.reg.position) || 0) - 0.28 * (B._avance || 0);   // coup de surf : il s'avance
     const u = animReglage(B, s, t || 0), env = u > 0 ? Math.min(1, u / 0.2, (1 - u) / 0.2) : 0;
     const w = demiLarg(sDe(zH));
     let hipX = arm < 0.35 ? S.lerp(-0.1, w - 0.02, S.clamp((arm + 0.25) / 0.6, 0, 1)) : S.lerp(w - 0.02, w + 0.16, S.clamp((arm - 0.35) / 0.65, 0, 1));
@@ -1327,7 +1418,7 @@
     // main avant : écoute au winch… ou bout de réglage pendant l'animation
     const toR = B.pRatchet.clone().sub(shF), dR = toR.length();
     let handF = shF.clone().add(toR.multiplyScalar(Math.min(0.5, dR * 0.7) / dR));
-    if (B._pompe > 0) handF.lerp(shF.clone().add(new T.Vector3(ws * 0.1, -0.05, 0.12)), 0.55 * B._pompe);   // tire l'écoute vers soi
+    if (B._pompe > 0) handF.lerp(shF.clone().add(new T.Vector3(ws * 0.1, -0.05, 0.12 + 0.1 * Math.max(0, B._pompe - 1))), Math.min(0.85, 0.55 * B._pompe));   // tire l'écoute vers soi (grand coup au surf)   // tire l'écoute vers soi
     B.tire.visible = false;
     if (env > 0) {
       const a = B.anim;

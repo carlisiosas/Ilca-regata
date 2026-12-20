@@ -32,5 +32,8 @@ ILCA.qualites = {
 ILCA.effetsMer = { ecume: 0, embrunsCretes: 0 };
 ILCA.qualiteUnique = "unique";
 // Ciel (Charles 20/12 20h35) : nuages bas (stratus, stratocumulus, cumulus) retirés, ils faisaient « beugés ».
-// Les grains et leur rideau de pluie restent. 1 = nuages bas comme avant.
+// 21h22 : plus de grains ni de pluie non plus (data/physique.js grains 0) ; restent les nuages moyens et très hauts, décoratifs. 1 = nuages bas comme avant.
 ILCA.cielReglages = { nuagesBas: 0 };
+// mer au loin (Charles 20/12 21h21 : « les vagues paraissent plates de loin ») :
+// masquage = combien les faces des vagues tournées vers la caméra dominent au loin (0 = miroir plat)
+ILCA.merLoin = { masquage: 1.6, detail: 0.45 };   // detail = rides reprises à l échelle de la distance

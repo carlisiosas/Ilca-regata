@@ -115,7 +115,8 @@
       M.derive = clamp(M.derive + M.deriveV * dt, -12, 12);
       const b = M.base(), rg = b.rg;
       const wd = b.dir * D2R, vx = -Math.sin(wd), vz = Math.cos(wd), spd = b.force * 0.514 * 0.85;
-      const cible = Math.round(18 + 14 * (rg.rafales || 0.15) / 0.3);
+      const RS = (ILCA.physique && ILCA.physique.risees) || {};
+      const cible = Math.round((18 + 14 * (rg.rafales || 0.15) / 0.3) * (RS.facteur != null ? RS.facteur : 1));
       while (M.puffs.length < cible) {
         // apparaît au vent, à 0.3–2 km, réparti en travers
         const up = 300 + r() * 1700, lat = (r() - 0.5) * 3000;
@@ -124,7 +125,7 @@
           x: cx - vx * up + vz * lat, z: cz - vz * up - vx * lat,
           // risée ≈ +5 nds (Charles) qui peut amener une bascule ; molle nette
           r: 90 + r() * 200, I: molle ? -(0.14 + r() * 0.14) : Math.min(0.6, (4 + r() * 2.5) / Math.max(6, b.force) + r() * (rg.rafales || 0.15) * 0.4),
-          dd: (r() - 0.5) * 22, age: 0, vie: 120 + r() * 160
+          dd: (r() - 0.5) * (RS.bascule != null ? RS.bascule : 22), age: 0, vie: 120 + r() * 160
         });
       }
       // dérive des nuages et grains

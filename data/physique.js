@@ -117,6 +117,10 @@ ILCA.physique = {
   assistanceVitesse: 0.9,    // fraction de course d'écoute par seconde [H]
 
   // --- Pompage et roll (règle 42) ---
+  // bouton Surf (Charles 20/12 21h23) : au portant, au bon moment de la vague = petite accélération et départ au surf
+  surfCoup: { twaMin: 100, intervalle: 1.5, gain: 0.15, duree: 3, impulsion: 0.35, penteIdeale: -0.35, tolerance: 0.55, raideMin: 0.015, platQ: 0.15 },
+  // gain : vitesse cible en plus (fraction) au coup parfait, qui retombe en duree s ; impulsion : m/s gagnés d'un coup ;
+  // penteIdeale : moment idéal (pente de la coque / pente max de la vague, négatif = l'arrière se soulève) ; platQ : effet sans vague [H]
   pompageGain: 0.6,          // m/s gagnés par coup d'écoute (jeu FUN : effet énorme, surtout au portant et dans le petit temps) [H]
   pompageBoost: 0.12,        // vitesse cible en plus par coup (s'additionne si on martèle le bouton)
   pompageBoostMax: 0.5,      // au plus +50 % de vitesse cible en pompant sans arrêt
@@ -142,7 +146,9 @@ ILCA.physique = {
   typesVent: { tirage: ["oscillant", "persistant", "mixte"], ampMin: 15, ampMax: 40, dureeRef: 480 },   // type tiré au hasard à chaque course ; amplitude totale des bascules en ° ; persistant : rotation complète en dureeRef s [H]
   // côte : vent freiné tout près du bord, molle irrégulière sous le vent d'une terre haute, accélération quand le vent longe la côte
   cote: { frottement: 0.7, distFrottement: 200, deventParMetre: 8, deventMin: 250, deventMax: 1400, deventForce: 0.5, deventBascule: 14, acceleration: 0.16, accelPortee: 700, distParcours: 420 },   // distParcours : distance visée entre le centre du parcours et la côte (m) [H]
-  grains: 2,                 // gros nuages noirs en même temps sur le plan d'eau (pression + bascule dessous, molle derrière) ; 0 = aucun
+  grains: 0,                 // gros nuages noirs (pression + bascule dessous, molle derrière, pluie) ; Charles 20/12 21h22 : plus de grains (avant 2)
+  // risées et molles (Charles 20/12 21h22 : « juste des adonnantes et parfois des risées, des baisses », plus rien lié aux nuages)
+  risees: { facteur: 0.5, bascule: 10 },   // facteur : nombre de risées/molles (1 = avant) ; bascule : écart max de direction amené par une risée (°, avant 22)
   rollFenetre: 0.35,         // s : écart toléré entre le réappui et le passage de bôme pour un timing parfait
   rollGain: 0.35,            // m/s rendus par un roll tack bien placé en petit temps (0 au-dessus de 14 nds) [H]
   ventPavillonO: 99,         // nds : au-dessus, le comité envoie le pavillon O (pompage libre). 99 = jamais : le pompage reste un pari risqué (Charles) [H]

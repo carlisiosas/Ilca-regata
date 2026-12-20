@@ -422,7 +422,7 @@
     // Choquer, le pompage, les réglages et le coup de barre.
     const strict = P.polaireStricte && inp.assiste && !inp.choquer && !B.choque && !B.chavire && !croise;
     const PrelV = strict ? 1 : Prel, fBtlV = strict ? fBtl / fRoul : fBtl;
-    const vt = vPol * fBtlV * (1 + (B.pompeK || 0)) * (1 + (strict ? 0 : (P.surfGain || 0)) * B.surf) * Math.pow(PrelV, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
+    const vt = vPol * fBtlV * (1 + (B.pompeK || 0) + (B.surfCoupK || 0)) * (1 + (strict ? 0 : (P.surfGain || 0)) * B.surf) * Math.pow(PrelV, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
     B.vCible = vt;
     // dans les vagues le vent apparent et la gîte font varier la vitesse cible à chaque vague : on la lisse,
     // le bateau garde son erre (Charles : jamais plus de 0,4 nd de perte en haut des vagues)
@@ -464,6 +464,33 @@
       B.pompeK = Math.min(P.pompageBoostMax || 0.35, (B.pompeK || 0) + (P.pompageBoost || 0.08) * (0.4 + 0.6 * dw2) * kPetit * kE);
       B.energie = Math.max(0, B.energie - P.pompageEffort);
       B.evts.push("pompe");
+    }
+    // COUP DE SURF (Charles 20/12 21h23) : au portant, le marin prend l'écoute, donne un grand coup de pompe et s'avance
+    // au moment où la vague soulève l'arrière. Bien placé : petite accélération et le bateau part au surf, même en
+    // polaire stricte. Règle 42.3(c) : un coup d'écoute par vague pour partir au surf est permis (pas de jury).
+    // tangage autour de l'assiette moyenne (8 s) et son enveloppe (6 s) : le bouton Surf juge le moment sur la vague en cours
+    B.penteMoy = B.penteMoy == null ? B.pente : B.penteMoy + (B.pente - B.penteMoy) * Math.min(1, dt / 8);
+    const pDev = B.pente - B.penteMoy;
+    B.penteEnv = Math.max(Math.abs(pDev), (B.penteEnv || 0) * Math.exp(-dt / 6));
+    { const SC = P.surfCoup || {}, duree = SC.duree || 3, gain = SC.gain != null ? SC.gain : 0.15;
+      B.surfCoupK = Math.max(0, (B.surfCoupK || 0) - gain / duree * dt);
+      if (inp.surfer && !B.chavire && !B.manEnCours && Math.abs(TWA) > (SC.twaMin || 100) && B.t - (B.tSurfCoup || -9) > (SC.intervalle || 1.5)) {
+        B.tSurfCoup = B.t; B.tPompe = B.t;
+        let q, moment;
+        const rv = Math.max(B.penteEnv || 0, 0.004);   // amplitude récente du tangage : le moment se juge sur la vague qu'on est en train de vivre
+        if (Math.max(raide, raideMax) > (SC.raideMin || 0.015) && rv > 0.006) {
+          const x = pDev / rv;   // -1 = l'étrave plonge dans la face avant la plus raide, +1 = elle monte le dos de la vague
+          const ideal = SC.penteIdeale != null ? SC.penteIdeale : -0.35, tol = SC.tolerance || 0.55;
+          q = clamp(1 - Math.abs(x - ideal) / tol, 0, 1) * (tangage < 0 ? 1 : 0.6);
+          moment = q > 0.65 ? "parfait" : x > ideal ? "tot" : "tard";
+        } else { q = SC.platQ != null ? SC.platQ : 0.3; moment = "plat"; }
+        B.surfQ = q; B.surfMoment = moment;
+        B.surfCoupK = Math.max(B.surfCoupK, gain * q);
+        B.v += (SC.impulsion != null ? SC.impulsion : 0.35) * q;
+        if (q > 0.5) { B.surf = Math.max(B.surf || 0, 0.9); B.surfPause = 0; B.surfDur = 0; }
+        B.energie = Math.max(0, B.energie - (P.pompageEffort || 0));
+        B.evts.push("surfCoup");
+      }
     }
     // Manœuvres (Charles, jeu FUN). Sous rollVentMax : virement / empannage BASCULÉS. Le barreur fait gîter au vent,
     // la bôme passe, gros coup de contre-gîte : le bateau ressort sans perte (B.rollQ = 0), avec un gain si le joueur

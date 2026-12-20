@@ -74,7 +74,12 @@ body.expert #spdBox{padding:6px 12px}
 @keyframes clig{50%{opacity:.45}}
 #classt,#entrS,#tele{border-radius:16px;padding:7px 11px;font-size:12px}
 #classt{min-width:140px}
-#classt div{display:flex;gap:7px;white-space:nowrap;line-height:1.5}
+#classt div{display:flex;gap:7px;white-space:nowrap;line-height:1.5;align-items:center}
+#classt .eq{width:8px;height:8px;border-radius:50%;flex:none}
+.eqRes{display:flex;gap:10px;margin:6px 0 10px}
+.eqRes div{flex:1;border-radius:14px;padding:8px 12px;color:#fff}
+.eqRes div b{font-size:20px;display:block}
+.eqRes div.gagne{box-shadow:0 0 0 3px rgba(255,255,255,.8) inset}
 #classt div b{width:1.6em;text-align:right;font-weight:600;color:var(--ink2)}
 #classt div span{flex:1;overflow:hidden;text-overflow:ellipsis}
 #classt div i{font-style:normal;color:var(--ink2)}
@@ -101,6 +106,10 @@ body:not(.calib) #tele{display:none}
 #race .sep{width:1px;height:18px;background:var(--line)}
 #rRang small{color:var(--ink2);font-weight:500}
 #rRang:empty,#rRang:empty+.sep{display:none}
+#rRang .ec{margin-left:7px;font-size:.78em;font-variant-numeric:tabular-nums}
+#rRang .ec.av{color:var(--acc)}
+/* option « sans affichage » : compas, penons et montre seulement */
+body.sansHud #spdBox,body.sansHud #portant,body.sansHud #classt,body.sansHud #tele,body.sansHud #rNext,body.sansHud #carte,body.sansHud #bCarte,body.sansHud #entrS,body.sansHud #rRang,body.sansHud #rRang+.sep{display:none!important}
 #rT{min-width:3.2em;text-align:right}
 #rT.chaud{color:var(--acc)}
 #rFlags{display:flex;gap:3px}
@@ -167,6 +176,11 @@ body:not(.calib) #tele{display:none}
 #bulles .b{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:var(--knob,#fff);color:#1C1C1E;font-size:13px;font-weight:700;padding:5px 10px;border-radius:14px;white-space:nowrap;box-shadow:0 4px 14px var(--shadow);transform-origin:50% 100%}
 #bulles .b::after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:var(--knob,#fff)}
 #bulles .b small{display:block;font-size:10px;font-weight:600;color:#666}
+#bulles .b.r{font-size:11px;padding:3px 8px;border-radius:10px;color:#fff}
+#bulles .b.r.chat{background:var(--eqB)}#bulles .b.r.chat::after{border-top-color:var(--eqB)}
+#bulles .b.r.souris{background:var(--eqA)}#bulles .b.r.souris::after{border-top-color:var(--eqA)}
+#bulles .b.r.pris{background:#8E8E93}#bulles .b.r.pris::after{border-top-color:#8E8E93}
+#rT.avance{color:var(--accent,#ff9500)}
 .sl{touch-action:none;position:relative}
 .sl .tk{position:absolute;border-radius:2px}
 .sl .th{position:absolute;width:30px;height:30px;border-radius:50%;background:var(--knob);box-shadow:0 3px 10px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.06)}
@@ -509,7 +523,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.29</small></h1>
+      <h1>Régate ILCA<small>v1.30</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -561,6 +575,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       </details>
       <div id="blocFlotte">
       <label class="f"><span data-t="Adversaires">Adversaires</span> <input type="range" id="p_flotte" min="5" max="10" step="1"><output id="o_flotte"></output></label>
+      <label class="f" id="blocEquipes"><span data-t="Format">Format</span> <select id="p_format"><option value="flotte" data-t="Régate en flotte">Régate en flotte</option><option value="team2" data-t="Team race 2 contre 2">Team race 2 contre 2</option><option value="team3" data-t="Team race 3 contre 3">Team race 3 contre 3</option><option value="team4" data-t="Team race 4 contre 4">Team race 4 contre 4</option><option value="chat" data-t="Chat et souris">Chat et souris</option><option value="elim" data-t="Élimination">Élimination</option><option value="survie" data-t="Survie">Survie</option></select><span></span></label>
       <div id="blocManches"><label class="f"><span data-t="Manches sur l'eau">Manches sur l'eau</span> <select id="p_manchesEau"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select><span></span></label>
       <label class="f"><span data-t="Entre deux manches">Entre deux manches</span> <select id="p_pauseManches"><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option></select><span></span></label></div>
       <label class="f"><span data-t="Niveau">Niveau</span> <span class="seg" id="p_niveau"><button data-v="debutant" data-t="Débutant">Débutant</button><button data-v="club" data-t="Club">Club</button><button data-v="regatier" data-t="Régatier">Régatier</button></span><span></span></label>
@@ -606,6 +621,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <label class="c"><input type="checkbox" id="o_son"> <span data-t="Son">Son</span></label>
       <label class="c"><input type="checkbox" id="o_vib"> <span data-t="Vibrations (téléphone)">Vibrations (téléphone)</span></label>
       <label class="c"><input type="checkbox" id="o_classt"> <span data-t="Classement en direct">Classement en direct</span></label>
+      <label class="c"><input type="checkbox" id="o_sansHud"> <span data-t="Sans affichage (compas et penons seulement)">Sans affichage (compas et penons seulement)</span></label>
       <label class="c"><input type="checkbox" id="o_calib"> <span data-t="Données de calibrage à l'écran">Données de calibrage à l'écran</span></label>
       <label class="f"><span data-t="Langue">Langue</span> <select id="o_langue"><option value="fr">Français</option><option value="en">English</option></select><span></span></label>
       <h2 data-t="Installer sur l'iPhone">Installer sur l'iPhone</h2>

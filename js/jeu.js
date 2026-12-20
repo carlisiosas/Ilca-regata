@@ -48,7 +48,7 @@
     R.setCiel(reel && reel.ciel != null ? reel.ciel : jr && jr.ciel != null ? jr.ciel : lieu.ciel != null ? lieu.ciel : ILCA.palette(lieu.ambiance).nuages,
       (reel && reel.nuages) || (jr && jr.nuages) || null);   // couches de nuages : météo réelle, sinon la journée (lieux.js), sinon déduites
     // course
-    if (!["libre", "entr-virement"].includes(j.mode)) creerCourse();
+    if (!["libre", "entr-virement", "chat", "survie"].includes(j.mode)) creerCourse();
     else { j.C = null; R.viderCourse(); }
     // joueur
     const wdir = vent.base().dir, u = j.C ? j.C.u : { x: Math.sin(wdir * D2R), z: -Math.cos(wdir * D2R) };
@@ -87,8 +87,12 @@
     R.setProfil(ST.visuelJoueur());
     // flotte IA
     R.viderFlotte(); if (R.viderSillage) R.viderSillage();
-    const nIA = ["regate", "champ", "entr-depart"].includes(j.mode) ? clamp(cfg.flotte | 0, 0, 19) : 0;
+    // team race (solo) : toi + (n-1) équipiers bots contre n bots
+    const nEq = j.mode === "regate" && !net ? (cfg.equipes | 0) : 0;
+    const nIA = nEq ? 2 * nEq - 1 : j.mode === "chat" ? ILCA.modesFun.chat.bots : ["regate", "champ", "entr-depart", "survie"].includes(j.mode) ? clamp(cfg.flotte | 0, 0, 19) : 0;
     const ids = cfg.adversaires || genererAdversaires(nIA, j.rnd);
+    const CE = ILCA.couleursEquipes;
+    if (nEq) { j.equipes = nEq; j.moi.equipe = "A"; ids.slice(0, nIA).forEach((a, i) => { a.equipe = i < nEq - 1 ? "A" : "B"; a.gilet = CE[a.equipe].gilet; }); R.setProfil(Object.assign(ST.visuelJoueur(), { gilet: CE.A.gilet })); }
     const niv = ILCA.iaParams.niveaux[cfg.niveau] != null ? ILCA.iaParams.niveaux[cfg.niveau] : 0.5;
     ids.slice(0, nIA).forEach((a, i) => {
       const lat = (j.rnd() - 0.5) * ((j.C ? j.C.o.ligne : 150) + 160), bas = j.C ? 15 + j.rnd() * 55 : 90 + j.rnd() * 220;
@@ -97,7 +101,7 @@
       if (!estEau(x, z)) { x = c0.x - u.x * bas; z = c0.z - u.z * bas; }
       const s = S.nouveauBateau({ serie, x, z, cap: wdir - 45 + (j.rnd() - 0.5) * 60, v: 1.8 });
       s.id = a.id; s.rappelMax = 1;
-      const e = { s, id: a.id, nom: a.nom, numero: a.numero, nation: a.nation, gilet: a.gilet, poids: POIDS_SERIE[serie] + (j.rnd() - 0.5) * 10 };
+      const e = { s, id: a.id, nom: a.nom, numero: a.numero, nation: a.nation, gilet: a.gilet, equipe: a.equipe, poids: POIDS_SERIE[serie] + (j.rnd() - 0.5) * 10 };
       e.I = ILCA.ia.creer(s, a.niveau != null ? a.niveau : niv, j.rnd);
       if (a.niveau == null) a.niveau = e.I.niv;
       if (j.C) { e.P = ILCA.course.inscrire(j.C, a.id, a.nom); s.fiche = e.P; }
@@ -109,11 +113,18 @@
     if (net) net.flotte.forEach((f, i) => {
       if (f.id === net.toi) return;
       const s = S.nouveauBateau({ serie, x: f.place.x, z: f.place.z, cap: f.place.cap, v: 1.5 }); s.id = f.id; s.rappelMax = 1;
-      const e = { s, id: f.id, nom: f.pseudo, numero: f.numero, nation: f.nation, gilet: f.gilet, distant: true, bot: f.bot };
+      const e = { s, id: f.id, nom: f.pseudo, numero: f.numero, nation: f.nation, gilet: f.gilet, distant: true, bot: f.bot, equipe: f.equipe };
       if (j.C) { e.P = ILCA.course.inscrire(j.C, f.id, f.pseudo); s.fiche = e.P; }
       e.V = R.ajouterBateau(Object.assign({ numero: f.numero, nation: f.nation, gilet: f.gilet, id: i + 1 }, ST.drapeau(f.nation)));
       j.flotte.push(e);
     });
+    if (net && net.equipes) {   // team race en multi
+      j.equipes = net.equipes; const moiF = net.flotte.find(f => f.id === net.toi);
+      if (moiF) { j.moi.equipe = moiF.equipe; R.setProfil(Object.assign(ST.visuelJoueur(), { gilet: ILCA.couleursEquipes[moiF.equipe].gilet })); }
+    }
+    if (j.mode === "chat") initChat(j, c0);
+    if (j.mode === "survie") initSurvie(j, c0);
+    j.equipeDe = id => { const e = id === "moi" ? j.moi : j.parId && j.parId[id]; return e && e.equipe; };
     j.idServeur = id => id === "moi" && net ? net.toi : id;
     j.idLocal = id => net && id === net.toi ? "moi" : id;
     j.parId = {}; j.flotte.forEach(e => j.parId[e.id] = e);
@@ -129,8 +140,8 @@
     // affichage
     document.body.classList.toggle("manuel", ST.options.regl === "manuel");
     $("quick").hidden = true; $("bQuick").classList.remove("on");
-    $("race").hidden = !j.C; $("rNextT").textContent = ""; $("rFl").style.display = "none"; $("rNext").classList.remove("alerte"); $("rRang").innerHTML = ""; $("band").hidden = true; $("cap").hidden = true;
-    $("classt").hidden = !(j.flotte.length > 1 && ST.options.classementVisible);
+    $("race").hidden = !j.C && !j.chat && !j.surv; $("rNextT").textContent = ""; $("rFl").style.display = "none"; $("rNext").classList.remove("alerte"); $("rRang").innerHTML = ""; $("band").hidden = true; $("cap").hidden = true;
+    $("classt").hidden = !(j.flotte.length > 1 && ST.options.classementVisible) || !!j.chat || !!j.surv;
     $("entrS").hidden = !j.mode.startsWith("entr");
     $("entrS").innerHTML = j.mode.startsWith("entr") ? T(j.mode === "entr-depart" ? "Mesures au coup de canon : distance à la ligne, vitesse, place sur la ligne." : j.mode === "entr-virement" ? "Vire ou empanne : le jeu mesure la vitesse perdue et les mètres perdus." : "Passages de bouées chronométrés dans le rayon de 25 m.") : "";
     $("bTours").hidden = true; $("bProt").hidden = true; $("hails").hidden = true; $("bSpect").hidden = true;
@@ -192,6 +203,7 @@
       L = Math.max(200, L * 0.85);
     }
     C.longueurReelle = Math.round(L);
+    C.elim = cfg.jeu === "elim";   // élimination : le dernier à chaque bouée sort (en multi, c'est le serveur qui élimine)
     j.C = C; R.setCourse(C); j.versionRendue = C.version;
     return C;
   }
@@ -438,14 +450,17 @@
     if (k === "protest") protester();
   }
   const bulles = [];
-  function bulle(id, k, sousTitre) {
+  function bulle(id, k, sousTitre, o) {
     const j = J; if (!j) return;
-    const e = id === "moi" ? j.moi : j.parId[id]; if (!e || !e.s) return;
-    let b = bulles.find(x => x.id === id);
-    if (!b) { const el = document.createElement("div"); el.className = "b"; $("bulles").appendChild(el); b = { id, el }; bulles.push(b); }
+    o = o || {};
+    const e = id === "moi" ? j.moi : (j.parId && j.parId[id]) || j.flotte.find(x => x.id === id); if (!e || !e.s) return;
+    const cle = o.cle || id;
+    let b = bulles.find(x => x.cle === cle);
+    if (!b) { const el = document.createElement("div"); $("bulles").appendChild(el); b = { id, cle, el }; bulles.push(b); }
+    b.el.className = "b" + (o.classe ? " " + o.classe : ""); b.haut = o.haut || 0;
     b.el.innerHTML = ""; b.el.textContent = k === "…" ? "• • •" : T(EMOTES[k] || k);
-    if (id !== "moi" || sousTitre) { const sm = document.createElement("small"); sm.textContent = sousTitre || ((e.numero || "") + " " + (e.nom || "")).trim(); b.el.appendChild(sm); }
-    b.e = e; b.debut = performance.now(); b.fin = b.debut + (window.__TEST ? 90000 : 2600);
+    if (!o.sansNom && (id !== "moi" || sousTitre)) { const sm = document.createElement("small"); sm.textContent = sousTitre || ((e.numero || "") + " " + (e.nom || "")).trim(); b.el.appendChild(sm); }
+    b.e = e; b.debut = performance.now(); b.fin = b.debut + (o.duree != null ? o.duree : window.__TEST ? 90000 : 2600);
     if (id !== "moi") vibrer(20);
   }
   const vB = new THREE.Vector3();
@@ -455,8 +470,8 @@
     for (let i = bulles.length - 1; i >= 0; i--) {
       const b = bulles[i];
       if (now > b.fin || !J || (b.e !== J.moi && !J.flotte.includes(b.e))) { b.el.remove(); bulles.splice(i, 1); continue; }
-      if (b.e === J.moi && ST.options.vue !== 2) vB.set(0.12, 0.42, 0);   // ma bulle : à côté de mon bateau, sous le HUD du haut
-      else vB.set(b.e.s.x, 5.5, b.e.s.z).project(R.cam);
+      if (b.e === J.moi && ST.options.vue !== 2) vB.set(0.12, 0.42 - (b.haut ? 0.16 : 0), 0);   // ma bulle : à côté de mon bateau, sous le HUD du haut
+      else vB.set(b.e.s.x, 5.5 + (b.haut || 0), b.e.s.z).project(R.cam);
       const vis = vB.z < 1 && Math.abs(vB.x) < 1.1;
       b.el.style.display = vis ? "" : "none";
       const y = Math.max(-0.9, Math.min(0.5, vB.y));   // caméra basse et proche : la bulle reste sous le HUD du haut
@@ -773,9 +788,33 @@
       $("rFl").style.display = "none"; $("rNext").classList.remove("alerte");
       $("rNextT").textContent = (P.statut === "arrive" ? (P.dsq ? "DSQ" : T("Arrivé")) : P.statut) + fermeture(C) + (j.accel > 1 ? " · ×" + j.accel : "");
     }
-    // place dans la flotte, à côté du temps (en haut à droite)
+    // passages de chaque bateau (heure de course à chaque marque) : écart au premier, corne et applaudissements à l'arrivée
+    const pas = C.passages || (C.passages = {});
+    for (const q of C.flotte) {
+      const a = pas[q.id] || (pas[q.id] = { n: q.i });
+      while (a.n < q.i) { a.n++; a[a.n] = q.statut === "arrive" && q.arriveeT != null && a.n === q.i ? q.arriveeT : C.t; }
+      if (q.statut === "arrive" && !a.applaudi) {
+        a.applaudi = true;
+        if (q.id === "moi") ILCA.son.applaudir(1);
+        else if (!j.multi || C.t - (q.arriveeT || C.t) < 5) { ILCA.son.corne(1); ILCA.son.applaudir(0.4); }
+      }
+    }
+    // place dans la flotte, à côté du temps (en haut à droite), et écart avec le premier (ou le deuxième si on mène) à la dernière marque
     let rang = "";
-    if (j.flotte.length > 1 && C.etat !== "procedure" && P) { const cl = ILCA.course.classement(C), i = cl.findIndex(q => q.id === "moi"); if (i >= 0) rang = (i + 1) + "<small> / " + cl.length + "</small>"; }
+    if (j.flotte.length > 1 && C.etat !== "procedure" && P) {
+      const cl = ILCA.course.classement(C), i = cl.findIndex(q => q.id === "moi"); if (i >= 0) rang = (i + 1) + "<small> / " + cl.length + "</small>";
+      const k = P.i, moiT = pas.moi && pas.moi[k];
+      if (k >= 2 && moiT != null && P.statut === "course") {
+        const autres = C.flotte.filter(q => q.id !== "moi" && pas[q.id] && pas[q.id][k] != null).map(q => pas[q.id][k]);
+        const t1 = autres.length ? Math.min(...autres) : null;
+        if (t1 != null && t1 < moiT) rang += `<small class="ec">+${Math.round(moiT - t1)} s</small>`;
+        else if (t1 != null) rang += `<small class="ec av">−${Math.round(t1 - moiT)} s</small>`;
+      }
+    }
+    if (j.equipes && C.etat !== "procedure") {   // team race : total provisoire des deux équipes (le plus petit gagne)
+      const sc = ILCA.course.scoreEquipes(C, ILCA.course.pointsProvisoires(C), j.equipeDe), CE = ILCA.couleursEquipes, me = j.moi.equipe || "A", lui = me === "A" ? "B" : "A";
+      rang = `<b style="color:${CE[me].ui}">${sc[me].total}</b><small> – </small><b style="color:${CE[lui].ui}">${sc[lui].total}</b>`;
+    }
     if (rang !== majCourseHud.rang) { $("rRang").innerHTML = rang; majCourseHud.rang = rang; }
     if (!$("classt").hidden && C.etat !== "procedure") {
       const cl = ILCA.course.classement(C), iMoi = cl.findIndex(q => q.id === "moi");
@@ -784,7 +823,8 @@
       $("classt").innerHTML = lignes.map(([i, q]) => {
         const e = j.parId[q.id];
         const st = q.statut === "arrive" ? (q.dsq ? "DSQ" : "✓") : q.statut !== "course" ? q.statut : q.ocs && !q.retourFait ? "OCS" : q.penalite > 0 ? "⟳" : "";
-        return `<div class="${q.id === "moi" ? "moi" : ""}"><b>${i + 1}</b><span>${e.nation} ${e.numero}</span><i>${st}</i></div>`;
+        const eq = j.equipes && e.equipe ? `<i class="eq" style="background:${ILCA.couleursEquipes[e.equipe].ui}"></i>` : "";
+        return `<div class="${q.id === "moi" ? "moi" : ""}"><b>${i + 1}</b>${eq}<span>${e.nation} ${e.numero}</span><i>${st}</i></div>`;
       }).join("");
     } else if (!$("classt").hidden) $("classt").innerHTML = `<div><span>${j.flotte.length} ${T("bateaux")}</span></div>`;
   }
@@ -828,6 +868,181 @@
     }
     chambrer(j);
   }
+  // ---------------------------------------------------------------
+  // Chat et souris (Charles) : moitié chats, moitié souris ; la souris gagne si elle tient 3 min ;
+  // le chat attrape en passant à moins de 7 m ; puis on inverse les rôles. Réglages : ILCA.modesFun.chat
+  // ---------------------------------------------------------------
+  const MCHAT = () => ILCA.modesFun.chat;
+  { const CE = ILCA.couleursEquipes, st = document.documentElement.style; st.setProperty("--eqA", CE.A.ui); st.setProperty("--eqB", CE.B.ui); }   // couleurs d'équipe (data/palette.js)
+  function initChat(j, c0) {
+    j.chat = { centre: { x: c0.x, z: c0.z }, manche: 0, score: { moi: 0, eux: 0 }, roles: {}, pris: {}, t0: 0, fin: null, hors: {} };
+    const ids = j.flotte.map(e => e.id), bots = ids.filter(id => id !== "moi").sort(() => j.rnd() - 0.5), nChats = Math.max(1, Math.floor(ids.length / 2));
+    j.chat.roles.moi = "souris";   // première manche : tu fuis
+    bots.forEach((id, i) => j.chat.roles[id] = i < nChats ? "chat" : "souris");
+    for (const e of j.flotte) if (e.I) e.I.but = () => butChat(j, e);
+    majChatHud.r = null; setTimeout(() => { if (J === j) { $("rFlags").innerHTML = ""; mancheChat(j); } }, 50);   // après la mise en place du HUD
+  }
+  function etiquetteChat(j, e) {
+    const c = j.chat, r = c.roles[e.id];
+    if (e.id === "moi") return;
+    bulle(e.id, c.pris[e.id] ? "Attrapé" : r === "chat" ? "Chat" : "Souris", null, { cle: e.id + "#role", duree: 1e9, classe: "r " + (c.pris[e.id] ? "pris" : r), sansNom: true, haut: -1.2 });
+  }
+  function mancheChat(j) {
+    const c = j.chat, M = MCHAT();
+    c.manche++; c.pris = {}; c.hors = {}; c.t0 = j.t; c.fin = null;
+    j.flotte.forEach(e => etiquetteChat(j, e));
+    const r = c.roles.moi;
+    bandeau(T("Manche") + " " + c.manche + " · " + (r === "chat" ? T("Tu es le chat : attrape les souris !") + " (" + T("départ dans") + " " + M.avance + " s)" : T("Tu es une souris : fuis et tiens 3 min !")), "info");
+    ILCA.son.corne(1);
+  }
+  function plusProche(j, e, role) {
+    const c = j.chat; let best = null, bd = 1e9;
+    for (const o of j.flotte) {
+      if (o === e || c.roles[o.id] !== role || (role === "souris" && c.pris[o.id])) continue;
+      const d = Math.hypot(o.s.x - e.s.x, o.s.z - e.s.z); if (d < bd) { bd = d; best = o; }
+    }
+    return best ? { e: best, d: bd } : null;
+  }
+  function butChat(j, e) {
+    const c = j.chat, M = MCHAT(), r = c.roles[e.id], me = e.s, ctr = c.centre;
+    if (c.fin || c.pris[e.id]) return ctr;
+    if (r === "chat") {
+      if (j.t - c.t0 < M.avance) return ctr;
+      const q = plusProche(j, e, "souris"); if (!q) return ctr;
+      const lead = Math.min(6, q.d / 4);   // vise un peu devant la souris
+      return { x: q.e.s.x + (q.e.s.vx || 0) * lead, z: q.e.s.z + (q.e.s.vz || 0) * lead };
+    }
+    const q = plusProche(j, e, "chat"); if (!q) return ctr;
+    let dx = me.x - q.e.s.x, dz = me.z - q.e.s.z; const n = Math.hypot(dx, dz) || 1; dx /= n; dz /= n;
+    let pt = { x: me.x + dx * 140, z: me.z + dz * 140 };
+    const dc = Math.hypot(pt.x - ctr.x, pt.z - ctr.z);
+    if (dc > M.zone * 0.8) { const k = (dc - M.zone * 0.8) / dc; pt = { x: pt.x + (ctr.x - pt.x) * k, z: pt.z + (ctr.z - pt.z) * k }; }   // on reste dans la zone
+    return pt;
+  }
+  function majChat(j, dt) {
+    const c = j.chat, M = MCHAT(); if (!c) return;
+    if (c.fin) { if (j.t > c.fin + M.pause) { for (const id in c.roles) c.roles[id] = c.roles[id] === "chat" ? "souris" : "chat"; mancheChat(j); } return; }
+    const ecoule = j.t - c.t0;
+    for (const e of j.flotte) {   // hors zone plus de 5 s : une souris est prise, un chat est prévenu
+      const d = Math.hypot(e.s.x - c.centre.x, e.s.z - c.centre.z);
+      c.hors[e.id] = d > M.zone ? (c.hors[e.id] || 0) + dt : 0;
+      if (c.roles[e.id] === "souris" && !c.pris[e.id] && c.hors[e.id] > 5) prendreChat(j, e, null);
+    }
+    if (ecoule > M.avance) for (const ch of j.flotte) {
+      if (c.roles[ch.id] !== "chat") continue;
+      for (const so of j.flotte) if (c.roles[so.id] === "souris" && !c.pris[so.id] && Math.hypot(so.s.x - ch.s.x, so.s.z - ch.s.z) < M.rayonPrise) prendreChat(j, so, ch);
+    }
+    const restantes = j.flotte.filter(e => c.roles[e.id] === "souris" && !c.pris[e.id]);
+    if (!restantes.length) finChat(j, "chat");
+    else if (ecoule >= M.avance + M.duree) finChat(j, "souris");
+  }
+  function prendreChat(j, so, ch) {
+    const c = j.chat; c.pris[so.id] = true; etiquetteChat(j, so);
+    if (so.id === "moi") { vibrer(200); toast(T("Attrapé !")); } else if (ch && ch.id === "moi") { vibrer(80); toast(T("Attrapé !") + " " + (so.numero || "")); }
+    if (ch && ch.I) bulle(ch.id, j.rnd() < 0.5 ? "facile" : "Attrapé !", null, {});
+    ILCA.son.sifflet && ILCA.son.sifflet(1);
+  }
+  function finChat(j, gagnant) {
+    const c = j.chat; c.fin = j.t;
+    const gagne = c.roles.moi === gagnant; c.score[gagne ? "moi" : "eux"]++;
+    bandeau((gagnant === "chat" ? T("Les chats gagnent !") : T("Les souris gagnent !")) + " · " + c.score.moi + " – " + c.score.eux + " · " + T("on inverse les rôles"), gagne ? "ok" : "info");
+    ILCA.son.corne(2);
+  }
+  function majChatHud() {
+    const j = J, c = j.chat, M = MCHAT(), B = j.moi.s, r = c.roles.moi, ec = j.t - c.t0;
+    const reste = c.fin ? Math.max(0, c.fin + M.pause - j.t) : ec < M.avance ? M.avance - ec : M.avance + M.duree - ec;
+    $("rT").textContent = fmtT(reste); $("rT").className = c.fin ? "" : ec < M.avance ? "avance" : "";
+    const rang = `${c.score.moi}<small> – </small>${c.score.eux}`;
+    if (rang !== majChatHud.r) { $("rRang").innerHTML = rang; majChatHud.r = rang; }
+    const q = plusProche(j, j.moi, r === "chat" ? "souris" : "chat"), fl = $("rFl");
+    let txt = c.fin ? T("Nouvelle manche dans") + " " + Math.ceil(reste) + " s" : r === "chat" ? T("Chat") + (ec < M.avance ? " · " + T("attends") : " · " + T("attrape les souris")) : c.pris.moi ? T("Attrapé") + " · " + T("encourage les autres") : T("Souris") + " · " + T("fuis !");
+    if (q && !c.fin) {
+      txt += " · " + Math.round(q.d) + " m";
+      const brg = Math.atan2(q.e.s.x - B.x, -(q.e.s.z - B.z)) * R2D, rel = ((brg - B.cap * R2D + 540) % 360) - 180;
+      fl.style.display = ""; fl.style.transform = "rotate(" + rel.toFixed(0) + "deg)";
+    } else fl.style.display = "none";
+    const dz = Math.hypot(B.x - c.centre.x, B.z - c.centre.z);
+    if (dz > M.zone * 0.85) txt += " · " + T("bord de zone") + " " + Math.round(M.zone - dz) + " m";
+    $("rNextT").textContent = txt; $("rNext").classList.toggle("alerte", dz > M.zone || (r === "souris" && !!q && q.d < 25 && !c.fin));
+  }
+
+  // Survie (Charles) : le vent monte de 1 nd toutes les 20 s ; dessaler = éliminé ; le dernier debout gagne.
+  // On reste dans un cercle autour du départ, donc on vire et on empanne dans la brise. Réglages : ILCA.modesFun.survie
+  // ---------------------------------------------------------------
+  const MSURV = () => ILCA.modesFun.survie;
+  function initSurvie(j, c0) {
+    const M = MSURV();
+    j.surv = { centre: { x: c0.x, z: c0.z }, t0: j.t, force: M.depart, out: {}, ordre: [], hors: {}, tPrec: j.t, fin: null };
+    j.vent.forceImposee = M.depart;
+    j.flotte.forEach((e, i) => { if (e.I) { e.survA = j.rnd() * 6.28; e.survS = j.rnd() < 0.5 ? 1 : -1; e.I.but = () => butSurvie(j, e); } });
+    majSurvieHud.r = null;
+    setTimeout(() => { if (J === j) { $("rFlags").innerHTML = ""; bandeau(T("Survie : le vent monte, ne dessale pas !"), "info"); ILCA.son.corne(1); } }, 50);
+  }
+  function butSurvie(j, e) {   // les bots tournent dans la zone : bouées imaginaires à 120° les unes des autres
+    const v = j.surv, R = MSURV().zone * 0.6;
+    let pt = { x: v.centre.x + Math.sin(e.survA) * R, z: v.centre.z - Math.cos(e.survA) * R };
+    if (Math.hypot(pt.x - e.s.x, pt.z - e.s.z) < 50) { e.survA += e.survS * 2.1; pt = { x: v.centre.x + Math.sin(e.survA) * R, z: v.centre.z - Math.cos(e.survA) * R }; }
+    return pt;
+  }
+  function sortirSurvie(j, e, pourquoi) {
+    const v = j.surv; if (v.out[e.id]) return;
+    v.out[e.id] = { t: j.t - v.t0, force: v.force, pourquoi }; v.ordre.push(e.id);
+    if (e.I) { e.horsJeu = true; e.I.but = () => v.centre; }
+    if (e.id === "moi") {
+      bandeau(T(pourquoi === "zone" ? "Sorti de la zone : éliminé" : "Dessalé : éliminé") + " · " + Math.round(v.force) + " " + T("nds"));
+      vibrer([200, 100, 200]); if (j.flotte.length > 1) j.accel = ILCA.physique.accelSpectateur || 3;
+    } else bulle(e.id, j.rnd() < 0.6 ? "oups" : "Dessalé", null, {});
+  }
+  function majSurvie(j) {
+    const v = j.surv, M = MSURV(); if (!v || v.fin != null) return;
+    const dt = j.t - v.tPrec; v.tPrec = j.t;
+    const f = Math.min(M.max, M.depart + Math.floor((j.t - v.t0) / M.intervalle) * M.pas);
+    if (f !== v.force) { v.force = f; j.vent.forceImposee = f; if (f % 5 === 0) toast(T("Vent") + " " + f + " " + T("nds")); }
+    for (const e of j.flotte) {
+      if (v.out[e.id]) continue;
+      if (e.s.chavire) { sortirSurvie(j, e, "chavire"); continue; }
+      const d = Math.hypot(e.s.x - v.centre.x, e.s.z - v.centre.z);
+      v.hors[e.id] = d > M.zone ? (v.hors[e.id] || 0) + dt : 0;
+      if (v.hors[e.id] > M.sortie) sortirSurvie(j, e, "zone");
+    }
+    const restants = j.flotte.filter(e => !v.out[e.id]);
+    if (restants.length > (j.flotte.length > 1 ? 1 : 0)) return;
+    // fini : le dernier debout gagne (seul sur l'eau : on tient le plus longtemps possible)
+    if (restants[0]) { v.out[restants[0].id] = { t: j.t - v.t0, force: v.force, gagne: true }; v.ordre.push(restants[0].id); }
+    v.fin = j.t; j.accel = 1;
+    const gagne = restants[0] && restants[0].id === "moi";
+    bandeau(gagne ? T("Tu gagnes la Survie !") : (restants[0] ? restants[0].nom + " " + T("gagne la Survie") : T("Fin de la Survie")), gagne ? "ok" : "info");
+    ILCA.son.corne(2);
+    if (gagne && j.flotte.length > 1) { const e = j.flotte.find(x => x.I); if (e) bulle(e.id, "bravo"); }
+    setTimeout(() => { if (J === j) finSurvie(j); }, 3000);
+  }
+  function finSurvie(j) {
+    if (j.fini) return; j.fini = true; j.accel = 1;
+    const v = j.surv, n = j.flotte.length, ordre = v.ordre.slice().reverse();
+    j.survRes = ordre.map((id, i) => ({ id, place: i + 1, ...v.out[id] }));
+    const m = j.survRes.find(r => r.id === "moi");
+    ST.ajouterHisto({ d: Date.now(), mode: "survie", lieu: j.cfg.lieu, place: m ? m.place : null, code: m ? "" : "DNF", n, t: m ? m.t : null });
+    ILCA.ui.resultats(j);
+  }
+  function majSurvieHud() {
+    const j = J, v = j.surv, M = MSURV(), B = j.moi.s; if (!v) return;
+    const ec = (v.fin != null ? v.fin : j.t) - v.t0;
+    $("rT").textContent = fmtT(ec); $("rT").className = "";
+    const reste = j.flotte.filter(e => !v.out[e.id] || v.out[e.id].gagne).length;
+    const rang = j.flotte.length > 1 ? `${reste}<small> / ${j.flotte.length}</small>` : "";
+    if (rang !== majSurvieHud.r) { $("rRang").innerHTML = rang; majSurvieHud.r = rang; }
+    const prochain = v.force < M.max ? Math.ceil(M.intervalle - ((j.t - v.t0) % M.intervalle)) : null;
+    let txt = T("Vent") + " " + v.force + " " + T("nds") + (prochain != null && v.fin == null ? " · +" + M.pas + " " + T("dans") + " " + prochain + " s" : "");
+    if (v.out.moi && v.fin == null) txt = T("Éliminé") + " · " + txt;
+    const dz = Math.hypot(B.x - v.centre.x, B.z - v.centre.z), fl = $("rFl");
+    if (dz > M.zone * 0.8 && !v.out.moi) {
+      txt += " · " + T("bord de zone") + " " + Math.round(M.zone - dz) + " m";
+      const brg = Math.atan2(v.centre.x - B.x, -(v.centre.z - B.z)) * R2D, rel = ((brg - B.cap * R2D + 540) % 360) - 180;
+      fl.style.display = ""; fl.style.transform = "rotate(" + rel.toFixed(0) + "deg)";
+    } else fl.style.display = "none";
+    $("rNextT").textContent = txt; $("rNext").classList.toggle("alerte", dz > M.zone || (prochain != null && prochain <= 3));
+  }
+
   // Les bots chambrent (Charles) : un bot qui dessale, qui finit devant toi, ou qui te voit dessaler ou gagner
   function chambrer(j) {
     if (j.multi) return;
@@ -936,7 +1151,12 @@
       for (const f of m.f) {
         const id = J.idLocal(f[0]), e = J.parId[id]; if (!e || !e.P) continue;
         const P = e.P;
-        if (id === "moi") { if ((f[1] === "DNF" || f[1] === "DSQ") && P.statut === "course") P.statut = f[1]; continue; }
+        if (id === "moi") {
+          if ((f[1] === "DNF" || f[1] === "DSQ") && P.statut === "course") P.statut = f[1];
+          if (f[1] === "ELIM" && P.statut === "course") { P.statut = "ELIM"; P.evts.push({ k: "elim", txt: "Éliminé : dernier à la bouée" }); }
+          if (f[1] === "arrive" && P.statut === "course" && j.net && j.net.cfg && j.net.cfg.jeu === "elim") { P.statut = "arrive"; P.arriveeT = f[4]; P.evts.push({ k: "arrivee" }); }
+          continue;
+        }
         P.statut = f[1]; P.i = f[2]; P.penalite = f[3]; P.arriveeT = f[4]; P.ocs = !!f[5]; P.retourFait = !f[5]; P.dsq = !!f[6]; P.progres = f[7];
       }
       if (m.premierT != null && J.C.premierT == null) J.C.premierT = m.premierT;
@@ -1397,7 +1617,7 @@
         S.pas(s, dt2, inp, we, j.mer, { poids: e.poids });
         if (C && e.P) { ILCA.course.majBateau(C, e.P, s, dt2); s.fini = e.P.statut !== "course"; }
         if (!estEau(s.x + Math.sin(s.cap) * 2, s.z - Math.cos(s.cap) * 2)) { s.x = sx; s.z = sz; s.v *= 0.5; s.barre = s.coteBome < 0 ? 0.8 : -0.8; }
-        if (s.chavire && !s.redresse) { e.tChav = (e.tChav || 0) + dt2; if (e.tChav > 4) { s.redresse = 3.5; e.tChav = 0; } }
+        if (s.chavire && !s.redresse && !e.horsJeu) { e.tChav = (e.tChav || 0) + dt2; if (e.tChav > 4) { s.redresse = 3.5; e.tChav = 0; } }
         s.evts.length = 0;
         if (e.P) while (e.P.evts.length) { const ev = e.P.evts.shift(); if (ev.k === "touche" && Math.hypot(s.x - B.x, s.z - B.z) < 60) hailIn(e.numero + " : " + T("touche la bouée")); }
       }
@@ -1427,6 +1647,7 @@
       const e = P.evts.shift(), txt = e.txt ? TR(e.txt) : "";
       if (e.k === "ocs") { bandeau(txt); toast(T("Rappel individuel")); vibrer(200); }
       else if (e.k === "disq") bandeau(txt);
+      else if (e.k === "elim") { bandeau(txt); toast(T("Éliminé")); vibrer([150, 80, 150]); if (j.flotte.length > 1 && !j.multi) j.accel = ILCA.physique.accelSpectateur || 3; }
       else if (e.k === "touche") { toast(T("Bouée touchée")); bandeau(txt + " (T)"); vibrer(150); }
       else if (e.k === "arrivee") {
         ILCA.son.corne(1); vibrer(100);
@@ -1463,6 +1684,8 @@
     // les autres mettent trop longtemps : on arrête au bout de 2 min réelles accélérées
     if (j.accel > 1 && !j.fini && !j.multi && !j.attenteFin) { j.tFin += dtR; if (j.tFin > 90) finDeCourse(); }   // filet de sécurité : la ligne ferme 2 min après le premier (accéléré)
     if (j.entracte) majEntracte(j);
+    if (j.chat) majChat(j, dtR);
+    if (j.surv) majSurvie(j);
     // entraînement aux départs : nouvelle procédure 20 s après le coup de canon
     if (j.mode === "entr-depart" && j.stats.departMesure && j.t > j.stats.tNouvelle) nouvelleProcedure();
   }
@@ -1547,7 +1770,7 @@
     volumeSono(j);
     for (const q of semis) q.Z.evts.length = 0;
     tHud += dt; tCarte += dt;
-    if (tHud > 0.1) { tHud = 0; if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); majIdeal(); dessineCompas(B); } }
+    if (tHud > 0.1) { tHud = 0; if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); if (j.chat) majChatHud(); if (j.surv) majSurvieHud(); majIdeal(); dessineCompas(B); } }
     if (j.jury && j.semi) $("jVolSvg").style.transform = "rotate(" + (j.semi.Z.volant * 540).toFixed(1) + "deg)";   // comme un vrai volant : 1,5 tour de chaque côté
     if (tCarte > 0.25 && ST.options.carteVisible) { tCarte = 0; dessineCarte(); }
     // penons seulement au près : ailleurs la voile se règle seule, ils ne serviraient à rien (Charles)

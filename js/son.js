@@ -73,6 +73,25 @@
       f.connect(g); g.connect(S.master);
     }
   };
+  // applaudissements à l'arrivée (Charles) : claquements de mains synthétisés une fois, rejoués ; k = 0..1 (force)
+  S.applaudir = function (k) {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx, t0 = ctx.currentTime;
+    if (S.tApplaus && t0 - S.tApplaus < 1.2) return;   // plusieurs arrivées serrées : un seul applaudissement
+    S.tApplaus = t0;
+    if (!S.bufApplaus) {
+      const sr = ctx.sampleRate, len = Math.floor(sr * 2.8), b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0);
+      for (let c = 0; c < 70; c++) {   // ~70 claquements, de plus en plus rares
+        const tc = Math.pow(Math.random(), 1.6) * 2.5, i0 = Math.floor(tc * sr), a = (0.5 + Math.random() * 0.5) * (1 - tc / 2.8), dur = Math.floor(sr * (0.012 + Math.random() * 0.012));
+        for (let i = 0; i < dur && i0 + i < len; i++) d[i0 + i] += (Math.random() * 2 - 1) * a * Math.exp(-i / (dur * 0.3));
+      }
+      S.bufApplaus = b;
+    }
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = S.bufApplaus; f.type = "bandpass"; f.frequency.value = 1700; f.Q.value = 0.7;
+    g.gain.value = 0.5 * Math.max(0.1, Math.min(1, k == null ? 1 : k));
+    src.connect(f); f.connect(g); g.connect(S.master); src.start(t0);
+  };
   // contact entre deux coques : choc sourd (bruit grave) + « toc » de coque creuse
   S.contact = function (force) {
     if (!S.actif || S.coupe) return;

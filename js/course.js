@@ -185,8 +185,34 @@
     if (C.etat === "course" && C.premierT != null && C.t > C.premierT + C.o.limite) {
       for (const Q of C.flotte) if (Q.statut === "course") { const ocs = Q.ocs && !Q.retourFait; Q.statut = ocs ? "OCS" : "DNF"; Q.evts.push({ k: "dnf", txt: ocs ? "Pas reparti après le rappel individuel (OCS)" : "Hors temps limite (DNF)" }); }
     }
+    if (C.elim && C.etat === "course") eliminer(C, ev);
     if (C.etat === "course" && C.flotte.length && C.flotte.every(Q => Q.statut !== "course")) { C.etat = "fini"; ev.push({ k: "fin" }); }
     C.pavillons = pavillons(C);
+  }
+
+  // Mode élimination (Charles) : à chaque bouée, quand tous les autres l'ont passée, le dernier sort.
+  // Quand il ne reste qu'un bateau en course après au moins une élimination, il gagne tout de suite.
+  function eliminer(C, ev) {
+    C.elimK = C.elimK || 1; C.nElim = C.nElim || 0;
+    const derniere = C.legs.length - 1;   // la dernière « leg » est l'arrivée : elle se joue normalement
+    while (C.elimK < derniere) {
+      const k = C.elimK, act = C.flotte.filter(Q => Q.statut === "course");
+      if (act.length <= 1) break;
+      const pas = act.filter(Q => Q.i <= k);
+      if (pas.length === 0) { C.elimK++; continue; }
+      if (pas.length > 1) break;
+      const Q = pas[0], l = C.legs[k], m = l && (l.m ? C.mk[l.m] : l.a ? C.mk[l.a] : null);
+      Q.statut = "ELIM"; Q.elimOrdre = ++C.nElim; Q.elimT = C.t;
+      Q.evts.push({ k: "elim", txt: "Éliminé : dernier à " + (l.type === "porte" ? "la porte" : "la bouée" + (m && m.nom ? " " + m.nom : "")) });
+      ev.push({ k: "info", txt: Q.nom + " éliminé" });
+      C.elimK++;
+    }
+    const act = C.flotte.filter(Q => Q.statut === "course");
+    if (C.nElim && act.length === 1 && !C.flotte.some(Q => Q.statut === "arrive")) {
+      const Q = act[0]; Q.statut = "arrive"; Q.arriveeT = C.t; if (C.premierT == null) C.premierT = C.t;
+      Q.evts.push({ k: "arrivee", txt: "Dernier en course : victoire !" });
+      ev.push({ k: "info", txt: Q.nom + " gagne l'élimination" });
+    }
   }
 
   // Progression d'un bateau b = { x, z, cap, v } ; P = sa fiche
@@ -294,11 +320,12 @@
     return P.i - Math.min(0.999, d / (C.o.longueur * 1.3));
   }
   function classement(C) {
-    const rang = P => P.statut === "arrive" && !P.dsq ? 0 : P.statut === "course" ? 1 : 2;
+    const rang = P => P.statut === "arrive" && !P.dsq ? 0 : P.statut === "course" ? 1 : P.statut === "ELIM" ? 1.5 : 2;
     return C.flotte.slice().sort((a, b) => {
       const ra = rang(a), rb = rang(b);
       if (ra !== rb) return ra - rb;
       if (ra === 0) return a.arriveeT - b.arriveeT;
+      if (ra === 1.5) return b.elimOrdre - a.elimOrdre;   // éliminé plus tard = mieux classé
       return (b.progres || 0) - (a.progres || 0);
     });
   }
@@ -308,10 +335,31 @@
     let place = 0;
     for (const P of classement(C)) {
       if (P.statut === "arrive" && !P.dsq) { place++; res[P.id] = { place, pts: place, code: "" }; }
+      else if (P.statut === "ELIM") { place++; res[P.id] = { place, pts: place, code: "ELIM" }; }
       else res[P.id] = { place: null, pts: n + 1, code: P.dsq ? (P.codeDSQ || "DSQ") : P.statut === "course" ? (P.ocs ? "OCS" : "DNF") : P.statut };
     }
     return res;
   }
 
-  ILCA.course = { creer, inscrire, maj, majBateau, cible, legNom, cote, croise, classement, points, mouiller, dansTriangle };
+  // Team race : somme des places de chaque équipe (Charles) ; la plus petite gagne.
+  // Égalité : gagne l'équipe qui n'a PAS eu la première place (règle de team race, annexe D).
+  // equipeDe(id) → "A" | "B" ; pts = points(C) ou, pendant la course, le classement provisoire.
+  function scoreEquipes(C, pts, equipeDe) {
+    const r = { A: { places: [], total: 0 }, B: { places: [], total: 0 }, gagnant: null };
+    let premier = null;
+    for (const P of C.flotte) {
+      const e = equipeDe(P.id); if (!r[e]) continue;
+      const v = pts[P.id] ? pts[P.id].pts : C.flotte.length + 1;
+      r[e].places.push(v); r[e].total += v;
+      if (v === 1) premier = e;
+    }
+    r.A.places.sort((a, b) => a - b); r.B.places.sort((a, b) => a - b);
+    r.gagnant = r.A.total < r.B.total ? "A" : r.B.total < r.A.total ? "B" : premier ? (premier === "A" ? "B" : "A") : null;
+    return r;
+  }
+  function pointsProvisoires(C) {   // pendant la course : place actuelle de chacun
+    const res = {}; classement(C).forEach((P, i) => res[P.id] = { pts: i + 1 }); return res;
+  }
+
+  ILCA.course = { creer, inscrire, maj, majBateau, cible, legNom, cote, croise, classement, points, mouiller, dansTriangle, scoreEquipes, pointsProvisoires };
 })(typeof window !== "undefined" ? window : globalThis);

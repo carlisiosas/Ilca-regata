@@ -177,3 +177,14 @@ ILCA.physique = {
 
 // Volumes des sons d'eau (0 = coupé). Charles 20/12 : le son de l'eau était horrible → doux et bas.
 ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35 };
+// Modes drôles (Charles 20/12) :
+// chat et souris : la souris gagne si elle tient `duree` s ; le chat attrape à moins de `rayonPrise` m ;
+//   on reste dans un cercle de `zone` m autour du départ ; les souris ont `avance` s d'avance ; puis on inverse les rôles.
+// élimination : à chaque bouée, le dernier qui passe est éliminé.
+// survie : le vent part de `depart` nds et monte de `pas` nd toutes les `intervalle` s (jusqu'à `max`) ; le dernier non dessalé gagne.
+//   On reste dans un cercle de `zone` m (plus de `sortie` s dehors = éliminé) : il faut tourner, donc virer et empanner dans la brise.
+ILCA.modesFun = {
+  chat: { bots: 3, duree: 180, rayonPrise: 7, zone: 400, avance: 10, pause: 7 },
+  elim: { minRestants: 1 },
+  survie: { depart: 14, pas: 1, intervalle: 20, max: 50, zone: 350, sortie: 10 }
+};

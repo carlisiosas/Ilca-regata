@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   const T = s => ILCA.t(s), TR = s => ILCA.tr(s);
   const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code", "m_bienv"];
-  const TITRES = { multi: "Salon privé", regate: "Compétition", champ: "Championnat", chrono: "Entraînement", libre: "Navigation libre", "entr-depart": "Entraînement : départs", "entr-virement": "Entraînement : virements", "entr-bouee": "Entraînement : bouées" };
+  const TITRES = { multi: "Salon privé", regate: "Compétition", chat: "Chat et souris", survie: "Survie", champ: "Championnat", chrono: "Entraînement", libre: "Navigation libre", "entr-depart": "Entraînement : départs", "entr-virement": "Entraînement : virements", "entr-bouee": "Entraînement : bouées" };
   let menuPrec = "m_accueil", modePrep = "regate", cfgCourant = null;
   const C = ST.course;
   const fmtDir = d => String(Math.round(((d % 360) + 360) % 360)).padStart(3, "0") + "°";
@@ -239,6 +239,19 @@
     $("blocParcours").hidden = !["regate", "champ", "chrono", "multi"].includes(mode);
     $("blocFlotte").hidden = !["regate", "champ", "entr-depart", "multi"].includes(mode);
     $("blocChamp").hidden = mode !== "champ";
+    // team race (Charles) : 2v2, 3v3 ou 4v4, somme des places ; en solo tes équipiers sont des bots
+    // modes drôles (Charles) : chat et souris, élimination (le dernier à chaque bouée sort), survie (le vent monte)
+    $("blocEquipes").hidden = mode !== "regate" && mode !== "multi";
+    { const el = $("p_format"), opts = [...el.options];
+      opts.forEach(o => o.hidden = mode === "multi" && ["chat", "survie"].includes(o.value) && !ILCA.modesMulti?.[o.value]);
+      if (!C.format || (opts.find(o => o.value === C.format) || {}).hidden) C.format = "flotte";
+      const maj = () => {
+        C.equipes = /^team/.test(C.format) ? +C.format.slice(4) : 0;
+        $("p_flotte").closest("label").hidden = mode === "regate" && (C.equipes > 0 || C.format === "chat");
+        $("blocManches").hidden = (mode !== "regate" && mode !== "multi") || ["chat", "survie"].includes(C.format);
+        ST.sauver();
+      };
+      el.value = C.format; el.onchange = e => { C.format = e.target.value; maj(); }; setTimeout(maj, 0); }
     // régate en plusieurs manches enchaînées sur l'eau (Charles : 3 manches, 2 min entre deux par défaut)
     $("blocManches").hidden = mode !== "regate" && mode !== "multi";
     [["manchesEau", 3], ["pauseManches", 120]].forEach(([k, d]) => { const el = $("p_" + k); if (C[k] == null) C[k] = d; el.value = String(C[k]); el.onchange = e => { C[k] = +e.target.value; ST.sauver(); }; });
@@ -250,6 +263,8 @@
   $("bPartir2").onclick = () => $("bPartir").click();
   $("bPartir").onclick = () => {
     const cfg = Object.assign({}, C, { mode: modePrep, serie: C.serie || ST.profil.serie });
+    if (modePrep === "regate" && (C.format === "chat" || C.format === "survie")) cfg.mode = C.format;
+    if (["regate", "multi"].includes(modePrep)) { cfg.jeu = ["elim", "survie", "chat"].includes(C.format) ? C.format : ""; if (cfg.jeu) cfg.manchesEau = 1; }
     if (modePrep === "multi") { multi(() => ILCA.reseau.envoyer({ t: "creer", cfg: Object.assign({}, cfg, { bots: Math.max(0, Math.min(9, C.botsMulti != null ? C.botsMulti : 3)) }) })); return; }
     if (modePrep === "champ") {
       if (!ST.champ || ST.champ.manches.length >= ST.champ.nb) nouveauChamp(+$("p_manches").value);
@@ -408,7 +423,7 @@
   function options() {
     const o = ST.options;
     $("o_regl").value = o.regl; $("o_mode").value = o.mode; $("o_son").checked = o.son; $("o_vib").checked = o.vibrations;
-    $("o_classt").checked = o.classementVisible; $("o_calib").checked = o.calib; $("o_langue").value = ST.profil.langue;
+    $("o_classt").checked = o.classementVisible; $("o_calib").checked = o.calib; $("o_sansHud").checked = !!o.sansHud; $("o_langue").value = ST.profil.langue;
     seg("o_theme", o.theme || "auto", v => { o.theme = v; appliquerTheme(); ST.sauver(); });
     dessinePolaire();
     montrer("m_options");
@@ -417,11 +432,12 @@
     document.body.classList.toggle("expert", ST.options.mode === "expert");
     document.body.classList.toggle("calib", !!ST.options.calib);
     document.body.classList.toggle("manuel", ST.options.regl === "manuel");
+    document.body.classList.toggle("sansHud", !!ST.options.sansHud);   // compas et penons seulement (Charles)
   }
   $("bOptionsOk").onclick = () => {
     const o = ST.options;
     o.regl = $("o_regl").value; o.mode = $("o_mode").value; o.mer = "fft"; o.son = $("o_son").checked; o.vibrations = $("o_vib").checked;
-    o.classementVisible = $("o_classt").checked; o.calib = $("o_calib").checked;
+    o.classementVisible = $("o_classt").checked; o.calib = $("o_calib").checked; o.sansHud = $("o_sansHud").checked;
     const lg = $("o_langue").value, chg = lg !== ST.profil.langue; ST.profil.langue = lg;
     ST.sauver(); majModes(); Pt.majSon(); if (chg) appliquerLangue();
     const J = Pt.J; if (J) $("classt").hidden = !(J.flotte.length > 1 && o.classementVisible);
@@ -446,9 +462,15 @@
   // ---------------- Résultats ----------------
   function ligneBateau(j, id) { const e = j.parId[id]; return `${e.nation} ${e.numero}`; }
   function resultats(j) {
-    const C = j.C, pts = j.resultat, P = j.moi.P, r = pts.moi;
+    const C = j.C, pts = j.resultat || {}, P = j.moi.P, r = pts.moi;
     let h = "";
-    if (j.mode === "chrono") {
+    if (j.surv) {   // Survie : ordre inverse des dessalages, vent et temps tenus
+      const R = j.survRes || [], m = R.find(x => x.id === "moi"), nom = id => { const e = id === "moi" ? j.moi : j.parId[id]; return e ? e.nom : id; };
+      $("resTitre").textContent = T("Survie");
+      if (m) h += `<p><b>${m.place === 1 && R.length > 1 ? T("Tu gagnes la Survie !") : T("Tu finis") + " " + m.place + (m.place === 1 ? T("er") : T("e")) + " / " + R.length}</b> · ${T("tenu jusqu'à")} ${m.force} ${T("nds")} (${Pt.fmtT1(m.t)})</p>`;
+      h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th><th>${T("Vent")}</th><th>${T("Temps")}</th><th></th></tr>` +
+        R.map(x => `<tr class="${x.id === "moi" ? "moi" : ""}"><td>${x.place}</td><td>${ligneBateau(j, x.id)}</td><td>${nom(x.id)}</td><td>${x.force} ${T("nds")}</td><td>${Pt.fmtT1(x.t)}</td><td>${x.gagne ? "" : T(x.pourquoi === "zone" ? "Hors zone" : "Dessalé")}</td></tr>`).join("") + "</table>";
+    } else if (j.mode === "chrono") {
       $("resTitre").textContent = T("Contre-la-montre");
       if (P.statut === "arrive" && !P.dsq) {
         h += `<p><b>${T("Temps")} : ${Pt.fmtT1(P.arriveeT)}</b> · ${j.nouveauRecord ? T("Nouveau record sur ce parcours !") : T("Record") + " : " + Pt.fmtT1(j.ancienRecord) + " (+" + (P.arriveeT - j.ancienRecord).toFixed(1) + " s)"}</p>`;
@@ -472,6 +494,12 @@
               l.p.map((v, i) => { const t = (l.codes[i] || v); if (barre && v === pire) { barre = false; return `<td>(${t})</td>`; } return `<td>${t}</td>`; }).join("") + `<td><b>${l.net}</b></td></tr>`;
           }).join("") + "</table>";
         h += `<h2>${T("Manche")} ${nm}</h2>`;
+      }
+      if (j.equipes) {   // team race : total de chaque équipe, la plus petite somme gagne
+        const sc = ILCA.course.scoreEquipes(C, pts, j.equipeDe), CE = ILCA.couleursEquipes, en = ST.profil.langue === "en";
+        const nomE = k => en ? CE[k].nomEn : CE[k].nom, me = j.moi.equipe || "A";
+        h += `<p><b>${sc.gagnant ? (sc.gagnant === me ? T("Ton équipe gagne !") : T("Ton équipe perd.")) : T("Égalité")}</b></p><div class="eqRes">` +
+          ["A", "B"].map(k => `<div class="${sc.gagnant === k ? "gagne" : ""}" style="background:${CE[k].ui}"><b>${sc[k].total}</b>${nomE(k)} · ${sc[k].places.join(" + ")}</div>`).join("") + "</div>";
       }
       h += `<p><b>${r.place ? T("Tu finis") + " " + r.place + (r.place === 1 ? T("er") : T("e")) + " / " + C.flotte.length : T("Tu es classé") + " " + r.code}</b>${C.pavO ? " · " + T("pavillon O") : ""}</p>`;
       h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th><th>${T("Temps")}</th><th>${T("Écart")}</th><th>${T("Points")}</th></tr>` +
@@ -563,7 +591,7 @@
     else if (m.prive && !chef) info += "<br>" + T("Le créateur du salon lance la course.");
     $("salonInfo").innerHTML = info;
     const L = ILCA.lieux[m.cfg.lieu];
-    $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive && m.cfg.manchesEau > 1 ? " · " + m.cfg.manchesEau + " " + T("Manches").toLowerCase() : "") + (m.prive ? " · " + lienSalon(m.code) : "");
+    $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive && !m.cfg.equipes ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive && m.cfg.equipes ? " · " + T("Team race " + m.cfg.equipes + " contre " + m.cfg.equipes) : "") + (m.cfg.jeu === "elim" ? " · " + T("Élimination") : "") + (m.prive && m.cfg.manchesEau > 1 ? " · " + m.cfg.manchesEau + " " + T("Manches").toLowerCase() : "") + (m.prive ? " · " + lienSalon(m.code) : "");
     // invitation : QR code + partage (feuille de partage de l'iPhone, sinon copie du lien)
     $("salonInvite").hidden = !m.prive || enCourse;
     if (m.prive && $("salonQR").dataset.code !== m.code) {
@@ -580,6 +608,14 @@
       d.innerHTML = `<span class="pt ${p.connecte ? "on" : ""}"></span><span class="n"><b></b> <small></small></span>`;
       d.querySelector("b").textContent = p.pseudo + (p.id === N.id ? " (" + T("toi") + ")" : "") + (p.id === m.createur && m.prive ? " · " + T("créateur") : "");
       d.querySelector("small").textContent = p.nation + " " + p.numero;
+      if (m.prive && m.cfg.equipes) {   // team race : choix de l'équipe (auto, bleus, rouges)
+        const CE = ILCA.couleursEquipes, en = ST.profil.langue === "en", eb = document.createElement("button");
+        eb.textContent = p.equipe ? (en ? CE[p.equipe].nomEn : CE[p.equipe].nom) : T("Équipe") + " auto";
+        if (p.equipe) { eb.style.background = CE[p.equipe].ui; eb.style.color = "#fff"; }
+        eb.disabled = p.id !== N.id || enCourse;
+        eb.onclick = () => N.envoyer({ t: "equipe", e: p.equipe == null ? "A" : p.equipe === "A" ? "B" : null });
+        d.appendChild(eb);
+      }
       if (m.prive && !enCourse && (chef || p.id === N.id)) {
         const b = document.createElement("button"); b.textContent = T("Jury"); b.classList.toggle("on", p.jury); b.title = T("Ce joueur ne court pas : il pilote le semi-rigide du jury, montre les drapeaux et juge les réclamations");
         b.onclick = () => N.envoyer({ t: "jury", id: p.id, on: !p.jury }); d.appendChild(b);

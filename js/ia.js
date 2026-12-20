@@ -62,6 +62,12 @@
     let cible = null;            // TWA visé (signé) ou cap visé
     let capVise = null;
 
+    // ---- but imposé par un mode de jeu (chat et souris : poursuivre ou fuir)
+    if (I.but) {
+      const pt = I.but();
+      if (pt) { const r = versPoint(I, b, pt, vent, ang, t); return finir(I, b, inp, r.cible != null ? r.cible : null, r.capVise != null ? r.capVise : null, dt, ctx); }
+    }
+
     // ---- après l'arrivée : on choque et on s'écarte
     if (!P || P.statut !== "course") {
       I.apresArrivee += dt;

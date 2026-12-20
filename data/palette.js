@@ -128,5 +128,10 @@
   ILCA.etalonnage = { chaud: "#FFB26B", froid: "#4F7DB0", force: 0.10, vignette: 0.20, vignetteCouleur: "#000000" };
   ILCA.palettes.manche.etalonnage = { chaud: "#F2D6A8", froid: "#4E7F86", force: 0.08, vignette: 0.24 };
   ILCA.palettes.mediterranee.etalonnage = { chaud: "#FFB060", froid: "#3F86B8", force: 0.11, vignette: 0.18 };
+  // Team race : couleurs des deux équipes (gilets, classement, résultats)
+  ILCA.couleursEquipes = {
+    A: { nom: "Bleus", nomEn: "Blue", gilet: "#1d58b0", ui: "#2E6BD6" },
+    B: { nom: "Rouges", nomEn: "Red", gilet: "#d8342b", ui: "#E0483E" }
+  };
   ILCA.palette = function (cle) { return ILCA.palettes[cle] || ILCA.palettes.atlantique; };
 })(typeof window !== "undefined" ? window : globalThis);

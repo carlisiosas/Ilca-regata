@@ -240,7 +240,7 @@
     $("blocFlotte").hidden = !["regate", "champ", "entr-depart", "multi"].includes(mode);
     $("blocChamp").hidden = mode !== "champ";
     // régate en plusieurs manches enchaînées sur l'eau (Charles : 3 manches, 2 min entre deux par défaut)
-    $("blocManches").hidden = mode !== "regate";
+    $("blocManches").hidden = mode !== "regate" && mode !== "multi";
     [["manchesEau", 3], ["pauseManches", 120]].forEach(([k, d]) => { const el = $("p_" + k); if (C[k] == null) C[k] = d; el.value = String(C[k]); el.onchange = e => { C[k] = +e.target.value; ST.sauver(); }; });
     $("prepNote").textContent = mode === "chrono" ? (() => { const r = ST.record(ST.cleParcours(Object.assign({}, C, { serie: C.serie || ST.profil.serie }))); return r ? T("Record sur ce parcours") + " : " + Pt.fmtT1(r.t) : T("Pas encore de record sur ce parcours."); })() : "";
     prevision();
@@ -563,7 +563,7 @@
     else if (m.prive && !chef) info += "<br>" + T("Le créateur du salon lance la course.");
     $("salonInfo").innerHTML = info;
     const L = ILCA.lieux[m.cfg.lieu];
-    $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive ? " · " + lienSalon(m.code) : "");
+    $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive && m.cfg.manchesEau > 1 ? " · " + m.cfg.manchesEau + " " + T("Manches").toLowerCase() : "") + (m.prive ? " · " + lienSalon(m.code) : "");
     // invitation : QR code + partage (feuille de partage de l'iPhone, sinon copie du lien)
     $("salonInvite").hidden = !m.prive || enCourse;
     if (m.prive && $("salonQR").dataset.code !== m.code) {

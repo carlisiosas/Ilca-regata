@@ -18,6 +18,7 @@
   // cfg = copie de ST.course + mode ; reel = conditions réelles (ou null)
   // ---------------------------------------------------------------
   function construire(cfg, reel) {
+    { const en = document.getElementById("entracte"); if (en) en.hidden = true; }   // entracte de la régate précédente
     const base = ILCA.lieux[cfg.lieu] || ILCA.lieux.garda;
     const lieu = Object.assign({}, base);
     if (reel && reel.maree && base.maree) lieu.maree = Object.assign({}, base.maree, reel.maree, { courantMax: base.maree.courantMax * Math.min(2, reel.maree.marnage / base.maree.marnage) });
@@ -133,6 +134,7 @@
     $("entrS").hidden = !j.mode.startsWith("entr");
     $("entrS").innerHTML = j.mode.startsWith("entr") ? T(j.mode === "entr-depart" ? "Mesures au coup de canon : distance à la ligne, vitesse, place sur la ligne." : j.mode === "entr-virement" ? "Vire ou empanne : le jeu mesure la vitesse perdue et les mètres perdus." : "Passages de bouées chronométrés dans le rayon de 25 m.") : "";
     $("bTours").hidden = true; $("bProt").hidden = true; $("hails").hidden = true; $("bSpect").hidden = true;
+    $("bTalkie").hidden = !(cfg.mode === "multi" && window.MediaRecorder && navigator.mediaDevices);
     majQuick(); cBarre.place(0);
     fondCle = "";
     return j;
@@ -270,6 +272,8 @@
     if (k === "KeyQ" && !e.repeat) pompeDemande = true;
     if (k === "KeyF" && !e.repeat) surfDemande = true;
     if (k === "KeyX" && !e.repeat) protester();
+    if (k === "KeyE" && !e.repeat) $("hails").hidden = !$("hails").hidden;
+    if (!$("hails").hidden && /^Digit[1-8]$/.test(k)) { $("hails").hidden = true; emote(Object.keys(EMOTES)[+k.slice(5) - 1]); }
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Enter"].includes(k)) e.preventDefault();
   });
   addEventListener("keyup", e => { keys[e.code] = false; });
@@ -423,12 +427,84 @@
     cacheVmg.set(k, best); return best;
   }
   $("bProt").addEventListener("pointerdown", e => { e.preventDefault(); protester(); });
-  $("bHail").onclick = () => { $("hails").hidden = !$("hails").hidden; };
-  document.querySelectorAll("#hails button").forEach(b => b.onclick = () => {
-    $("hails").hidden = true; if (!J) return;
-    const k = b.dataset.h; toast(T("Toi") + " : " + b.textContent);
+  // Roue de 8 emotes (voile + drôles) : bulle au-dessus du bateau, envoyée aux autres en multi
+  const EMOTES = { tribord: "Tribord !", eau: "De l'eau !", lofe: "Lofe !", protest: "Protest !", merci: "Merci", bravo: "Bien joué", facile: "Trop facile", oups: "Oups…" };
+  let tEmote = 0;
+  function emote(k) {
+    if (!J || !EMOTES[k]) return;
+    const now = performance.now(); if (now - tEmote < 1200) return; tEmote = now;
+    bulle("moi", k);
+    if (J.multi && ILCA.reseau) ILCA.reseau.envoyer({ t: "emote", k });
     if (k === "protest") protester();
-  });
+  }
+  const bulles = [];
+  function bulle(id, k, sousTitre) {
+    const j = J; if (!j) return;
+    const e = id === "moi" ? j.moi : j.parId[id]; if (!e || !e.s) return;
+    let b = bulles.find(x => x.id === id);
+    if (!b) { const el = document.createElement("div"); el.className = "b"; $("bulles").appendChild(el); b = { id, el }; bulles.push(b); }
+    b.el.innerHTML = ""; b.el.textContent = k === "…" ? "• • •" : T(EMOTES[k] || k);
+    if (id !== "moi" || sousTitre) { const sm = document.createElement("small"); sm.textContent = sousTitre || ((e.numero || "") + " " + (e.nom || "")).trim(); b.el.appendChild(sm); }
+    b.e = e; b.debut = performance.now(); b.fin = b.debut + (window.__TEST ? 90000 : 2600);
+    if (id !== "moi") vibrer(20);
+  }
+  const vB = new THREE.Vector3();
+  function majBulles() {
+    if (!bulles.length) return;
+    const now = performance.now(), W = innerWidth, H = innerHeight;
+    for (let i = bulles.length - 1; i >= 0; i--) {
+      const b = bulles[i];
+      if (now > b.fin || !J || (b.e !== J.moi && !J.flotte.includes(b.e))) { b.el.remove(); bulles.splice(i, 1); continue; }
+      if (b.e === J.moi && ST.options.vue !== 2) vB.set(0.12, 0.42, 0);   // ma bulle : à côté de mon bateau, sous le HUD du haut
+      else vB.set(b.e.s.x, 5.5, b.e.s.z).project(R.cam);
+      const vis = vB.z < 1 && Math.abs(vB.x) < 1.1;
+      b.el.style.display = vis ? "" : "none";
+      const y = Math.max(-0.9, Math.min(0.5, vB.y));   // caméra basse et proche : la bulle reste sous le HUD du haut
+      if (vis) {
+        b.el.style.left = ((vB.x * 0.5 + 0.5) * W).toFixed(1) + "px"; b.el.style.top = ((-y * 0.5 + 0.5) * H).toFixed(1) + "px";
+        const a = now - b.debut, k = a < 350 ? 1 - Math.pow(1 - a / 350, 3) : 1;   // petite apparition, et fondu à la fin
+        b.el.style.scale = (0.6 + 0.4 * k).toFixed(3); b.el.style.opacity = Math.min(1, (b.fin - now) / 300).toFixed(2);
+      }
+    }
+  }
+  // Talkie (multi) : maintenir le bouton pour parler, 5 s au plus ; en équipe, seulement aux équipiers
+  const TK = { rec: null, morceaux: [], t0: 0, h: null };
+  function talkieTypes() {
+    const T2 = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"];
+    return window.MediaRecorder ? T2.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "" : null;
+  }
+  async function talkieDebut() {
+    if (!J || !J.multi || TK.rec || talkieTypes() === null) return;
+    try {
+      TK.flux = TK.flux || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    } catch (e) { toast(T("Micro refusé")); return; }
+    const type = talkieTypes();
+    const rec = new MediaRecorder(TK.flux, Object.assign({ audioBitsPerSecond: 16000 }, type ? { mimeType: type } : {}));
+    TK.rec = rec; TK.morceaux = []; TK.t0 = performance.now();
+    rec.ondataavailable = e => { if (e.data && e.data.size) TK.morceaux.push(e.data); };
+    rec.onstop = () => {
+      const blob = new Blob(TK.morceaux, { type: rec.mimeType || type || "audio/webm" }); TK.rec = null;
+      $("bTalkie").classList.remove("on"); clearInterval(TK.h);
+      if (performance.now() - TK.t0 < 350 || blob.size > 44000) return;   // appui trop court, ou trop lourd
+      const fr = new FileReader();
+      fr.onload = () => ILCA.reseau.envoyer({ t: "talkie", a: fr.result });
+      fr.readAsDataURL(blob);
+    };
+    rec.start(); $("bTalkie").classList.add("on"); bulle("moi", "…");
+    const maj = () => { const r = Math.max(0, 5 - (performance.now() - TK.t0) / 1000); $("bTalkie").dataset.reste = r.toFixed(0) + " s"; if (r <= 0) talkieFin(); };
+    maj(); TK.h = setInterval(maj, 200);
+  }
+  function talkieFin() { if (TK.rec && TK.rec.state === "recording") TK.rec.stop(); }
+  function talkieRecu(m) {
+    if (!J || typeof m.a !== "string" || !/^data:audio\//.test(m.a)) return;
+    const id = J.idLocal(m.id); bulle(id, "…", T("parle"));
+    const a = new Audio(m.a); a.volume = 1; a.play().catch(() => {});
+  }
+  $("bTalkie").addEventListener("pointerdown", e => { e.preventDefault(); talkieDebut(); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(ev => $("bTalkie").addEventListener(ev, talkieFin));
+  $("bHail").onclick = () => { $("hails").hidden = !$("hails").hidden; };
+  $("hails").addEventListener("pointerdown", e => { if (e.target === $("hails")) $("hails").hidden = true; });
+  document.querySelectorAll("#hails button").forEach(b => b.onclick = () => { $("hails").hidden = true; emote(b.dataset.h); });
 
   // ---------------------------------------------------------------
   // Panneau Voile (réglages manuels)
@@ -748,7 +824,27 @@
       if (p.s !== B) continue;
       j.hails[e.id] = j.t;
       hailIn(e.numero + " : " + T(p.regle === "10" ? "Tribord !" : p.regle === "11" ? "Lofe ! Lofe !" : p.regle === "18" ? "De l'eau !" : "Attention !"));
+      bulle(e.id, p.regle === "10" ? "tribord" : p.regle === "11" ? "lofe" : p.regle === "18" ? "eau" : "tribord");
     }
+    chambrer(j);
+  }
+  // Les bots chambrent (Charles) : un bot qui dessale, qui finit devant toi, ou qui te voit dessaler ou gagner
+  function chambrer(j) {
+    if (j.multi) return;
+    const B = j.moi.s, P = j.moi.P, r = j.rnd;
+    for (const e of j.flotte) {
+      if (!e.I) continue;
+      const d = Math.hypot(e.s.x - B.x, e.s.z - B.z), ch = !!e.s.chavire, fini = e.P && e.P.statut === "arrive";
+      if (ch && !e._ch && d < 150 && r() < 0.5) bulle(e.id, "oups");
+      if (fini && !e._fini && P && P.statut === "course" && d < 200 && r() < 0.35) bulle(e.id, "facile");
+      e._ch = ch; e._fini = fini;
+    }
+    const proche = () => j.flotte.filter(e => e.I && Math.hypot(e.s.x - B.x, e.s.z - B.z) < 60).sort(() => r() - 0.5)[0];
+    if (B.chavire && !j._chMoi && r() < 0.6) { const e = proche(); if (e) bulle(e.id, r() < 0.5 ? "facile" : "oups"); }
+    j._chMoi = !!B.chavire;
+    const gagne = P && P.statut === "arrive" && !P.dsq && j.flotte.every(e => e === j.moi || !e.P || e.P.statut !== "arrive" || e.P.arriveeT >= P.arriveeT);
+    if (gagne && !j._gagneMoi) { const e = proche(); if (e) bulle(e.id, "bravo"); }
+    j._gagneMoi = gagne;
   }
 
   // ---------------------------------------------------------------
@@ -855,6 +951,8 @@
     N.sur("penalite", m => { if (!ok() || !J.moi.P) return; J.moi.P.penalite += m.n; J.moi.P.cumCap = 0; ILCA.son.sifflet(2); vibrer([40, 60, 40]); bandeau(TR(m.txt)); });
     N.sur("jury", m => { if (!ok()) return; J.juryTxt.push(`<div class="jury">${TR(m.txt)}</div>`); if (J.idLocal(m.par) === "moi" || J.idLocal(m.contre) === "moi") { ILCA.son.sifflet(m.sanction ? 2 : 1); bandeau(T("Jury") + " · " + TR(m.txt), "info"); } });
     N.sur("hail", m => { if (ok()) hailIn(TR(m.txt)); });
+    N.sur("emote", m => { if (ok() && m.id !== N.id) bulle(J.idLocal(m.id), m.k); });
+    N.sur("talkie", m => { if (ok() && m.id !== N.id) talkieRecu(m); });
     N.sur("evt", m => { if (ok() && (m.k === "info" || m.k === "dnf")) bandeau(TR(m.txt), "info"); });
     N.sur("aJuger", m => { if (ok()) ILCA.ui.aJuger(m); });
     N.sur("sono", m => { if (ok()) jouerSono(m); });
@@ -882,6 +980,15 @@
     j.resultat = pts;
     const r = pts.moi || {};
     if (!j.jury) ST.ajouterHisto({ d: Date.now(), mode: "multi", lieu: j.cfg.lieu, place: r.place, code: r.code, n: C.flotte.length, t: j.moi.P && j.moi.P.arriveeT });
+    // régate en plusieurs manches : classement général envoyé par le serveur
+    if (m.general) { j.general = m.general.map(l => Object.assign({}, l, { id: j.idLocal(l.id) })); j.serieM = Array.from({ length: m.nM }); }
+    if (m.entracte) {   // le serveur relance tout seul : on reste sur l'eau avec le compte à rebours
+      const E = m.entracte;
+      j.entracte = { tDepart: j.t + E.dans, proc: 0, n: E.n, nbM: E.nbM, multi: true };
+      ILCA.son.corne(1);
+      bandeau(T("Manche") + " " + (E.n - 1) + " : " + (r.place ? r.place + (r.place === 1 ? T("er") : T("e")) : r.code || "–") + " · " + T("le comité relance bientôt"), "info");
+      majEntracte(j); return;
+    }
     ILCA.ui.resultats(j);
   }
   function finDeCourse() {
@@ -937,7 +1044,7 @@
     const E = j.entracte, el = $("entracte");
     if (!E) { el.hidden = true; return; }
     const reste = Math.max(0, E.tDepart - j.t);
-    if (reste <= E.proc + 0.5) {   // signal d'attention : nouvelle procédure, même zone, face au vent du moment
+    if (!E.multi && reste <= E.proc + 0.5) {   // signal d'attention : nouvelle procédure, même zone, face au vent du moment
       j.entracte = null; j.attenteFin = false; el.hidden = true;
       nouvelleProcedure(true);
       bandeau(T("Manche") + " " + E.n + " / " + E.nbM + " : " + T("signal d'attention"), "info");
@@ -1427,6 +1534,7 @@
       if (R.cibleG) R.marquerCible(null);
     }
     // remorques (multijoueur) : semi-rigide → 1er bateau → 2e…
+    majBulles();
     if (j.multi && (j.remorques || R.cordeL)) {
       const L = [], N = ILCA.reseau;
       for (const par in (j.remorques || {})) {

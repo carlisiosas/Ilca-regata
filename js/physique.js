@@ -24,11 +24,19 @@
     const hs = h0 * (1 - (1 - (P.clapotSousHoule != null ? P.clapotSousHoule : 0.45)) * u * u * (3 - 2 * u));
     if (hs > 0.01) {
       const Lp = 8 + 14 * hs;                       // longueur du clapot [H]
-      const def = [[1, 0, .45], [0.75, 14, .32], [1.3, -11, .30], [0.55, 24, .16], [0.9, -19, .22], [0.4, -30, .10]];   // directions resserrées autour du vent
+      // Les vagues vont par GROUPES (Charles : elles ne s'enchaînent pas toutes pareilles, elles se forment, grossissent,
+      // déferlent et meurent) : deux composantes de longueurs voisines qui battent ensemble = un paquet de 6-8 vagues
+      // qui avance à la moitié de la vitesse des crêtes ; chaque crête naît à l'arrière du paquet, grossit au milieu
+      // (c'est là qu'elle casse) et s'efface à l'avant. Directions resserrées autour du vent.
+      const def = [[1, 0, .40], [0.87, 6, .36], [0.66, 15, .24], [0.58, 9, .21], [1.25, -12, .22], [0.45, -24, .10]];
       const norm = Math.sqrt(def.reduce((s, d) => s + d[2] * d[2], 0));
       def.forEach(([l, da, f], i) => comps.push(Object.assign(onde(Lp * l, etat.ventDir + da, hs / 2 * f / norm * 1.25, 0.75, i * 1.7), { type: "clapot" })));
     }
-    if ((etat.houle || 0) > 0.01) comps.push(Object.assign(onde(etat.houleLongueur || 60, etat.houleDir != null ? etat.houleDir : etat.ventDir + 20, etat.houle / 2, 0.25, 0.3), { type: "houle" }));
+    if ((etat.houle || 0) > 0.01) {   // houle aussi en séries (les « séries de 7 ») : deux longueurs voisines
+      const Lh = etat.houleLongueur || 60, dh = etat.houleDir != null ? etat.houleDir : etat.ventDir + 20;
+      comps.push(Object.assign(onde(Lh, dh, etat.houle / 2 * 0.71, 0.25, 0.3), { type: "houle" }));
+      comps.push(Object.assign(onde(Lh * 0.88, dh + 4, etat.houle / 2 * 0.71, 0.25, 2.1), { type: "houle" }));
+    }
     return comps;
   }
   function onde(L, dirFrom, a, Q, ph0) {
@@ -429,7 +437,10 @@
     const pMax = (P.vaguePerteMax != null ? P.vaguePerteMax : 99) * KN;   // perte maximale due aux vagues (Charles : 0,4 nd)
     const kV = vt > 0.3 ? Math.min(clamp((B.v / vt - vMinV) / 0.25, 0, 1), clamp((B.v - Math.max(vt, B.vtL) + pMax) / (pMax * 0.5), 0, 1)) : 1;
     const fGrav = m * g * Math.sin(B.pente) * P.effetPenteVague * fPente;
-    F -= fGrav > 0 ? fGrav * kV : fGrav;
+    // descente : sans surf, la vague rend ce que la montée a pris (moyenne = polaire, Charles 20/12) ; au surf la pente porte à fond
+    const kD0 = P.penteDescente != null ? P.penteDescente + ((P.surfPente != null ? P.surfPente : 1) - P.penteDescente) * B.surf : 1;
+    const kD = 1 - (1 - kD0) * clamp((Math.abs(TWA) - 90) / 30, 0, 1);
+    F -= fGrav > 0 ? fGrav * kV : fGrav * kD;
     const pr = Math.max(0, tangage);
     const choc = P.chocVague * m * Math.max(0, B.v) * pr * (1 + 3 * pr) * (1 + 0.4 * Rg.position) * kV;
     F -= choc;

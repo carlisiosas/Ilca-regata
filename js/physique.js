@@ -349,7 +349,16 @@
     } else {
       const thC = B.redresse > 0 ? 0 : B.chavire * 82 * D2R;
       B.th += (thC - B.th) * Math.min(1, dt * (B.redresse > 0 ? 1.2 : 2.5)); B.thd = 0;
-      if (B.redresse > 0) { B.redresse -= dt; if (B.redresse <= 0) { B.chavire = 0; B.redresse = 0; B.th = 0; B.ecoute = 0.35; B.bras = 0.3; } }
+      // dessalé, le gréement couché dans l'eau freine comme une ancre : la coque pivote et se met en travers, mât au vent.
+      // En se relevant le bateau finit au travers / bon plein, voile qui faseye (comme en vrai). On ne se relève donc jamais
+      // plein vent arrière avec toute la toile et sans vitesse : sinon, dans la brise, ça redessale aussitôt, en boucle (Charles).
+      const twaR = -(B.coteBome || 1) * (P.redressageTwa != null ? P.redressageTwa : 70);
+      const errR = wrap180(((twd - twaR * D2R) - B.cap) * R2D), vr = (B.redresse > 0 ? (P.redressageRotation || 35) : (P.chavirageRotation || 8)) * dt;
+      B.cap += clamp(errR, -vr, vr) * D2R; B.omega = 0;
+      if (B.redresse > 0) { B.redresse -= dt; if (B.redresse <= 0) {
+        B.chavire = 0; B.redresse = 0; B.th = 0; B.thd = 0; B.bras = 0.3;
+        B.ecoute = 0; B.tMainEcoute = B.t - 2.5 + (P.redressageReprise || 1.5);   // écoute larguée : le marin remonte à bord puis reborde
+        B.tRedresse = B.t; } }
     }
 
     // --- vitesse cible (polaire × qualité du réglage) ---

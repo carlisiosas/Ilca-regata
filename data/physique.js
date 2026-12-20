@@ -43,6 +43,10 @@ ILCA.physique = {
   perteOuverture: 0.3,       // perte de puissance quand la voile s'ouvre toute seule [H]
   chavirageSousLeVent: 42,   // degrés
   chavirageAuVent: 40,       // degrés
+  chavirageRotation: 8,      // °/s : dessalé, la coque pivote pour se mettre en travers, mât au vent [H]
+  redressageRotation: 35,    // °/s : en se relevant, le bateau lofe vers redressageTwa [H]
+  redressageTwa: 70,         // degrés de vent réel quand le bateau est relevé (bon plein / travers, voile qui faseye) [H]
+  redressageReprise: 1.5,    // s : le marin remonte à bord avant de reborder (l'écoute reste larguée) [H]
 
   // --- Barre ---
   angleSafranMax: 30,        // degrés

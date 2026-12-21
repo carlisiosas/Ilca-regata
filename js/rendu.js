@@ -803,7 +803,11 @@
     R.pod = { g, persos, bout, pts, pos, vit, age, NP, conf, t0: null };
     return R.pod;
   };
-  R.retirerPodium = function () { if (R.pod) { R.scene.remove(R.pod.g); R.pod = null; } };
+  // libère la mémoire graphique des géométries d'un groupe retiré de la scène (sinon elle s'accumule de course en course).
+  // Une géométrie partagée encore utilisée ailleurs est simplement renvoyée à la carte graphique au rendu suivant.
+  const jeterGeo = o => { if (o) o.traverse(q => { if (q.geometry) q.geometry.dispose(); }); };
+  R.jeterGeo = jeterGeo;
+  R.retirerPodium = function () { if (R.pod) { R.scene.remove(R.pod.g); jeterGeo(R.pod.g); R.pod = null; } };
   R.majPodium = function (t, dt) {
     const P = R.pod; if (!P) return;
     if (P.t0 == null) P.t0 = t;
@@ -893,7 +897,7 @@
     g.userData.an = an; g.renderOrder = 3; return g;
   }
   R.setCourse = function (C) {
-    if (R.courseG) { R.scene.remove(R.courseG); R.retirerFeux(R.courseG); }
+    if (R.courseG) { R.scene.remove(R.courseG); R.retirerFeux(R.courseG); jeterGeo(R.courseG); }
     const G = new T.Group(); R.courseG = G; R.bouees = [];
     for (const id in C.mk) {
       const m = C.mk[id];
@@ -934,7 +938,7 @@
     }
     texAnneau = new T.CanvasTexture(c); return texAnneau;
   }
-  R.viderCourse = function () { if (R.courseG) { R.scene.remove(R.courseG); R.retirerFeux(R.courseG); R.courseG = null; } R.bouees = []; };
+  R.viderCourse = function () { if (R.courseG) { R.scene.remove(R.courseG); R.retirerFeux(R.courseG); jeterGeo(R.courseG); R.courseG = null; } R.bouees = []; };
   R.majCourse = function (C, t, opts) {
     if (!C || !R.courseG) return;
     const P = opts.fiche || (C.flotte && C.flotte[0]) || { i: 0 };
@@ -2711,7 +2715,7 @@
   }
   R.semis = [];
   R.ajouterSemi = function (o) { const V = construireSemi(o); R.semis.push(V); return V; };
-  R.retirerSemi = function (V) { R.scene.remove(V.root); R.semis = R.semis.filter(x => x !== V); };
+  R.retirerSemi = function (V) { R.scene.remove(V.root); jeterGeo(V.root); R.semis = R.semis.filter(x => x !== V); };
   R.viderSemis = function () { [...R.semis].forEach(R.retirerSemi); };
   // drapeau levé par le juge : 1 = rouge, 2 = vert (quelques secondes)
   R.drapeauSemi = function (V, c) { V.coulDrap = c; V.tDrap = nImg; V.tDrapT = performance.now() / 1000; };

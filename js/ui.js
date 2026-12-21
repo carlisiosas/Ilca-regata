@@ -105,6 +105,12 @@
   // le bateau du fond (vitrine) : refait quand on change de lieu, relit l'heure quand on change de moment
   // relief des spots chargé à la demande (les 5 premiers sont dans la page, les autres ~150 ko chacun)
   const reliefsEnCours = {};
+  // scripts chargés à la demande (relief des plans d'eau, QR code du salon) : le premier chargement reste léger
+  const scriptsEnCours = {};
+  ILCA.chargerScript = src => scriptsEnCours[src] || (scriptsEnCours[src] = new Promise(ok => {
+    const sc = document.createElement("script"); sc.src = src; sc.onload = () => ok(true); sc.onerror = () => { delete scriptsEnCours[src]; ok(false); };
+    document.head.appendChild(sc);
+  }));
   ILCA.assurerRelief = function (lieu) {
     const L = ILCA.lieux[lieu], nom = L && L.relief;
     if (!nom || (ILCA.reliefs && ILCA.reliefs[nom])) return Promise.resolve();
@@ -236,7 +242,8 @@
     $("prepTitre").textContent = T(TITRES[mode]);
     remplirLieux(); remplirJournees();
     const sv = () => { ST.sauver(); prevision(); };
-    $("p_lieu").onchange = e => { C.lieu = e.target.value; remplirJournees(); sv(); };
+    $("p_lieu").onchange = e => { C.lieu = e.target.value; remplirJournees(); sv(); ILCA.assurerRelief(C.lieu).then(() => { if (!$("m_prep").hidden) prevision(); }); };
+    ILCA.assurerRelief(C.lieu).then(() => { if (!$("m_prep").hidden) prevision(); });   // relief du plan d'eau chargé à la demande
     $("p_journee").onchange = e => { C.journee = e.target.value; sv(); };
     seg("p_vent", C.vent, v => { C.vent = v; sv(); });
     const rng = (id, k, o, f) => { const el = $(id); el.value = C[k]; $(o).textContent = f(C[k]); el.oninput = e => { C[k] = +e.target.value; $(o).textContent = f(C[k]); sv(); }; };
@@ -744,7 +751,11 @@
   vitrine();
   premierLancement() || accueil();
   // installation hors ligne (une fois en ligne ; refusé sans bruit dans l'aperçu)
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  // copie hors ligne : enregistrée quelques secondes après l'ouverture, pour ne pas ralentir le premier chargement
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    const enr = () => setTimeout(() => navigator.serviceWorker.register("sw.js").catch(() => {}), 6000);
+    if (document.readyState === "complete") enr(); else addEventListener("load", enr);
+  }
 
   // ---------------- Multijoueur : connexion, salle d'attente, départ ----------------
   async function multi(apres) {
@@ -778,7 +789,8 @@
     // invitation : QR code + partage (feuille de partage de l'iPhone, sinon copie du lien)
     $("salonInvite").hidden = !m.prive || enCourse || moiSpect;
     $("bInviterSpect").onclick = () => partagerLien(lienSpect(m.code), T("Regarde ma régate en direct"));
-    if (m.prive && $("salonQR").dataset.code !== m.code) {
+    if (m.prive && !window.qrcode) ILCA.chargerScript("js/qrcode.js").then(ok => { if (ok && window.qrcode && !$("m_salon").hidden) salon(ILCA.reseau.salon || m); });
+    else if (m.prive && $("salonQR").dataset.code !== m.code) {
       try { const q = qrcode(0, "M"); q.addData(lienSalon(m.code)); q.make(); $("salonQR").src = q.createDataURL(4, 0); $("salonQR").dataset.code = m.code; } catch (e) { console.error(e); }
     }
     $("bInviter").onclick = async () => {

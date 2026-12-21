@@ -1892,7 +1892,7 @@
         if (!e) { if (q) { R.retirerSemi(q.V); delete j.semisD[id]; } continue; }
         if (!q) q = j.semisD[id] = { Z: ILCA.semirigide.creer(e), V: R.ajouterSemi(), dr: 0 };
         if (e.drapeau && e.drapeau !== q.dr) R.drapeauSemi(q.V, e.drapeau);
-        q.dr = e.drapeau;
+        q.dr = e.drapeau; q.Z.eteint = !!e.eteint;   // moteurs coupés : les hélices s'arrêtent aussi chez les autres
         if (dt > 0) ILCA.semirigide.suivre(q.Z, e, dt, { surface: R.surface, t, mer: j.merF || ILCA.semirigide.merFormee(j.mer) });
         out.push(q);
       }

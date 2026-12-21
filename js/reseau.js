@@ -65,7 +65,7 @@
     let a = tb[0], b = tb[tb.length - 1];
     for (let i = tb.length - 1; i > 0; i--) if (tb[i - 1].t <= t) { a = tb[i - 1]; b = tb[i]; break; }
     const k = b.t > a.t ? Math.max(0, Math.min(1.5, (t - a.t) / (b.t - a.t))) : 1, A = a.e, B = b.e, L = i => A[i] + (B[i] - A[i]) * k;
-    return { x: L(1), z: L(2), cap: A[3] + wrap(B[3] - A[3]) * k, v: L(4), trim: L(5), gaz: L(6), volant: L(7), drapeau: B[8] | 0 };
+    return { x: L(1), z: L(2), cap: A[3] + wrap(B[3] - A[3]) * k, v: L(4), trim: L(5), gaz: L(6), volant: L(7), drapeau: B[8] | 0, eteint: !!(B[9] | 0) };
   };
   const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   // pose sur s l'état du bateau id à l'instant (maintenant - RETARD), en glissant entre les deux états qui l'entourent

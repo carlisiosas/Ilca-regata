@@ -89,6 +89,9 @@
     kiel: { forme: "sphere", couleur: "#E8452C" }
   };
 
+  // Caméra drone du replay : rayon et hauteur (m) entre lesquels elle se balance, vitesse de rotation (rad/s), champ (°)
+  ILCA.droneReplay = { rayon: [28, 60], hauteur: [9, 32], vitesse: 0.09, fov: 48 };
+
   // ---------- Course de nuit (pleine lune) ----------
   // debut → plein : heures entre lesquelles on passe du crépuscule à la nuit noire.
   // teinte : multiplie le ciel et la mer (plus c'est bas, plus il fait sombre). cielH / cielZ : couleurs du ciel AVANT la teinte.

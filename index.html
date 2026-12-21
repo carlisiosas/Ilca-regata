@@ -225,6 +225,7 @@ body:not(.manuel) #bQuick{display:none}
 /* replay */
 #rep{left:50%;bottom:calc(14px + var(--sb));transform:translateX(-50%);display:flex;gap:8px;align-items:center;border-radius:26px;padding:6px 8px;width:min(92vw,720px);z-index:3}
 #rep button{height:40px;min-height:40px;box-shadow:none;background:var(--fill)}
+#rep button.on{background:var(--ink);color:var(--glass2)}
 #rep input[type=range]{flex:1}
 #rep select{width:auto;max-width:9em;min-height:40px}
 #repT{font-size:13px;font-weight:600;min-width:4.5em;text-align:center}
@@ -552,6 +553,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
     <button id="rPlay" class="petit" aria-label="Lecture / pause"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button id="rVit">×1</button>
     <input type="range" id="rPos" min="0" max="1000" value="0"><span id="repT">0:00</span>
     <select id="rSuivi"></select>
+    <button id="rDrone" data-t="Drone">Drone</button>
     <button id="rTraces" data-t="Traces">Traces</button>
     <button id="rQuit" data-t="Fermer">Fermer</button>
   </div>
@@ -568,7 +570,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.50</small></h1>
+      <h1>Régate ILCA<small>v1.51</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>

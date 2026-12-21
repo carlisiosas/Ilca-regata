@@ -214,8 +214,8 @@
     if (dt > 0) { s.vx = (s.x - x0) / dt; s.vz = (s.z - z0) / dt; s.v = Math.hypot(s.vx, s.vz); s.sog = s.v; }
     s.ecoute = 0; s.barre = 0; s.th = (s.th || 0) * 0.9; s.thd = 0; s.omega = 0; s.surf = 0; s.remorque = true;
   }
-  function etatReseau(Z) { return [r2(Z.x), r2(Z.z), r3(Z.cap), r2(Z.v), r2(Z.trim), r2(Z.gaz), r2(Z.volant), Z.drapeau || 0]; }
-  function lireReseau(a) { return { x: +a[0] || 0, z: +a[1] || 0, cap: +a[2] || 0, v: +a[3] || 0, trim: clamp(+a[4] || 0, 0, 1), gaz: clamp(+a[5] || 0, -1, 1), volant: clamp(+a[6] || 0, -1, 1), drapeau: a[7] | 0 }; }
+  function etatReseau(Z) { return [r2(Z.x), r2(Z.z), r3(Z.cap), r2(Z.v), r2(Z.trim), r2(Z.gaz), r2(Z.volant), Z.drapeau || 0, Z.eteint ? 1 : 0]; }
+  function lireReseau(a) { return { x: +a[0] || 0, z: +a[1] || 0, cap: +a[2] || 0, v: +a[3] || 0, trim: clamp(+a[4] || 0, 0, 1), gaz: clamp(+a[5] || 0, -1, 1), volant: clamp(+a[6] || 0, -1, 1), drapeau: a[7] | 0, eteint: !!(a[8] | 0) }; }
 
   ILCA.semirigide = { creer, pas, suivre, merFormee, etatReseau, lireReseau, remorquer };
 })(typeof window !== "undefined" ? window : globalThis);

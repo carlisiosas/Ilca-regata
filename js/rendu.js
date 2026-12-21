@@ -2428,8 +2428,16 @@
     }
   }
   R.viderSillage = function () { if (R.trail) R.trail.vider(); };
+  // replay qui revient en arrière, saut de position : on efface les rubans (sinon un grand triangle blanc relie l'ancien point au nouveau)
+  function sautSillage(W, s, t) {
+    const saut = W.tPrec != null && (t < W.tPrec - 0.3 || Math.hypot(s.x - W.xPrec, s.z - W.zPrec) > 40);
+    W.tPrec = t; W.xPrec = s.x; W.zPrec = s.z;
+    if (saut) { for (const k of ["c", "g", "d", "e"]) if (W[k]) W[k].pts.length = 0; return true; }
+    return false;
+  }
   function majSillage(W, s, t, dt) {
     if (s.semi) { W.e.mesh.visible = false; return; }
+    if (sautSillage(W, s, t) && R.trail && W === R.sillage) R.trail.vider();
     W.e.mesh.visible = true;
     W.acc += dt;
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap), sx = Math.cos(s.cap), sz = Math.sin(s.cap);
@@ -2810,6 +2818,7 @@
   };
   R.viderFlotte = function () { [...R.flotte].forEach(R.retirerBateau); };
   function majSillageSimple(W, s, t, dt) {
+    sautSillage(W, s, t);
     W.acc += dt;
     if (W.acc > 0.12) {
       W.acc = 0;

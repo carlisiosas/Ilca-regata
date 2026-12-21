@@ -83,11 +83,21 @@
   function majBoutons() {
     $("rPlay").textContent = L.lect ? "⏸" : "▶"; $("rVit").textContent = "×" + L.vit;
     $("rTraces").classList.toggle("on", L.traces); $("traces").hidden = !L.traces;
+    $("rDrone").classList.toggle("on", !!L.drone);
   }
   $("rPlay").onclick = () => { if (L) { L.lect = !L.lect; majBoutons(); } };
   $("rVit").onclick = () => { if (L) { L.vit = { 1: 2, 2: 4, 4: 8, 8: 16, 16: 0.5, 0.5: 1 }[L.vit] || 1; majBoutons(); } };
   $("rSuivi").onchange = e => { if (L) L.suivi = +e.target.value; };
   $("rTraces").onclick = () => { if (L) { L.traces = !L.traces; majBoutons(); } };
+  // caméra drone (Charles série 13) : tourne lentement autour du bateau suivi, monte et descend, toujours cadrée sur lui
+  $("rDrone").onclick = () => { if (L) { L.drone = !L.drone; L.dYaw = null; majBoutons(); } };
+  function cameraDrone(sv, dtR) {
+    const D = ILCA.droneReplay || { rayon: [28, 60], hauteur: [9, 32], vitesse: 0.09, fov: 48 };
+    if (L.dYaw == null) { L.dYaw = (sv.cap || 0) + Math.PI * 0.75; L.dT = 0; }
+    L.dT += dtR; L.dYaw += D.vitesse * dtR;
+    const k = 0.5 + 0.5 * Math.sin(L.dT * 0.11), r = D.rayon[0] + (D.rayon[1] - D.rayon[0]) * k, h = D.hauteur[0] + (D.hauteur[1] - D.hauteur[0]) * (0.5 + 0.5 * Math.sin(L.dT * 0.07 + 1));
+    return { pos: { x: sv.x + Math.sin(L.dYaw) * r, y: h, z: sv.z - Math.cos(L.dYaw) * r }, look: { x: sv.x, y: 1.5, z: sv.z }, fov: D.fov, plan: "drone" };
+  }
   $("rQuit").onclick = fermer;
   $("rPos").addEventListener("input", e => { if (!L) return; const a = L.imgs[0].t, b = L.imgs[L.imgs.length - 1].t; L.t = a + (b - a) * e.target.value / 1000; });
 
@@ -102,7 +112,7 @@
     const sv = L.etats[L.suivi];
     const autres = j.flotte.map((e, i) => ({ V: e.joueur ? null : e.V, s: L.etats[i] })).filter(x => x.V);
     const moi = L.etats[0];
-    R.maj(sv, L.t, L.lect ? dt * L.vit : 0, { aide: false, vue: ST.options.vue, mer: ST.options.mer, orbite: ILCA.partie.orbite, course: j.C ? Cx : null, fiche: { i: a.legs[L.suivi] || 0 }, joueur: moi, autres, visuelCible: L.suivi === 0 ? null : j.flotte[L.suivi].V, ventA: j.vent.a });
+    R.maj(sv, L.t, L.lect ? dt * L.vit : 0, { aide: false, vue: L.drone ? 3 : ST.options.vue, tv: L.drone ? cameraDrone(sv, dt) : null, mer: ST.options.mer, orbite: ILCA.partie.orbite, course: j.C ? Cx : null, fiche: { i: a.legs[L.suivi] || 0 }, joueur: moi, autres, visuelCible: L.suivi === 0 ? null : j.flotte[L.suivi].V, ventA: j.vent.a });
     $("rPos").value = Math.round((L.t - t0) / Math.max(1, t1 - t0) * 1000);
     $("repT").textContent = a.ct != null ? ILCA.partie.fmtT(a.ct) : ILCA.partie.fmtT(L.t - t0);
     if (L.traces) dessinerTraces(lo);

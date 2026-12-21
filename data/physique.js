@@ -149,7 +149,10 @@ ILCA.physique = {
   cote: { frottement: 0.7, distFrottement: 200, deventParMetre: 8, deventMin: 250, deventMax: 1400, deventForce: 0.5, deventBascule: 14, acceleration: 0.16, accelPortee: 700, distParcours: 420 },   // distParcours : distance visée entre le centre du parcours et la côte (m) [H]
   grains: 0,                 // gros nuages noirs (pression + bascule dessous, molle derrière, pluie) ; Charles 20/12 21h22 : plus de grains (avant 2)
   // risées et molles (Charles 20/12 21h22 : « juste des adonnantes et parfois des risées, des baisses », plus rien lié aux nuages)
-  risees: { facteur: 0.5, bascule: 10 },   // facteur : nombre de risées/molles (1 = avant) ; bascule : écart max de direction amené par une risée (°, avant 22)
+  risees: { facteur: 0.5, bascule: 10 },
+  // course de nuit : la nuit les thermiques tombent (pétole sur presque tous les spots) ; pour jouer, le vent de la nuit
+  // est celui de l'après-midi (heureVent), décalé du même temps écoulé. Choix « fun » (Charles : courses de nuit OUI).
+  nuit: { debut: 21.0, heureVent: 15 },   // facteur : nombre de risées/molles (1 = avant) ; bascule : écart max de direction amené par une risée (°, avant 22)
   rollFenetre: 0.35,         // s : écart toléré entre le réappui et le passage de bôme pour un timing parfait
   rollGain: 0.35,            // m/s rendus par un roll tack bien placé en petit temps (0 au-dessus de 14 nds) [H]
   ventPavillonY: 16,          // nds : à partir de là le comité envoie Y (gilets obligatoires) au signal d'attention [H]

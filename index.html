@@ -543,7 +543,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.45</small></h1>
+      <h1>Régate ILCA<small>v1.46</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -555,7 +555,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <button class="sec" id="bReglages" data-t="Réglages">Réglages</button>
     </div>
   </div>
-  <div class="seg" id="accMoment" role="radiogroup"><button data-v="matin" data-t="Matin">Matin</button><button data-v="apresMidi" data-t="Après-midi">Après-midi</button><button data-v="coucher" data-t="Coucher">Coucher</button></div>
+  <div class="seg" id="accMoment" role="radiogroup"><button data-v="matin" data-t="Matin">Matin</button><button data-v="apresMidi" data-t="Après-midi">Après-midi</button><button data-v="coucher" data-t="Coucher">Coucher</button><button data-v="nuit" data-t="Nuit">Nuit</button></div>
   <button id="bLang" hidden>English</button>
 </div>
 
@@ -572,9 +572,9 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <label class="f"><span data-t="Lieu">Lieu</span> <select id="p_lieu"></select><span></span></label>
       <label class="f" id="l_journee"><span data-t="Type de journée">Type de journée</span> <select id="p_journee"></select><span></span></label>
       <label class="f"><span data-t="Vent">Vent</span> <span class="seg" id="p_vent"><button data-v="lieu" data-t="Du lieu">Du lieu</button><button data-v="impose" data-t="Imposé">Imposé</button><button data-v="reel" data-t="Réel">Réel</button></span><span></span></label>
-      <label class="f" id="l_moment"><span data-t="Moment">Moment</span> <span class="seg" id="p_moment"><button data-v="matin" data-t="Matin">Matin</button><button data-v="apresMidi" data-t="Après-midi">Après-midi</button><button data-v="coucher" data-t="Coucher">Coucher</button></span><span></span></label>
+      <label class="f" id="l_moment"><span data-t="Moment">Moment</span> <span class="seg" id="p_moment"><button data-v="matin" data-t="Matin">Matin</button><button data-v="apresMidi" data-t="Après-midi">Après-midi</button><button data-v="coucher" data-t="Coucher">Coucher</button><button data-v="nuit" data-t="Nuit">Nuit</button></span><span></span></label>
       <details class="plus"><summary data-t="Heure précise">Heure précise</summary>
-      <label class="f" id="l_heure"><span data-t="Heure">Heure</span> <input type="range" id="p_heure" min="6" max="21" step="0.25"><output id="o_heure"></output></label>
+      <label class="f" id="l_heure"><span data-t="Heure">Heure</span> <input type="range" id="p_heure" min="6" max="23.5" step="0.25"><output id="o_heure"></output></label>
       </details>
       <label class="f" id="l_force"><span data-t="Force">Force</span> <input type="range" id="p_force" min="2" max="35" step="1"><output id="o_force"></output></label>
       <label class="f" id="l_dir"><span data-t="Direction">Direction</span> <input type="range" id="p_dir" min="0" max="355" step="5"><output id="o_dir"></output></label>

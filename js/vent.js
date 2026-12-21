@@ -90,7 +90,10 @@
     // nuages : dérive avec le vent en altitude (~1,6 × le vent de surface), partagée avec le rendu ;
     // grains : quelques gros nuages noirs qui apportent pression + bascule, puis une molle derrière (Charles)
     M.nuage = { x: 0, z: 0 }; M.grains = [];
-    M.regime = () => regimeA(lieu, M.heure());
+    // course de nuit (data/physique.js nuit) : le vent est celui de l'après-midi
+    const PN = ILCA.physique && ILCA.physique.nuit;
+    M.heureVent = () => { const h = M.heure(); return PN && o.heure >= PN.debut ? PN.heureVent + (h - o.heure) : h; };
+    M.regime = () => regimeA(lieu, M.heureVent());
     M.base = () => {
       const rg = M.regime();
       const f = M.forceImposee != null ? M.forceImposee : rg.force;

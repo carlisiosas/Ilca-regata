@@ -2064,7 +2064,7 @@
       tRegl += dt;
       if (tRegl > 0.5 && ST.options.regl !== "manuel" && B.ideal) { tRegl = 0; for (const k of QK) B.reg[k] += (B.ideal[k] - B.reg[k]) * 0.5; }
       if (((j.t * 2) | 0) !== ((j.t * 2 - dt * 2) | 0)) majMer(false);
-      R.setHeure(j.vent.heure());
+      R.setHeure(j.heureVitrine != null ? j.heureVitrine : j.vent.heure());
       if (j.jury && j.semi) {
         const Z = j.semi.Z;
         ILCA.son.maj({ AWS: (Z.TWS || 0) + Math.abs(Z.v) / S.KN * 0.7, v: Z.v * 0.6, incidence: 30, surf: Z.plane * 0.7 * (Z.vol ? 0 : 1), choc: Z.choc > 1.6 ? Math.min(1.3, (Z.choc - 1.2) / 3) : 0 }, j.t);

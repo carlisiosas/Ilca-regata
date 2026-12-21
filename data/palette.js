@@ -58,7 +58,26 @@
   ILCA.momentsJournee = {
     matin:     { nom: "Matin",            nomEn: "Morning",   heure: 9.0 },
     apresMidi: { nom: "Après-midi",       nomEn: "Afternoon", heure: 15.0 },
-    coucher:   { nom: "Coucher de soleil", nomEn: "Sunset",   heure: 20.4 }
+    coucher:   { nom: "Coucher de soleil", nomEn: "Sunset",   heure: 20.4 },
+    nuit:      { nom: "Nuit",             nomEn: "Night",     heure: 22.5 }   // course de nuit à la pleine lune (Charles 20/12)
+  };
+
+  // ---------- Course de nuit (pleine lune) ----------
+  // debut → plein : heures entre lesquelles on passe du crépuscule à la nuit noire.
+  // teinte : multiplie le ciel et la mer (plus c'est bas, plus il fait sombre). cielH / cielZ : couleurs du ciel AVANT la teinte.
+  // lune : position (azimut °, hauteur °), couleur, force (traînée sur l'eau et disque). lumiere : éclairage des bateaux et du relief.
+  ILCA.nuit = {
+    debut: 21.0, plein: 21.8,
+    teinte: [0.085, 0.11, 0.18],
+    teinteEau: [0.17, 0.18, 0.2],   // la mer : moins sombre et moins bleue que le ciel (vagues visibles au clair de lune)
+    cielH: "#7393C8", cielZ: "#3F5F9C", brume: "#0A111E",
+    lune: { az: 150, el: 26, couleur: "#E3EAF7", force: 3.2 },
+    lumiere: { couleur: "#B4C6E8", force: 0.42, ciel: "#2B3F66", sol: "#04070D", hemi: 0.2 },
+    ecume: 0.3,                 // écume du sillage et embruns (1 = comme de jour)
+    etoiles: 1,
+    feux: { babord: "#FF2B2B", tribord: "#1FFF6A", poupe: "#FFFFFF", bouee: "#FFE7A0", comite: "#FFFFFF", ville: "#FFC27A", taille: 0.016 },
+    bouees: { eclat: 2.0, lueur: 0.9 },   // bouées lumineuses : un éclat toutes les 2 s, matière qui luit
+    villes: { pas: 3, part: 0.22, portee: 9000 }   // lumières des villages au bord de l'eau (relief réel)
   };
 
   // Lumière chaude du lever et du coucher (mélangée aux couleurs du spot quand le soleil est bas)

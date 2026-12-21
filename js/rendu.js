@@ -107,7 +107,7 @@
   // couleurs du ciel : data/palette.js (uCielH horizon, uCielZ haut du ciel, uSol soleil, uChaud = soleil bas)
   const GLSL_SKY = `
     uniform float uCouv,uChaud;uniform vec3 uCielH,uCielZ,uSol,uSolBas;uniform vec4 uNuage;uniform vec4 uGrain[3];uniform vec3 uGradC,uGradF;uniform float uGradK;
-    uniform vec4 uCouches;uniform vec2 uVentC;   // couches de nuages : x basse (stratus/stratocumulus/cumulus), y moyenne (alto), z haute (cirrus), w convection 0 (stratus) → 1 (cumulus)
+    uniform vec4 uCouches;uniform vec2 uVentC;uniform vec3 uNuitT;uniform float uNuit;   // couches de nuages : x basse (stratus/stratocumulus/cumulus), y moyenne (alto), z haute (cirrus), w convection 0 (stratus) → 1 (cumulus)
     // étalonnage par spot (valeurs linéaires, avant le tone mapping) : lumières vers le chaud, ombres vers le froid
     vec3 etalonner(vec3 c){float l=dot(c,vec3(.2126,.7152,.0722));vec3 t=mix(uGradF,uGradC,smoothstep(.04,.5,l));
       t/=max(dot(t,vec3(.2126,.7152,.0722)),1e-3);return c*mix(vec3(1.),t,uGradK);}   // teinte multipliée : garde la saturation
@@ -247,7 +247,9 @@
       uChaud: { value: 0 }, uEauBas: { value: new T.Color() }, uEcume: { value: new T.Color() },
       uRefl: { value: null }, uRefM: { value: new T.Matrix4() }, uRefOn: { value: 0 }, uRefH: { value: 0 },
       uNuage: { value: new T.Vector4() }, uGrain: { value: [0, 1, 2].map(() => new T.Vector4()) }, uGradC: { value: new T.Color() }, uGradF: { value: new T.Color() }, uGradK: { value: 0 },
-      uCouches: { value: new T.Vector4(0.3, 0, 0.2, 0.7) }, uVentC: { value: new T.Vector2(1, 0) } };   // nuages ancrés au monde : xy = décalage vu de la caméra, zw = dérive avec le vent
+      uCouches: { value: new T.Vector4(0.3, 0, 0.2, 0.7) }, uVentC: { value: new T.Vector2(1, 0) },
+      uNuitT: { value: new T.Vector3(1, 1, 1) }, uNuitM: { value: new T.Vector3(1, 1, 1) }, uNuit: { value: 0 } };   // course de nuit : teinte du ciel et de la mer, 0 (jour) → 1 (nuit)   // nuages ancrés au monde : xy = décalage vu de la caméra, zw = dérive avec le vent
+    R.UNE = { value: 1 };   // nuit : luminosité de l'écume des bateaux (data/palette.js ILCA.nuit.ecume)
     const fogCol = new T.Color();
     scene.fog = new T.Fog(fogCol, 1200, 20000);
     const cam = new T.PerspectiveCamera(55, 1, 0.1, 45000);
@@ -271,7 +273,7 @@
       vertexShader: "varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
       fragmentShader: GLSL_NOISE + GLSL_SKY + `
         uniform vec3 uSun,uEauBas;uniform float uT;varying vec3 vD;
-        void main(){vec3 d=normalize(vD);vec3 c=skyCol(d,uSun);
+        void main(){vec3 d=normalize(vD);vec3 c=skyCol(d,uSun);vec3 c0=c;
           float s=max(dot(d,uSun),0.);c+=uSol*pow(s,900.)*6.;
           if(d.y>0.){vec2 p=d.xz/(d.y+.08)*1.4+uNuage.xy;
             // couche haute : cirrus (et halo de 22° autour du soleil sous un voile de cirrostratus)
@@ -300,6 +302,13 @@
             if(gv.a>0.)c=mix(c,gv.rgb,gv.a*.97);
             c+=uSol*pow(s,300.)*2.*uCouv*(1.-ep);}
           else c=uEauBas;
+          // nuit : tout s'assombrit, puis étoiles (cachées par les nuages) et lune
+          if(uNuit>0.){float na=clamp(length(c-c0)*5.,0.,1.);c*=uNuitT;
+            if(d.y>0.){vec2 q=d.xz/(d.y+.35)*260.;vec2 g=floor(q);float h=fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5453);
+              vec2 o=vec2(fract(h*17.3),fract(h*31.7))*.6+.2;float r=length(fract(q)-o);
+              float st=step(.986,h)*exp(-r*r*90.)*(.35+.65*fract(h*91.))*(.75+.25*sin(uT*(1.5+h*3.)+h*40.));
+              c+=vec3(.85,.9,1.)*st*uNuit*(1.-na)*smoothstep(.02,.25,d.y);}
+            c+=uSol*pow(s,4000.)*uNuit*.5;}
           gl_FragColor=vec4(mix(c,etalonner(c),.4),1.);}`   // ciel : étalonnage atténué (sinon les nuages blancs virent au rose)
     });
     const sky = new T.Mesh(new T.SphereGeometry(30000, 40, 20), skyMat);
@@ -322,7 +331,7 @@
         uFP: { value: new T.Vector4(37, 1, 0.5, 0) }, uFQ: { value: new T.Vector4(5.9, 0.5, 0, 0) }, uNG: { value: 0.9 },
         uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
         uFC: { value: R.texFC }, uFCs: { value: R.texFCs }, uFR: { value: new T.Vector4(263, 0.2, 0.25, 0) }, uSSS: { value: 1 },
-        uCielH: R.UA.uCielH, uCielZ: R.UA.uCielZ, uSol: R.UA.uSol, uSolBas: R.UA.uSolBas, uChaud: R.UA.uChaud, uEcume: R.UA.uEcume, uNuage: R.UA.uNuage, uGrain: R.UA.uGrain, uCouches: R.UA.uCouches, uVentC: R.UA.uVentC, uGradC: R.UA.uGradC, uGradF: R.UA.uGradF, uGradK: R.UA.uGradK,
+        uNuitT: R.UA.uNuitM, uNuit: R.UA.uNuit, uCielH: R.UA.uCielH, uCielZ: R.UA.uCielZ, uSol: R.UA.uSol, uSolBas: R.UA.uSolBas, uChaud: R.UA.uChaud, uEcume: R.UA.uEcume, uNuage: R.UA.uNuage, uGrain: R.UA.uGrain, uCouches: R.UA.uCouches, uVentC: R.UA.uVentC, uGradC: R.UA.uGradC, uGradF: R.UA.uGradF, uGradK: R.UA.uGradK,
         uCote: { value: null }, uCoteP: { value: new T.Vector4(0, 0, 1, 1) }, uCoteOn: { value: 0 },
         uRefl: R.UA.uRefl, uRefM: R.UA.uRefM, uRefOn: R.UA.uRefOn, uRefH: R.UA.uRefH
       },
@@ -526,7 +535,7 @@
           float crH=smoothstep(-.1,.9,vH);
           float face=clamp(dot(Nh,-Ls)*2.2,0.,1.)*clamp((1.-N.y)*6.,0.,1.);
           float sss=bk*crH*crH*(.25+.75*face)*smoothstep(0.,.08,uSun.y)*(1.15-.5*sunUp)*(1.-.55*uCouv)*(.3+.7*fade);
-          body+=uScat*uSol*sss*3.*uSSS;
+          body+=uScat*min(uSol,vec3(1.3))*sss*3.*uSSS;
           body+=uScat*.25*slick*sunUp;   // eau brassée du sillage : plus claire, turquoise
           vec3 c=mix(body,sk*.92,fr);
           // reflet du soleil : net de près, étalé au loin et dans la brise
@@ -567,6 +576,7 @@
           float fTr=(smoothstep(.06,.45,trF)*(.3+.7*bul)*(.55+.45*lace)+fK*(.5+.5*lace))*.85;
           foam=max(foam,clamp(fTr,0.,1.));
           c=mix(c,uEcume*(.75+.25*sunUp),foam*.9);
+          c*=uNuitT;   // nuit (la traînée de la lune reste, uSol est fort)
           // brume vers l'horizon
           c=mix(c,uFog,smoothstep(uFogNF.x,uFogNF.y,dist)*uFogNF.z);
           gl_FragColor=vec4(etalonner(c),1.);
@@ -610,7 +620,7 @@
     const bMat = new T.MeshStandardMaterial({ color: 0xff6a10, roughness: 0.45 });
     const wMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
     R.bMat = bMat; R.wMat = wMat;
-    R.bateau = construireBateau(scene, R.profil || {});
+    R.bateau = construireBateau(scene, R.profil || {}); feuxBateau(R.bateau, "ILCA 6");
     R.sillage = construireSillage(scene);
     R.flotte = [];
     R.embruns = construireEmbruns(scene); R.flocons = construireFlocons(scene);
@@ -691,6 +701,9 @@
     const toit = new T.Mesh(new T.BoxGeometry(2.3, 0.1, 3.1), mCoque); toit.position.set(0, 2.38, -0.85); g.add(toit);
     const ant = new T.Mesh(new T.CylinderGeometry(0.015, 0.02, 2.2, 5), R.wMat); ant.position.set(0.8, 3.5, -0.2); ant.rotation.x = 0.15; g.add(ant);
     const radar = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.12, 14), mCoque); radar.position.set(-0.5, 2.5, -1.3); g.add(radar);
+    // nuit : feu de mât blanc, feux de côté, projecteur de pont (data/palette.js ILCA.nuit.feux)
+    { const F = (ILCA.nuit && ILCA.nuit.feux) || {};
+      [[F.comite, 0.8, 4.65, -0.05, 1.2], [F.babord, -1.42, 1.25, -2.6, 1], [F.tribord, 1.42, 1.25, -2.6, 1], [F.ville, 0, 2.25, 1.0, 1.6]].forEach(([c, x, y, z, k]) => { const f = feu(c, k); f.position.set(x, y, z); g.add(f); }); }
     // rambarde : chandeliers + filière (lignes)
     const mR = new T.LineBasicMaterial({ color: CP.comiteRambarde }), pts = [];
     const bord = [[1.33, 3.9], [1.42, 1.5], [1.3, -1.5], [0.92, -3.3], [0.4, -4.5]];
@@ -833,6 +846,9 @@
       const b = new T.Mesh(new T.CylinderGeometry(1.012, 1.02, 0.32, 32, 1, true), bande); b.position.y = 1.35; g.add(b);
     }
     g.traverse(q => { if (q.isMesh) q.castShadow = true; });
+    // nuit : bouée lumineuse (feu à éclats au sommet, matière qui luit)
+    { const F = (ILCA.nuit && ILCA.nuit.feux) || {}, f = feu(F.bouee, 1.15); f.position.y = type === "viseur" ? 3.9 : 2.75; g.add(f); g.userData.feu = f;
+      g.userData.mats = []; g.traverse(q => { if (q.isMesh && q.material.emissive && q.material !== R.wMat && !g.userData.mats.includes(q.material)) g.userData.mats.push(q.material); }); }
     return g;
   }
   // Ligne pointillée posée sur l'eau (suit les vagues), faite de tirets plats bien visibles
@@ -846,7 +862,7 @@
       m.userData.x = a.x + (b.x - a.x) * u; m.userData.z = a.z + (b.z - a.z) * u; m.rotation.y = ang; m.renderOrder = 2;
       g.add(m); tirets.push(m);
     }
-    return { g, mat, maj(t, op) { g.visible = op > 0.3; if (!g.visible) return; const h = R.surface || R.hauteur; for (const m of tirets) m.position.set(m.userData.x, h(m.userData.x, m.userData.z, t) + 0.18, m.userData.z); } };
+    return { g, mat, maj(t, op) { g.visible = op > 0.3; if (!g.visible) return; mat.color.set(col).multiplyScalar(1 - 0.7 * (R.nuitN || 0)); const h = R.surface || R.hauteur; for (const m of tirets) m.position.set(m.userData.x, h(m.userData.x, m.userData.z, t) + 0.18, m.userData.z); } };
   }
   // Repère de la prochaine marque : anneau flottant + flèche qui pointe la bouée
   function repere() {
@@ -857,7 +873,7 @@
     g.userData.an = an; g.renderOrder = 3; return g;
   }
   R.setCourse = function (C) {
-    if (R.courseG) R.scene.remove(R.courseG);
+    if (R.courseG) { R.scene.remove(R.courseG); R.retirerFeux(R.courseG); }
     const G = new T.Group(); R.courseG = G; R.bouees = [];
     for (const id in C.mk) {
       const m = C.mk[id];
@@ -898,7 +914,7 @@
     }
     texAnneau = new T.CanvasTexture(c); return texAnneau;
   }
-  R.viderCourse = function () { if (R.courseG) { R.scene.remove(R.courseG); R.courseG = null; } R.bouees = []; };
+  R.viderCourse = function () { if (R.courseG) { R.scene.remove(R.courseG); R.retirerFeux(R.courseG); R.courseG = null; } R.bouees = []; };
   R.majCourse = function (C, t, opts) {
     if (!C || !R.courseG) return;
     const P = opts.fiche || (C.flotte && C.flotte[0]) || { i: 0 };
@@ -912,6 +928,11 @@
       b.position.y = hC * (bat ? 0.85 : 1) - (bat ? 0 : 0.35);
       if (bat) { b.rotation.x = ud.tx; b.rotation.z = ud.tz; }
       else { b.rotation.x = ud.tx + Math.sin(t * 1.7 + bz) * 0.03; b.rotation.z = ud.tz + Math.sin(t * 1.3 + bx) * 0.04; }
+      if (ud.mats) {   // nuit : la bouée luit et son feu fait un éclat toutes les N s
+        const NB = (ILCA.nuit && ILCA.nuit.bouees) || {}, n = R.nuitN || 0, ph = ((t + (bx * 0.013 % 1) * NB.eclat) % (NB.eclat || 2)) / (NB.eclat || 2);
+        const ei = 0.18 + (NB.lueur || 0) * n; if (ud.ei !== ei) { ud.ei = ei; for (const m of ud.mats) m.emissiveIntensity = ei; }
+        if (ud.feu && ud.feu.visible) ud.feu.material.opacity = ph < 0.25 ? 1 : 0.12;
+      }
       if (ud.anneau) { ud.anneau.position.set(bx, hC + 0.04, bz); ud.anneau.rotation.z = t * 0.15; ud.anneau.material.opacity = 0.18 + 0.4 * S.clamp(((opts.tws || 10) - 6) / 14, 0, 1); }
       b.scale.setScalar(opts.echelle || 1);
       const w = opts.ventA ? opts.ventA(b.userData.x, b.userData.z) : { dir: 0, force: 10 };
@@ -1023,7 +1044,60 @@
     hexLin(P.ciel, R.hemi.color).lerp(new T.Color(0.6, 0.62, 0.65), 0.4 * c);
     hexLin(P.eauProfonde, R.hemi.groundColor);
     R.hemi.intensity = (0.9 + 0.25 * c) * (1 - 0.3 * w2);
+    nuit(h, c);
   };
+  // ---------- Course de nuit : pleine lune (data/palette.js ILCA.nuit) ----------
+  // Le ciel et la mer gardent leur calcul de jour puis sont multipliés par une teinte bleu nuit (uNuitT) ;
+  // la lune prend la place du soleil (direction, traînée sur l'eau), les feux et les lumières des villages s'allument.
+  const tmpC = new T.Color();
+  function nuit(h, c) {
+    const N = ILCA.nuit, U = R.UA;
+    let n = N ? S.clamp((h - N.debut) / (N.plein - N.debut), 0, 1) : 0;
+    if (h < 6) n = N ? 1 : 0;   // après minuit
+    n = n * n * (3 - 2 * n);
+    R.nuitN = n; U.uNuit.value = n;
+    const te = N ? N.teinte : [1, 1, 1];
+    U.uNuitT.value.set(1 + (te[0] - 1) * n, 1 + (te[1] - 1) * n, 1 + (te[2] - 1) * n);
+    { const tm = N ? N.teinteEau || te : te; U.uNuitM.value.set(1 + (tm[0] - 1) * n, 1 + (tm[1] - 1) * n, 1 + (tm[2] - 1) * n); }   // la mer : un peu moins sombre que le ciel (vagues visibles)
+    R.UNE.value = N ? N.ecume : 1;
+    if (n > 0) {
+      const L = N.lune, Li = N.lumiere, az = L.az * D2R, el = L.el * D2R;
+      tmpV[0].set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+      R.sunDir.lerp(tmpV[0], n).normalize();
+      U.uCielH.value.lerp(hexEcran(N.cielH, tmpC), n); U.uCielZ.value.lerp(hexEcran(N.cielZ, tmpC), n);
+      U.uSol.value.lerp(hexEcran(L.couleur, tmpC).multiplyScalar(L.force * (1 - 0.7 * c)), n);
+      U.uSolBas.value.multiplyScalar(1 - n); U.uChaud.value *= 1 - n;
+      R.sun.color.lerp(hexLin(Li.couleur, tmpC), n); R.sun.intensity += (Li.force * (1 - 0.6 * c) - R.sun.intensity) * n;
+      R.hemi.color.lerp(hexLin(Li.ciel, tmpC), n); R.hemi.groundColor.lerp(hexLin(Li.sol, tmpC), n); R.hemi.intensity += (Li.hemi - R.hemi.intensity) * n;
+      R.fogCol.lerp(hexLin(N.brume, tmpC), n); if (R.scene.fog) R.scene.fog.color.copy(R.fogCol);
+    }
+    const allume = n > 0.4;
+    if (R.villesPts) R.villesPts.visible = allume;
+    for (const f of R.feux || []) f.visible = allume;
+  }
+  // feu de navigation : point lumineux de taille fixe à l'écran (comme une vraie lampe vue de loin)
+  let texFeu = null;
+  function feu(couleur, k) {
+    if (!texFeu) {
+      const cv = document.createElement("canvas"); cv.width = cv.height = 64; const x = cv.getContext("2d");
+      const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.18, "rgba(255,255,255,.9)"); g.addColorStop(0.4, "rgba(255,255,255,.25)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64); texFeu = new T.CanvasTexture(cv);
+    }
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: texFeu, color: couleur, sizeAttenuation: false, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, fog: false }));
+    const t = ((ILCA.nuit && ILCA.nuit.feux.taille) || 0.016) * (k || 1); sp.scale.set(t, t, 1); sp.renderOrder = 4;
+    sp.visible = (R.nuitN || 0) > 0.4; sp.userData.detail = false; sp.userData.feu = true;
+    (R.feux = R.feux || []).push(sp); return sp;
+  }
+  // feux d'un bateau : rouge à bâbord et vert à tribord à l'avant, blanc à l'arrière (planche et kite : une lampe blanche)
+  function feuxBateau(V, serie) {
+    const F = (ILCA.nuit && ILCA.nuit.feux) || {}, g = V.root;
+    const L = { "ILCA 4": 4.2, "ILCA 6": 4.2, "ILCA 7": 4.2, "470": 4.7, "Nacra 17": 5.25, J70: 6.9, J80: 8 }[serie] || 4.2;
+    const lg = { "Nacra 17": 1.4, J70: 1.1, J80: 1.2 }[serie] || 0.62, hp = serie === "J70" || serie === "J80" ? 0.9 : 0.42;
+    const liste = V.planche || V.kite ? [[F.poupe, 0, 1.6, 0.2, 1.2]] : [[F.babord, -lg * 0.55, hp, -L * 0.42, 1], [F.tribord, lg * 0.55, hp, -L * 0.42, 1], [F.poupe, 0, hp + 0.1, L * 0.48, 1]];
+    for (const [col, x, y, z, k] of liste) { const f = feu(col, k); f.position.set(x, y, z); g.add(f); }
+  }
+  R.retirerFeux = function (root) { const s = new Set(); root.traverse(q => { if (q.userData && q.userData.feu) s.add(q); }); R.feux = (R.feux || []).filter(f => !s.has(f)); };
 
   // Relief réel : montagnes, falaises, villages
   // Change de lieu sans recréer la scène (relief réel, ou collines au loin pour l'eau libre)
@@ -1042,7 +1116,7 @@
       R.scene.remove(R.reliefG);
       R.reliefG.traverse(q => { if (q.geometry) q.geometry.dispose(); if (q.material) q.material.dispose(); });
     }
-    const g = new T.Group(); R.reliefG = g; R.scene.add(g);
+    const g = new T.Group(); R.reliefG = g; R.scene.add(g); R.villesPts = null;
     R.setAmbiance(lieu.ambiance);
     for (const m of R.waterMats || []) m.uniforms.uCoteOn.value = 0;
     if (lieu.relief && ILCA.vent) { const Rl = ILCA.vent.chargerRelief(lieu.relief); construireRelief(g, Rl); texCote(Rl); return; }
@@ -1152,6 +1226,12 @@
       cc.set((R.pal || ILCA.palette()).batiments || "#EADFCB").offsetHSL(0, -0.05 * a, -0.08 * b).convertSRGBToLinear(); im.setColorAt(i, cc);
     }
     scene.add(im);
+    // nuit : fenêtres allumées des villages au bord de l'eau (points de taille fixe à l'écran)
+    { const NV = (ILCA.nuit && ILCA.nuit.villes) || {}, pts = [];
+      for (let i = 0; i < maisons.length; i++) { const [x, y, z, a, b] = maisons[i]; if (Math.hypot(x, z) > (NV.portee || 9000)) continue; const hh = Math.sin(i * 12.9898) * 43758.5453; if (hh - Math.floor(hh) < (NV.part || 0.22)) pts.push(x, y + 3 + b * 6, z); }
+      const gv = new T.BufferGeometry(); gv.setAttribute("position", new T.Float32BufferAttribute(pts, 3));
+      const pv = new T.Points(gv, new T.PointsMaterial({ color: ((ILCA.nuit && ILCA.nuit.feux) || {}).ville || "#FFC27A", size: NV.pas || 3, sizeAttenuation: false, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, fog: false }));
+      pv.visible = (R.nuitN || 0) > 0.4; scene.add(pv); R.villesPts = pv; }
   }
 
   // =================================================================
@@ -2296,9 +2376,9 @@
   }
   function construireSillage(scene) {
     R.wakeMat = new T.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uT: { value: 0 } },
+      transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uNuit: R.UA.uNuit, uNuitE: R.UNE },
       vertexShader: "attribute float a;varying float vA;varying vec2 vP;void main(){vA=a;vec4 w=modelMatrix*vec4(position,1.);vP=w.xz;gl_Position=projectionMatrix*viewMatrix*w;}",
-      fragmentShader: GLSL_NOISE + "uniform float uT;varying float vA;varying vec2 vP;void main(){float n=fbm(vP*3.1+vec2(uT*.2,0.));float n2=fbm(vP*5.3-vec2(0.,uT*.3));float f=smoothstep(.22,.62,n*(.55+vA*.8))*(.5+.5*smoothstep(.25,.6,n2));gl_FragColor=vec4(.94,.96,.98,min(1.,f*vA*1.15));}"
+      fragmentShader: GLSL_NOISE + "uniform float uT,uNuit,uNuitE;varying float vA;varying vec2 vP;void main(){float n=fbm(vP*3.1+vec2(uT*.2,0.));float n2=fbm(vP*5.3-vec2(0.,uT*.3));float f=smoothstep(.22,.62,n*(.55+vA*.8))*(.5+.5*smoothstep(.25,.6,n2));gl_FragColor=vec4(vec3(.94,.96,.98)*mix(1.,uNuitE,uNuit),min(1.,f*vA*1.15));}"
     });
     return { c: ruban(scene, 200), g: ruban(scene, 130), d: ruban(scene, 130), e: ruban(scene, 24), acc: 0 };
   }
@@ -2364,9 +2444,9 @@
     geo.setAttribute("aTaille", new T.BufferAttribute(tai, 1));
     const mat = new T.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uEch: { value: 300 }, uCol: R.UA.uEcume, uSol: R.UA.uSol },
+      uniforms: { uEch: { value: 300 }, uCol: R.UA.uEcume, uSol: R.UA.uSol, uNuit: R.UA.uNuit, uNuitE: R.UNE },
       vertexShader: "attribute float aVie,aTaille;uniform float uEch;varying float vV,vP;void main(){vV=aVie;vec4 mv=modelViewMatrix*vec4(position,1.);vP=smoothstep(1.5,4.5,-mv.z);gl_Position=projectionMatrix*mv;gl_PointSize=aVie>0.?clamp(aTaille*(.6+.9*(1.-aVie))*uEch/max(-mv.z,.1),1.,40.):0.;}",
-      fragmentShader: "uniform vec3 uCol,uSol;varying float vV,vP;void main(){if(vV<=0.||vP<=0.)discard;vec2 q=gl_PointCoord-.5;float r=dot(q,q)*4.;if(r>1.)discard;float a=(1.-r)*(1.-r)*smoothstep(0.,.25,vV)*.85*vP;gl_FragColor=vec4(uCol*(.85+.15*uSol),a);}"
+      fragmentShader: "uniform vec3 uCol,uSol;uniform float uNuit,uNuitE;varying float vV,vP;void main(){if(vV<=0.||vP<=0.)discard;vec2 q=gl_PointCoord-.5;float r=dot(q,q)*4.;if(r>1.)discard;float a=(1.-r)*(1.-r)*smoothstep(0.,.25,vV)*.85*vP;gl_FragColor=vec4(uCol*(.85+.15*min(uSol,vec3(1.)))*mix(1.,uNuitE,uNuit),a);}"
     });
     const pts = new T.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 3; scene.add(pts);
     const P = []; for (let i = 0; i < N; i++) P.push({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, l0: 1, taille: 0.2 });
@@ -2682,7 +2762,7 @@
   };
   // Flotte : bateaux supplémentaires (IA, fantômes, replay)
   // modèle selon la série : planche iQFoil ou ILCA
-  const construireModele = (scene, o) => o && DOUBLES[o.serie] ? construireDouble(scene, o, o.serie) : (o && o.serie === "iQFoil" ? construirePlanche : o && o.serie === "Formula Kite" ? construireKite : construireBateau)(scene, o || {});
+  const construireModele = (scene, o) => { const V = o && DOUBLES[o.serie] ? construireDouble(scene, o, o.serie) : (o && o.serie === "iQFoil" ? construirePlanche : o && o.serie === "Formula Kite" ? construireKite : construireBateau)(scene, o || {}); feuxBateau(V, o && o.serie); return V; };
   R.ajouterBateau = function (o) {
     const V = construireModele(R.scene, o || {});
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)
@@ -2694,7 +2774,7 @@
     R.flotte.push(V); return V;
   };
   R.retirerBateau = function (V) {
-    R.scene.remove(V.root);
+    R.scene.remove(V.root); R.retirerFeux(V.root);
     if (V.sillage) R.scene.remove(V.sillage.c.mesh);
     V.root.traverse(q => { if (q.isMesh) { q.geometry.dispose(); const m = q.material; if (m.map && m.map !== R.wMat.map) m.map.dispose(); m.dispose(); } });
     R.flotte = R.flotte.filter(x => x !== V);
@@ -2714,7 +2794,7 @@
   R.setModele = function (serie) {
     const genre = b => b.double || (b.kite ? "kite" : b.planche ? "planche" : "ilca"), veut = DOUBLES[serie] ? serie : serie === "Formula Kite" ? "kite" : serie === "iQFoil" ? "planche" : "ilca";
     if (!R.bateau || genre(R.bateau) === veut) return;
-    R.scene.remove(R.bateau.root);
+    R.scene.remove(R.bateau.root); R.retirerFeux(R.bateau.root);
     R.bateau.root.traverse(q => { if (q.isMesh) { q.geometry.dispose(); if (q.material.map && q.material.map !== R.wMat.map) q.material.map.dispose(); q.material.dispose(); } });
     R.bateau = construireModele(R.scene, Object.assign({}, R.profil || {}, { serie }));
   };

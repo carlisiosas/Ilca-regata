@@ -440,7 +440,7 @@
   function options() {
     const o = ST.options;
     $("o_regl").value = o.regl; $("o_mode").value = o.mode; $("o_son").checked = o.son; $("o_vib").checked = o.vibrations;
-    $("o_classt").checked = o.classementVisible; $("o_calib").checked = o.calib; $("o_sansHud").checked = !!o.sansHud; $("o_langue").value = ST.profil.langue;
+    $("o_classt").checked = o.classementVisible; $("o_calib").checked = o.calib; $("o_sansHud").checked = !!o.sansHud; $("o_vhf").checked = o.vhf !== false; $("o_langue").value = ST.profil.langue;
     seg("o_theme", o.theme || "auto", v => { o.theme = v; appliquerTheme(); ST.sauver(); });
     dessinePolaire();
     montrer("m_options");
@@ -454,7 +454,7 @@
   $("bOptionsOk").onclick = () => {
     const o = ST.options;
     o.regl = $("o_regl").value; o.mode = $("o_mode").value; o.mer = "fft"; o.son = $("o_son").checked; o.vibrations = $("o_vib").checked;
-    o.classementVisible = $("o_classt").checked; o.calib = $("o_calib").checked; o.sansHud = $("o_sansHud").checked;
+    o.classementVisible = $("o_classt").checked; o.calib = $("o_calib").checked; o.sansHud = $("o_sansHud").checked; o.vhf = $("o_vhf").checked;
     const lg = $("o_langue").value, chg = lg !== ST.profil.langue; ST.profil.langue = lg;
     ST.sauver(); majModes(); Pt.majSon(); if (chg) appliquerLangue();
     const J = Pt.J; if (J) $("classt").hidden = !(J.flotte.length > 1 && o.classementVisible);

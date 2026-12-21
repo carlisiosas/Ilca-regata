@@ -633,6 +633,8 @@
     else if (k === "noir") f("#111", 0, 0, 96, 64);
     else if (k === "X") { f("#fff", 0, 0, 96, 64); f("#1f4fb3", 40, 0, 16, 64); f("#1f4fb3", 0, 24, 96, 16); }
     else if (k === "orange") f("#ff7a1a", 0, 0, 96, 64);
+    else if (k === "C") { const cs = ["#1f4fb3", "#fff", "#d11", "#fff", "#1f4fb3"]; cs.forEach((c, i) => f(c, 0, i * 12.8, 96, 12.8)); }
+    else if (k === "Y") { f("#ffd400", 0, 0, 96, 64); x.strokeStyle = "#d11"; x.lineWidth = 9; for (let i = -64; i < 96; i += 26) { x.beginPath(); x.moveTo(i, 64); x.lineTo(i + 64, 0); x.stroke(); } }
     const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return (TEXP[k] = t);
   }
   R.texPav = texPav;
@@ -657,7 +659,7 @@
     const vitre = new T.Mesh(new T.BoxGeometry(2.02, 0.4, 3.02), new T.MeshStandardMaterial({ color: CP.comiteVitre, roughness: 0.2 })); vitre.position.set(0, 1.75, -0.5); g.add(vitre);
     const mat = new T.Mesh(new T.CylinderGeometry(0.04, 0.05, 5, 8), R.wMat); mat.position.set(0, 3.6, 1.5); g.add(mat);
     g.userData.drisse = []; 
-    for (let i = 0; i < 4; i++) { const f = pavillon("classe", 1.2, 0.8); f.position.set(0.05, 5.6 - i * 0.95, 1.5); f.visible = false; g.add(f); g.userData.drisse.push(f); }
+    for (let i = 0; i < 5; i++) { const f = pavillon("classe", 1.2, 0.8); f.position.set(0.05, 5.6 - i * 0.88, 1.5); f.visible = false; g.add(f); g.userData.drisse.push(f); }
     const o = pavillon("orange", 0.9, 0.6); o.position.set(-1.3, 1.6, 3.6); g.add(o); g.userData.orange = o;
     const mo = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 1.6, 6), R.wMat); mo.position.set(-1.3, 1.1, 3.6); g.add(mo);
     g.traverse(q => { if (q.isMesh) q.castShadow = true; });

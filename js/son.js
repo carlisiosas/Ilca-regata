@@ -117,6 +117,32 @@
       setTimeout(() => mouette(false), 6000 + Math.random() * 14000);
     }
   };
+  // Annonces VHF du comité (Charles) : grésillement + voix de synthèse du téléphone, une à la fois
+  S.vhfFile = [];
+  S.vhf = function (txt, langue) {
+    if (!S.actif || S.coupe || !txt || !window.speechSynthesis || (ILCA.stock && ILCA.stock.options.vhf === false)) return;
+    if (S.vhfFile.length > 2) S.vhfFile.shift();
+    S.vhfFile.push({ txt, langue }); if (!S.vhfEnCours) vhfSuivant();
+  };
+  function crepitement(d) {
+    const ctx = S.ctx, sr = ctx.sampleRate, len = Math.floor(sr * d), b = ctx.createBuffer(1, len, sr), x = b.getChannelData(0);
+    for (let i = 0; i < len; i++) x[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / sr * 90));
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = b; f.type = "bandpass"; f.frequency.value = 2200; f.Q.value = 0.9;
+    g.gain.value = (ILCA.volumesSon && ILCA.volumesSon.vhf != null ? ILCA.volumesSon.vhf : 0.25);
+    src.connect(f); f.connect(g); g.connect(S.master || ctx.destination); src.start();
+  }
+  function vhfSuivant() {
+    const a = S.vhfFile.shift(); if (!a) { S.vhfEnCours = false; return; }
+    S.vhfEnCours = true;
+    try { crepitement(0.22); } catch (e) {}
+    const u = new SpeechSynthesisUtterance(a.txt);
+    u.lang = a.langue === "en" ? "en-GB" : "fr-FR"; u.rate = 1.08; u.pitch = 0.85; u.volume = 1;
+    let fini = false; const fin = () => { if (fini) return; fini = true; try { crepitement(0.12); } catch (e) {} setTimeout(vhfSuivant, 400); };
+    u.onend = fin; u.onerror = fin; setTimeout(fin, 9000);
+    setTimeout(() => { try { speechSynthesis.speak(u); } catch (e) { fin(); } }, 230);
+  }
+
   // applaudissements à l'arrivée (Charles) : claquements de mains synthétisés une fois, rejoués ; k = 0..1 (force)
   S.applaudir = function (k) {
     if (!S.actif || S.coupe) return;

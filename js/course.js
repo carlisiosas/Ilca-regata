@@ -119,9 +119,12 @@
       if (P > 60 && t >= (P >= 180 ? -P + 60 : -P + Math.min(60, P * 0.2)) && t < -60) out.push(C.pavillonDepart);
       if (P <= 60 && t >= -P && t < -0.01 && C.pavillonDepart !== "P") out.push(C.pavillonDepart);
       if (C.pavO && t >= -P) out.push("O");
+      if (C.pavY && t >= -P) out.push("Y");
     } else if (C.etat === "course") {
       if (C.xLeve && t < 240) out.push("X");
+      if (C.changeT != null && t < C.changeT + ILCA.physique.changementParcours.pavillon) out.push("C");
       if (C.pavO) out.push("O");
+      if (C.pavY) out.push("Y");
       if (C.premierT != null) out.push("bleu");
     } else out.push("bleu");
     return out;
@@ -158,6 +161,7 @@
         ev.push({ k: "signal", txt: "Signal d'attention", son: 1 });
         if (C.o.O === "auto" && ventMoyen) C.pavO = ventMoyen.force >= ILCA.physique.ventPavillonO; else C.pavO = C.o.O === true;
         if (C.pavO) ev.push({ k: "info", txt: "Pavillon O : pompage autorisé" });
+        if (ventMoyen && ventMoyen.force >= ILCA.physique.ventPavillonY && !C.pavY) { C.pavY = true; ev.push({ k: "info", txt: "Pavillon Y : gilets obligatoires" }); }
       }
       const tPrep = P >= 180 ? -P + 60 : -P + Math.min(60, P * 0.2);   // 5-4-1-0 ou 3-2-1-0
       if (P > 60 && passe(tPrep)) ev.push({ k: "signal", txt: "Préparatoire : pavillon " + nomPav(C.pavillonDepart), son: 1 });
@@ -167,10 +171,12 @@
         ev.push({ k: "depart", son: 1 });
         const enTort = C.flotte.filter(Q => Q.statut === "course" && (Q.auDessus || Q.iFaute) && !Q.ufd && !Q.bfd);
         const nb = C.flotte.filter(Q => Q.statut === "course").length;
-        if (nb >= 4 && enTort.length >= Math.max(3, nb * 0.3) && C.pavillonDepart !== "noir") {
-          // rappel général : nouvelle procédure, sous un pavillon plus sévère
+        if (nb >= 4 && enTort.length >= 2 && enTort.length > nb * ILCA.physique.rappelGeneralPart) {
+          // rappel général (Charles : plus d'un quart de la flotte au-dessus) : nouvelle procédure sous pavillon noir.
+          // Sous pavillon noir, ceux qui étaient dans le triangle sont disqualifiés même si le départ est rappelé (règle 30.4).
+          for (const Q of C.flotte) if (Q.statut === "course" && Q.bfd) { Q.statut = "BFD"; Q.evts.push({ k: "disq", txt: "BFD : dans le triangle pendant la dernière minute sous pavillon noir" }); }
           C.rappels++; C.rappelGeneral = true; C.etat = "procedure"; C.t = -P - 60; C.xLeve = false;
-          C.pavillonDepart = C.pavillonDepart === "P" || C.pavillonDepart === "I" ? "U" : "noir";
+          C.pavillonDepart = "noir";
           C.flotte.forEach(Q => { Q.ufd = false; Q.bfd = false; Q.iFaute = false; Q.auDessus = false; });
           ev.push({ k: "rappelGeneral", txt: "Rappel général ! Nouveau départ sous pavillon " + nomPav(C.pavillonDepart), son: 2 });
         } else {
@@ -189,9 +195,67 @@
     if (C.etat === "course" && C.premierT != null && C.t > C.premierT + C.o.limite) {
       for (const Q of C.flotte) if (Q.statut === "course") { const ocs = Q.ocs && !Q.retourFait; Q.statut = ocs ? "OCS" : "DNF"; Q.evts.push({ k: "dnf", txt: ocs ? "Pas reparti après le rappel individuel (OCS)" : "Hors temps limite (DNF)" }); }
     }
+    if (C.etat === "course" && ventMoyen && !C.distant) surveillerParcours(C, ventMoyen, ev, dt);
+    if (C.changes) nettoyerMarques(C);
     if (C.elim && C.etat === "course") eliminer(C, ev);
     if (C.etat === "course" && C.flotte.length && C.flotte.every(Q => Q.statut !== "course")) { C.etat = "fini"; ev.push({ k: "fin" }); }
     C.pavillons = pavillons(C);
+  }
+
+  // Changement de parcours (règle 33, Charles : dès 25° de bascule) : si le vent reste décalé de plus du seuil,
+  // le comité déplace la bouée au vent pour le prochain bord de près que personne n'a encore commencé.
+  // Pivot = la porte sous le vent ; l'ancienne bouée reste tant qu'un bateau doit encore la passer.
+  // En multi, seul le serveur décide (C.distant chez les clients) et envoie { t: "parcours", k, ang }.
+  function surveillerParcours(C, vm, ev, dt) {
+    const cp = ILCA.physique.changementParcours, rot = wrap180(vm.dir - C.axeVent);
+    if (Math.abs(rot) < cp.seuil) { C.tBascule = 0; return; }
+    C.tBascule = (C.tBascule || 0) + dt;
+    if (C.tBascule < cp.duree) return;
+    C.tBascule = 0;
+    const k = prochainPres(C);
+    if (k < 0) { C.axeVent = vm.dir; return; }   // plus de bord de près à venir : rien à déplacer
+    const r = changerParcours(C, k, rot);
+    if (r) ev.push({ k: "parcours", txt: "Changement de parcours (pavillon C) : bouée " + r.nom + " déplacée au " + Math.round((vm.dir + 360) % 360) + "°", kL: k, ang: rot, son: 2 });
+  }
+  function prochainPres(C) {
+    let iMax = 0; for (const Q of C.flotte) if (Q.statut === "course") iMax = Math.max(iMax, Q.i);
+    for (let k = Math.max(2, iMax + 1); k < C.legs.length; k++) if (C.legs[k].type === "bouee" && C.legs[k].allure === "pres") return k;
+    return -1;
+  }
+  function changerParcours(C, k, ang) {
+    const L = C.legs[k], ancien = L.m, mk = C.mk;
+    // pivot : la porte sous le vent juste avant ce bord (ou le centre de la zone)
+    let piv = null;
+    for (let i = k - 1; i >= 0 && !piv; i--) if (C.legs[i].type === "porte") { const a = mk[C.legs[i].a], b = mk[C.legs[i].b]; piv = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }; }
+    if (!piv) piv = C.o.centre;
+    const r = ang * D2R, cs = Math.cos(r), sn = Math.sin(r);
+    // rotation dans le plan (x, z) dans le sens des caps (vers la droite quand le vent adonne à droite)
+    const tourne = q => { const dx = q.x - piv.x, dz = q.z - piv.z; return { x: piv.x + dx * cs - dz * sn, z: piv.z + dx * sn + dz * cs }; };
+    const L2 = C.legs[k + 1], deg = L2 && L2.type === "bouee" && L2.allure === "travers" ? L2.m : null;
+    // la nouvelle position doit être dans l'eau (sinon le comité attend : on réessaiera plus tard)
+    if (C.okPos && (!C.okPos(tourne(mk[ancien])) || (deg && !C.okPos(tourne(mk[deg]))))) return null;
+    C.nChange = (C.nChange || 0) + 1;
+    const cle = ancien.replace(/'+$/, "") + "'".repeat(C.nChange), base = mk[ancien];
+    mk[cle] = Object.assign(tourne(base), { type: "bouee", nom: base.nom });
+    // bouée de dégagement (banane) qui suit la bouée au vent
+    const cleD = deg ? deg.replace(/'+$/, "") + "'".repeat(C.nChange) : null;
+    if (deg) mk[cleD] = Object.assign(tourne(mk[deg]), { type: "bouee", nom: mk[deg].nom });
+    C.legs = C.legs.map((l, i) => i < k ? l : l.m === ancien ? Object.assign({}, l, { m: cle }) : deg && l.m === deg ? Object.assign({}, l, { m: cleD }) : l);
+    C.changes = (C.changes || []).concat([{ k, anciens: deg ? [[ancien, cle], [deg, cleD]] : [[ancien, cle]] }]);
+    C.histoParcours = (C.histoParcours || []).concat([{ k, ang }]);
+    C.axeVent = wrap180(C.axeVent + ang); C.changeT = C.t;
+    C.version = (C.version || 0) + 1;
+    return { nom: base.nom, cle };
+  }
+  // les anciennes bouées disparaissent quand plus personne ne doit les passer
+  function nettoyerMarques(C) {
+    C.changes = C.changes.filter(ch => {
+      if (C.flotte.some(Q => Q.statut === "course" && Q.i < ch.k)) return true;
+      // tout le monde a passé l'ancienne bouée : on la relève (les bords déjà courus pointent sur la nouvelle, pour la carte)
+      for (const [m, n] of ch.anciens) { C.legs = C.legs.map(l => l.m === m ? Object.assign({}, l, { m: n }) : l); delete C.mk[m]; }
+      C.version = (C.version || 0) + 1; return false;
+    });
+    if (!C.changes.length) C.changes = null;
   }
 
   // Mode élimination (Charles) : à chaque bouée, quand tous les autres l'ont passée, le dernier sort.
@@ -366,5 +430,5 @@
     const res = {}; classement(C).forEach((P, i) => res[P.id] = { pts: i + 1 }); return res;
   }
 
-  ILCA.course = { creer, inscrire, maj, majBateau, cible, legNom, cote, croise, classement, points, mouiller, dansTriangle, scoreEquipes, pointsProvisoires };
+  ILCA.course = { creer, inscrire, maj, changerParcours, majBateau, cible, legNom, cote, croise, classement, points, mouiller, dansTriangle, scoreEquipes, pointsProvisoires };
 })(typeof window !== "undefined" ? window : globalThis);

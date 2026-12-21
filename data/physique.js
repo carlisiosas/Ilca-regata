@@ -152,6 +152,9 @@ ILCA.physique = {
   risees: { facteur: 0.5, bascule: 10 },   // facteur : nombre de risées/molles (1 = avant) ; bascule : écart max de direction amené par une risée (°, avant 22)
   rollFenetre: 0.35,         // s : écart toléré entre le réappui et le passage de bôme pour un timing parfait
   rollGain: 0.35,            // m/s rendus par un roll tack bien placé en petit temps (0 au-dessus de 14 nds) [H]
+  ventPavillonY: 16,          // nds : à partir de là le comité envoie Y (gilets obligatoires) au signal d'attention [H]
+  rappelGeneralPart: 0.25,    // rappel général si plus d'un quart de la flotte est au-dessus au départ (Charles)
+  changementParcours: { seuil: 25, duree: 45, pavillon: 180 },   // bascule tenue (°, s) avant de déplacer la bouée au vent ; durée du pavillon C (s) (Charles : dès 25°)
   ventPavillonO: 99,         // nds : au-dessus, le comité envoie le pavillon O (pompage libre). 99 = jamais : le pompage reste un pari risqué (Charles) [H]
 
   // --- Fatigue ---
@@ -177,7 +180,7 @@ ILCA.physique = {
 };
 
 // Volumes des sons d'eau (0 = coupé). Charles 20/12 : le son de l'eau était horrible → doux et bas.
-ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35, port: 0.5 };   // port : ambiance des menus (clapot, drisses, mouettes)
+ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35, port: 0.5, vhf: 0.25 };   // port : ambiance des menus (clapot, drisses, mouettes)
 // Modes drôles (Charles 20/12) :
 // chat et souris : la souris gagne si elle tient `duree` s ; le chat attrape à moins de `rayonPrise` m ;
 //   on reste dans un cercle de `zone` m autour du départ ; les souris ont `avance` s d'avance ; puis on inverse les rôles.

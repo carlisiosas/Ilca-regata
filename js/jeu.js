@@ -171,6 +171,8 @@
       const C = ILCA.course.creer(Object.assign({}, j.net.o)); C.t = j.net.cT; C.longueurReelle = j.net.o.longueurReelle;
       C.libre = ["survie", "libre", "chat"].includes(j.net.cfg && j.net.cfg.jeu);   // balade / survie : pas de parcours
       if (C.libre) C.etat = "course";
+      C.distant = true;   // changements de parcours décidés par le serveur (message "parcours")
+      for (const h of j.net.parcours || []) ILCA.course.changerParcours(C, h.k, h.ang);
       j.centre = j.net.o.centre; j.C = C; if (C.libre) R.viderCourse(); else R.setCourse(C); j.versionRendue = C.version; return C;
     }
     const wdir = vent.base().dir, ok = p => ILCA.vent.estEau(vent.R, p.x, p.z) && ILCA.vent.distCote(vent.R, p.x, p.z) > 60;
@@ -209,6 +211,8 @@
     }
     C.longueurReelle = Math.round(L);
     C.elim = cfg.jeu === "elim";   // élimination : le dernier à chaque bouée sort (en multi, c'est le serveur qui élimine)
+    C.okPos = ok;   // changement de parcours : la bouée déplacée doit rester dans l'eau
+    if (j.mode.startsWith("entr")) C.distant = true;   // pas de changement de parcours à l'entraînement
     j.C = C; R.setCourse(C); j.versionRendue = C.version;
     return C;
   }
@@ -703,7 +707,7 @@
   const fmtH = h => { h = ((h % 24) + 24) % 24; return Math.floor(h) + " h " + String(Math.floor((h % 1) * 60)).padStart(2, "0"); };
   const fmtT = s => { const a = Math.abs(s), m = Math.floor(a / 60), ss = Math.floor(a % 60); return (s < 0 ? "−" : "") + m + ":" + String(ss).padStart(2, "0"); };
   const fmtT1 = s => { const m = Math.floor(s / 60), ss = s % 60; return m + ":" + ss.toFixed(1).padStart(4, "0"); };
-  const PAVC = { P: "P", I: "I", U: "U", noir: "N", X: "X", AP: "AP", "1S": "S1", O: "O", bleu: "B" };
+  const PAVC = { P: "P", I: "I", U: "U", noir: "N", X: "X", AP: "AP", "1S": "S1", O: "O", bleu: "B", C: "C", Y: "Y" };
   let pavPrec = "";
   function majTele() {
     const j = J, B = j.moi.s, mode = ST.options.mode;
@@ -1213,6 +1217,10 @@
     N.sur("emote", m => { if (ok() && m.id !== N.id) bulle(J.idLocal(m.id), m.k); });
     N.sur("talkie", m => { if (ok() && m.id !== N.id) talkieRecu(m); });
     N.sur("chat", m => { if (ok() && J.chat) appliquerChat(J, m); });
+    N.sur("parcours", m => {
+      if (!ok() || !J.C) return;
+      if (ILCA.course.changerParcours(J.C, m.k, m.ang)) J.C.evts.push({ k: "parcours", txt: m.txt, son: 2 });
+    });
     N.sur("evt", m => { if (!ok()) return; if (m.k === "info" || m.k === "dnf") bandeau(TR(m.txt), "info"); else if (m.k === "elim") { bandeau(TR(m.txt)); toast(T("Éliminé")); vibrer([150, 80, 150]); } });
     N.sur("aJuger", m => { if (ok()) ILCA.ui.aJuger(m); });
     N.sur("sono", m => { if (ok()) jouerSono(m); });
@@ -1674,16 +1682,34 @@
     j.t += dt;
   }
 
+  // Annonces VHF du comité (Charles) : les moments où un vrai comité parle à la radio
+  function annonceVHF(e, C) {
+    const en = ST.profil.langue === "en", V = ILCA.son.vhf, num = n => String(n).split("").join(" ");
+    if (!V || J.mode === "vitrine") return;
+    const dir = Math.round(((C.axeVent || 0) + 360) % 360);
+    if (e.k === "signal" && /attention/i.test(e.txt || "")) V(en ? "Race committee. Warning signal. Course " + num(dir) + " degrees." : "Comité. Signal d'attention. Parcours au " + num(dir) + " degrés.", en ? "en" : "fr");
+    else if (e.k === "rappelGeneral") V(en ? "General recall. General recall. New start under black flag." : "Rappel général, rappel général. Nouveau départ sous pavillon noir.", en ? "en" : "fr");
+    else if (e.k === "rappel") {
+      const nums = C.flotte.filter(Q => Q.ocs && !Q.retourFait).map(Q => { const f = Q.id === "moi" || (J.moi && Q === J.moi.P) ? J.moi : J.parId && J.parId[Q.id]; return f && f.numero; }).filter(Boolean).slice(0, 4);
+      V((en ? "Individual recall. " : "Rappel individuel. ") + (nums.length ? (en ? "Sail numbers " : "Numéros ") + nums.map(num).join(", ") + "." : ""), en ? "en" : "fr");
+    }
+    else if (e.k === "parcours") V(en ? "Course change. New windward mark at " + num(dir) + " degrees." : "Changement de parcours. Nouvelle bouée au vent au " + num(dir) + " degrés.", en ? "en" : "fr");
+    else if (e.k === "ap") V(en ? "Postponement. Answering pennant." : "Aperçu. On retarde le départ.", en ? "en" : "fr");
+    else if (e.k === "premier") V(en ? "First boat finished." : "Premier bateau arrivé.", en ? "en" : "fr");
+  }
+
   function evenements(dtR) {
     const j = J, C = j.C, B = j.moi.s, P = j.moi.P;
     while (C && C.evts.length) {
       const e = C.evts.shift(), txt = e.txt ? TR(e.txt) : "";
       if (e.son) ILCA.son.corne(e.son);
+      annonceVHF(e, C);
       if (e.k === "signal") { toast(txt); vibrer(60); }
       else if (e.k === "depart") { vibrer(100); if (!P || (!P.auDessus && !P.iFaute && !P.ufd && !P.bfd)) toast(T("Partez !")); }
       else if (e.k === "rappel") bandeau(txt, "info");
       else if (e.k === "rappelGeneral") { bandeau(txt); toast(T("Rappel général")); if (j.mode === "entr-depart") j.stats.departMesure = false; }
       else if (e.k === "ap" || e.k === "remouille") bandeau(txt, "info");
+      else if (e.k === "parcours") { bandeau(txt, "info"); toast(T("Changement de parcours")); vibrer([80, 60, 80]); }
       else if (e.k === "premier") bandeau(txt, "info");
       else if (e.k === "fin") { if (!j.mode.startsWith("entr") && !j.multi && !j.attenteFin) finDeCourse(); }
       else if (txt) toast(txt);

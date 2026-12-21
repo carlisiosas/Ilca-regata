@@ -105,6 +105,7 @@ function lancer(s) {
   C.libre = ["survie", "libre", "chat"].includes(cfg.jeu);   // pas de parcours : on navigue autour du centre
   if (C.libre) { C.t = 0; C.etat = "course"; }
   const estEau = (x, z) => ILCA.vent.estEau(vent.R, x, z);
+  C.okPos = q => estEau(q.x, q.z) && ILCA.vent.distCote(vent.R, q.x, q.z) > 60;   // changement de parcours : bouée dans l'eau
   const p = { graine, cfg, o, vent, C, A: ILCA.regles.creerArbitre(), mer: S.composerMer(vent.vagues()), rnd, estEau,
     bateaux: new Map(), t: 0, protets: [], juryTxt: [], fini: false, n: 0, flotte: [] };
   const Q = ILCA.iaParams, niv = Q.niveaux[cfg.niveau] != null ? Q.niveaux[cfg.niveau] : 0.5, noms = Q.noms.slice().sort(() => rnd() - 0.5);
@@ -138,7 +139,7 @@ function lancer(s) {
 }
 function envoyerDepart(s, m) {
   const p = s.partie;
-  envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, toi: m.id, jury: m.jury, equipes: p.equipes || 0, chat: p.chat ? etatChat(p) : null });
+  envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, parcours: p.C.histoParcours || [], toi: m.id, jury: m.jury, equipes: p.equipes || 0, chat: p.chat ? etatChat(p) : null });
   if (s.sono) envoyer(m, Object.assign({ t: "sono" }, s.sono, { age: (Date.now() - s.sono.t0) / 1000 }));
 }
 
@@ -147,7 +148,11 @@ function pasPartie(s) {
   vent.avance(dt, p.o.centre.x, p.o.centre.z);
   const b0 = vent.base();
   ILCA.course.maj(C, dt, { dir: b0.dir, force: b0.force });
-  while (C.evts.length) { const e = C.evts.shift(); if (e.k !== "fin" && e.txt) diffuser(s, { t: "evt", k: e.k, txt: e.txt }); }
+  while (C.evts.length) {
+    const e = C.evts.shift();
+    if (e.k === "parcours") diffuser(s, { t: "parcours", k: e.kL, ang: e.ang, txt: e.txt });   // le client déplace la bouée et annonce
+    else if (e.k !== "fin" && e.txt) diffuser(s, { t: "evt", k: e.k, txt: e.txt });
+  }
   const now = Date.now();
   // bateaux en remorque derrière un semi-rigide du jury : les bots suivent ici (les joueurs suivent chez eux)
   const enRemorque = new Map(), R0 = ILCA.semirigideData.remorque || {};
@@ -434,7 +439,7 @@ function recevoir(m, msg) {
       break;
     }
     case "finirTest": if (process.env.ILCA_TEST && p && !p.fini) finPartie(s); break;   // tests automatiques seulement
-    case "testCourse": if (process.env.ILCA_TEST && p) { p.C.t = Math.max(p.C.t, 5); p.C.etat = "course"; for (const [id, i] of Object.entries(msg.i || {})) { const b = p.bateaux.get(id === "moi" ? m.id : id); if (b) b.P.i = i; }
+    case "testCourse": if (process.env.ILCA_TEST && p) { p.C.t = Math.max(p.C.t, 5); p.C.etat = "course"; if (msg.axe) { ILCA.physique.changementParcours.duree = 1; p.C.axeVent -= msg.axe; } for (const [id, i] of Object.entries(msg.i || {})) { const b = p.bateaux.get(id === "moi" ? m.id : id); if (b) b.P.i = i; }
       if (msg.pt != null) p.t = +msg.pt; for (const [id, xz] of Object.entries(msg.pos || {})) { const b = p.bateaux.get(id); if (b) { b.s.x = xz[0]; b.s.z = xz[1]; } } for (const id of msg.chav || []) { const b = p.bateaux.get(id); if (b) b.s.chavire = 1; } } break;
     case "quitter": sortir(m); envoyer(m, { t: "sorti" }); break;
     case "ping": envoyer(m, { t: "pong", c: msg.c, s: Date.now() }); break;

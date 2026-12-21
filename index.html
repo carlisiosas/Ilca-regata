@@ -127,6 +127,8 @@ body.sansHud #spdBox,body.sansHud #portant,body.sansHud #classt,body.sansHud #te
 .pv.S1{background:linear-gradient(90deg,#1f4fbf,#ffd400 60%,#1f4fbf)}
 .pv.O{background:linear-gradient(45deg,#ffd400 50%,#d11 50%)}
 .pv.B{background:#1f4fbf}
+.pv.C{background:linear-gradient(#1f4fbf 0 20%,#fff 0 40%,#d22 0 60%,#fff 0 80%,#1f4fbf 0)}
+.pv.Y{background:repeating-linear-gradient(-45deg,#f2c500 0 3px,#d22 3px 5.5px)}
 #entracte{top:calc(56px + var(--st));left:50%;transform:translateX(-50%);min-width:220px;max-width:min(70vw,420px);border-radius:16px;padding:10px 14px;font-size:13px;text-align:center;pointer-events:none;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:var(--ink)}
 #entT{font-weight:700;font-size:14px}#entC{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0 6px}
 #entTab{width:100%;font-size:12px;border-collapse:collapse}#entTab td{padding:1px 4px;text-align:left}#entTab td:last-child{text-align:right}#entTab tr.moi{font-weight:700}
@@ -523,7 +525,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.35</small></h1>
+      <h1>Régate ILCA<small>v1.36</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -621,6 +623,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <label class="c"><input type="checkbox" id="o_son"> <span data-t="Son">Son</span></label>
       <label class="c"><input type="checkbox" id="o_vib"> <span data-t="Vibrations (téléphone)">Vibrations (téléphone)</span></label>
       <label class="c"><input type="checkbox" id="o_classt"> <span data-t="Classement en direct">Classement en direct</span></label>
+      <label class="c"><input type="checkbox" id="o_vhf"> <span data-t="Annonces VHF du comité (voix)">Annonces VHF du comité (voix)</span></label>
       <label class="c"><input type="checkbox" id="o_sansHud"> <span data-t="Sans affichage (compas et penons seulement)">Sans affichage (compas et penons seulement)</span></label>
       <label class="c"><input type="checkbox" id="o_calib"> <span data-t="Données de calibrage à l'écran">Données de calibrage à l'écran</span></label>
       <label class="f"><span data-t="Langue">Langue</span> <select id="o_langue"><option value="fr">Français</option><option value="en">English</option></select><span></span></label>

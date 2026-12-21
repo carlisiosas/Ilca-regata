@@ -132,12 +132,13 @@
           const m = leg.type === "bouee" ? C.mk[leg.m] : null;
           if (m) {
             const da = Math.hypot(a.x - m.x, a.z - m.z), db = Math.hypot(b.x - m.x, b.z - m.z);
-            const auPresOpp = leg.allure === "pres" && amures(a) !== amures(b);
-            if (!etat.place && (da < ZONE || db < ZONE) && !auPresOpp) {
+            const RS = ILCA.regleSerie ? ILCA.regleSerie(a.serie) : {}, zone = RS.zoneM || (RS.longueur || LONG) * (RS.zone || 3);   // zone selon la série (kite : 30 m)
+            const auPresOpp = (leg.allure === "pres" || RS.r18BordsOpposes === false) && amures(a) !== amures(b);
+            if (!etat.place && (da < zone || db < zone) && !auPresOpp) {
               if (engages(a, b)) etat.place = { ayantDroit: da < db ? a.id : b.id, m: leg.m };
               else etat.place = { ayantDroit: routeLibreDerriere(a, b) ? b.id : a.id, m: leg.m };
             }
-            if (etat.place && da > ZONE * 2 && db > ZONE * 2) etat.place = null;
+            if (etat.place && da > zone * 2 && db > zone * 2) etat.place = null;
           }
         } else etat.place = null;
       } else etat.place = null;

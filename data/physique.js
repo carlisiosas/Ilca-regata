@@ -263,3 +263,17 @@ ILCA.modesFun = {
   elim: { minRestants: 1 },
   survie: { depart: 14, pas: 1, intervalle: 20, max: 50, zone: 350, sortie: 10 }
 };
+
+// Règles selon la série (Charles 21/12 : « fais attention aux règles selon les classes »). RRS 2025-2028 :
+// - annexe B (planches, iQFoil) : la règle 31 est supprimée, on peut toucher les bouées et le bateau comité ; pomper est permis ;
+// - annexe F (kite) : règle 31 = seulement ne pas toucher une bouée AU VENT ; pomper permis ; zone de la règle 18 = 30 m,
+//   et la règle 18 ne s'applique pas entre kites sur des bords opposés ;
+// - dériveurs et quillards : règle 31 (toucher une marque = un tour), règle 42 (pompage sous pavillon O seulement).
+// toucherBouee : "penalite" | "libre" | "auVent" ; zone : en longueurs de coque, ou zoneM en mètres ; resume : affiché au départ.
+ILCA.reglesSeries = {
+  defaut: { toucherBouee: "penalite", pompage: "regle42", longueur: 4.06, zone: 3, r18BordsOpposes: true, resume: "" },
+  "470": { longueur: 4.7 }, "Nacra 17": { longueur: 5.25 }, J70: { longueur: 6.9 }, J80: { longueur: 8 },
+  iQFoil: { annexe: "B", toucherBouee: "libre", pompage: "libre", longueur: 2.5, resume: "Règles iQFoil (annexe B) : toucher une bouée est permis, pompage libre" },
+  "Formula Kite": { annexe: "F", toucherBouee: "auVent", pompage: "libre", longueur: 1.6, zoneM: 30, r18BordsOpposes: false, resume: "Règles Formula Kite (annexe F) : seule la bouée au vent ne se touche pas, pompage libre, zone de 30 m" }
+};
+ILCA.regleSerie = serie => Object.assign({}, ILCA.reglesSeries.defaut, ILCA.reglesSeries[serie] || {});

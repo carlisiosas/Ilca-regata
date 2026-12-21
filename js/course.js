@@ -364,7 +364,10 @@
         }
       }
     }
-    // marque touchée : un tour (360°). Le bateau comité compte aussi.
+    // marque touchée : un tour (360°). Le bateau comité compte aussi. Selon la série (data/physique.js ILCA.reglesSeries) :
+    // planches (annexe B) toucher est permis, kites (annexe F) seulement les bouées au vent sont interdites.
+    const RS = ILCA.regleSerie ? ILCA.regleSerie(b.serie) : { toucherBouee: "penalite" };
+    if (!C.mkAuVent) { C.mkAuVent = {}; for (const l of C.legs) if (l.type === "bouee" && l.allure === "pres") C.mkAuVent[l.m] = true; }
     for (const id in C.mk) {
       const m = C.mk[id]; const r = m.type === "comite" || m.type === "arrivee" ? 4.5 : m.type === "viseur" ? 0.75 : 1.05;   // bouées gonflables plus grosses
       const ax = b.x - fx * 2.03, az = b.z - fz * 2.03, vx = fx * 4.06, vz = fz * 4.06;
@@ -373,6 +376,8 @@
       if (d < r + 0.25) {
         if (!P.touchee[id]) {
           P.touchee[id] = true;
+          const interdit = RS.toucherBouee === "penalite" || (RS.toucherBouee === "auVent" && C.mkAuVent[id]);
+          if (!interdit) { b.v *= 0.85; continue; }   // permis par les règles de la série : juste le choc
           if (P.statut === "course" && C.etat !== "procedure") { P.penalite += 1; P.cumCap = 0; ev.push({ k: "touche", txt: (m.type === "comite" || m.type === "arrivee" ? "Bateau comité" : "Bouée " + m.nom) + " touché : 360° de pénalité" }); }
           b.v *= 0.4;
         }

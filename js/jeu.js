@@ -24,6 +24,7 @@
     if (lieuRendu !== cfg.lieu) { R.setLieu(lieu); lieuRendu = cfg.lieu; }
     const serie = cfg.serie || ST.profil.serie || "ILCA 6";
     R.setModele(serie);   // planche iQFoil ou ILCA pour le joueur
+    { const RS = ILCA.regleSerie(serie); if (RS.resume) setTimeout(() => { if (J && J.cfg === cfg) bandeau(T(RS.resume)); }, 3000); }   // règles propres à la série (annexe B, F)
     R.lieuCle = cfg.lieu;   // bouées selon le spot
     const heure = reel && reel.heure != null ? reel.heure : cfg.heure;
     const sansRegime = !lieu.regimes && !lieu.journees;

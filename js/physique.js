@@ -238,7 +238,7 @@
     if (!B.volOn) return;
     const chrono = !!inp.manoeuvre;
     if (tws >= 16 && Math.random() < Q.chuteEmpannage * (chrono ? 1 : 2)) { chutePlanche(B, "empannage"); return; }
-    if (!(chrono && tws >= Q.empannageVolMin && Math.random() < 0.85)) { B.volOn = false; B.evts.push("amerrissage"); }
+    if (!(Q.virementVol && tws >= Q.empannageVolMin) && !(chrono && tws >= Q.empannageVolMin && Math.random() < 0.85)) { B.volOn = false; B.evts.push("amerrissage"); }
   }
   function chutePlanche(B, pourquoi) {
     if (B.chavire) return;
@@ -354,7 +354,7 @@
     const btlT = (TWA >= 0 ? 1 : -1) === B.coteBome ? 180 - Math.abs(TWA) : -(180 - Math.abs(TWA));
     const limBtl = inp.empanner ? (P.empannageVolontaire || 4) : (P.byTheLeeMax || 38) - (P.byTheLeeRoulis || 0) * clamp(Math.abs(B.thd) * 2.5, 0, 1);
     if (!B.chavire && coteVent === B.coteBome) {
-      if (absA < 100) { if (Pol.foil) B.volOn = false; B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd; B.evts.push("virement"); B.tVirement = B.t; B.vAvantVirement = B.vEntree || B.v; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
+      if (absA < 100) { if (Pol.foil && !reglFoil(B).virementVol) B.volOn = false;   /* AC75 / AC40 : virement en vol */ B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd; B.evts.push("virement"); B.tVirement = B.t; B.vAvantVirement = B.vEntree || B.v; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
       else if (btlT > limBtl || (inp.empanner && absA < 176)) { if (Pol.foil) empannagePlanche(B, vent.force, inp); B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd + 0.9; B.evts.push("empannage"); B.tEmpannage = B.t; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
     }
     const awaS = B.coteBome === -coteVent ? absA : 360 - absA;

@@ -1116,8 +1116,8 @@
   // feux d'un bateau : rouge à bâbord et vert à tribord à l'avant, blanc à l'arrière (planche et kite : une lampe blanche)
   function feuxBateau(V, serie) {
     const F = (ILCA.nuit && ILCA.nuit.feux) || {}, g = V.root;
-    const L = { "ILCA 4": 4.2, "ILCA 6": 4.2, "ILCA 7": 4.2, "470": 4.7, "Nacra 17": 5.25, J70: 6.9, J80: 8 }[serie] || 4.2;
-    const lg = { "Nacra 17": 1.4, J70: 1.1, J80: 1.2 }[serie] || 0.62, hp = serie === "J70" || serie === "J80" ? 0.9 : 0.42;
+    const L = { "ILCA 4": 4.2, "ILCA 6": 4.2, "ILCA 7": 4.2, "470": 4.7, "Nacra 17": 5.25, J70: 6.9, J80: 8, AC40: 12.1, AC75: 20.7 }[serie] || 4.2;
+    const lg = { "Nacra 17": 1.4, J70: 1.1, J80: 1.2, AC40: 3.2, AC75: 4.8 }[serie] || 0.62, hp = serie === "J70" || serie === "J80" ? 0.9 : serie === "AC40" ? 0.9 : serie === "AC75" ? 1.2 : 0.42;
     const liste = V.planche || V.kite ? [[F.poupe, 0, 1.6, 0.2, 1.2]] : [[F.babord, -lg * 0.55, hp, -L * 0.42, 1], [F.tribord, lg * 0.55, hp, -L * 0.42, 1], [F.poupe, 0, hp + 0.1, L * 0.48, 1]];
     for (const [col, x, y, z, k] of liste) { const f = feu(col, k); f.position.set(x, y, z); g.add(f); }
   }
@@ -1904,16 +1904,23 @@
     "Nacra 17": { L: 5.25, larg: 0.22, mat: -0.35, hMat: 9.0, hBome: 1.0, bome: 2.6, foc: { tack: -2.45, pied: 1.5 }, spi: true, cata: true, ecart: 1.19 },
     // quillards de sport (spi asymétrique sur bout-dehors) ; places = position des équipiers de l'arrière vers l'avant (barreur, GV, régleur, N1, N2)
     "J70": { L: 6.93, larg: 1.12, mat: -0.9, hMat: 9.0, hBome: 1.0, bome: 3.0, foc: { tack: -3.05, pied: 2.0 }, spi: true, asym: true, quille: true, ecart: 0, places: [2.45, 1.7, 1.0, 0.3] },
-    "J80": { L: 8.0, larg: 1.25, mat: -1.1, hMat: 10.2, hBome: 1.1, bome: 3.4, foc: { tack: -3.6, pied: 2.4 }, spi: true, asym: true, quille: true, ecart: 0, places: [3.0, 2.25, 1.55, 0.85, 0.15] }
+    "J80": { L: 8.0, larg: 1.25, mat: -1.1, hMat: 10.2, hBome: 1.1, bome: 3.4, foc: { tack: -3.6, pied: 2.4 }, spi: true, asym: true, quille: true, ecart: 0, places: [3.0, 2.25, 1.55, 0.85, 0.15] },
+    // America's Cup (Charles 21/12) : monocoques à foils sur bras basculants, grand-voile double peau sans bôme, foc autovireur.
+    // bras = longueur du bras de foil, envF = envergure du T-foil ; places = équipiers de l'arrière vers l'avant (z), un sur deux de chaque bord
+    "AC40": { L: 12.1, larg: 1.7, mat: -0.9, hMat: 19.5, hBome: 0.3, bome: 5.6, foc: { tack: -5.6, pied: 3.4 }, ac: true, ecart: 0, prof: 0.35, franc: 0.75,
+      bras: 2.6, envF: 1.9, places: [4.0, 4.0, 2.6, 2.6] },
+    "AC75": { L: 20.7, larg: 2.5, mat: -1.6, hMat: 26.5, hBome: 0.35, bome: 8.6, foc: { tack: -9.4, pied: 5.6 }, ac: true, ecart: 0, prof: 0.55, franc: 1.0,
+      bras: 4.1, envF: 3.0, places: [7.4, 7.4, 5.6, 5.6, 3.6, 3.6, 1.6, 1.6] }
   };
   function texVoileDouble(o, cle) {
     o = o || {};
     const W = 512, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H;
     const x = c.getContext("2d"), CP = ILCA.couleursPlanche;
-    x.fillStyle = cle === "Nacra 17" ? "#dfe5e8" : "#f4f3ec"; x.fillRect(0, 0, W, H);
+    const AC = /^AC/.test(cle);
+    x.fillStyle = AC ? "#2f353b" : cle === "Nacra 17" ? "#dfe5e8" : "#f4f3ec"; x.fillRect(0, 0, W, H);
     x.strokeStyle = "rgba(120,110,90,.22)"; x.lineWidth = 3;
     for (let i = 1; i < 9; i++) { x.beginPath(); x.moveTo(W, H - i * 110); x.lineTo(0, H - i * 120); x.stroke(); }
-    x.fillStyle = CP.voileBande; x.font = "bold 120px system-ui,Arial,sans-serif"; x.textAlign = "center";
+    x.fillStyle = AC ? "#ffffff" : CP.voileBande; x.font = "bold 120px system-ui,Arial,sans-serif"; x.textAlign = "center";
     x.save(); x.scale(1, 0.62); x.fillText(cle === "Nacra 17" ? "N17" : cle, W * 0.42, H * 0.36 / 0.62); x.restore();
     const nat = String(o.nation || "FRA").slice(0, 3).toUpperCase(), num = String(o.numero || "206").slice(0, 6);
     x.font = "bold 96px system-ui,Arial,sans-serif"; x.save(); x.scale(1, 0.62); x.fillText(nat, W * 0.4, H * 0.55 / 0.62); x.fillText(num, W * 0.4, H * 0.66 / 0.62); x.restore();
@@ -1981,6 +1988,35 @@
         zs.forEach((z, k) => { const st = new T.Mesh(unitCyl(0.012), filM); lien(st, new T.Vector3(pts[k].x, pts[k].y - 0.6, z), pts[k]); pl.add(st); });
         for (let k = 0; k < 3; k++) { const fl = new T.Mesh(unitCyl(0.004), filM); lien(fl, pts[k], pts[k + 1]); pl.add(fl); }
       }
+    } else if (D.ac) {
+      // AC75 / AC40 : coque large à fond plat (« scow »), étrave pleine, pont continu, cockpits (pods) des équipiers,
+      // bras de foil basculants de chaque bord (T-foil au bout), safran en T, pas de quille
+      const k = Lc / 12.1;
+      const w = s => s < 0.3 ? D.larg * (0.42 + 0.58 * Math.sin(s / 0.3 * Math.PI / 2)) : D.larg * (1 - 0.14 * ((s - 0.3) / 0.7) ** 2);
+      const d = s => D.prof * Math.sin(Math.min(1, s * 1.2 + 0.06) * Math.PI * 0.88) + 0.03, h = s => D.franc + 0.25 * k * (1 - s) ** 2;
+      pl.add(coqueLoft(Lc, w, d, h, blanc));
+      yPont = D.franc; B.w = w; B.h = h;
+      const NL = 34, pp = [], pi = [];
+      for (let i = 0; i <= NL; i++) { const s = i / NL, z = -Lc / 2 + s * Lc, ww = w(s) * 0.995; for (let j = 0; j <= 10; j++) { const u = j / 10 * 2 - 1; pp.push(u * ww, h(s) + 0.06 * k * (1 - u * u), z); } }
+      for (let i = 0; i < NL; i++) for (let j = 0; j < 10; j++) { const a = i * 11 + j, b = a + 11; pi.push(a, b, a + 1, a + 1, b, b + 1); }
+      const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pp, 3)); pg.setIndex(pi); pg.computeVertexNormals();
+      const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0x2a2f35, roughness: 0.55, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck); B.matPont = deck.material;
+      // pods des équipiers : fosses sombres de chaque bord
+      const podM = new T.MeshStandardMaterial({ color: 0x14171a, roughness: 0.8 });
+      for (const sx of [-1, 1]) { const pod = new T.Mesh(new T.BoxGeometry(0.75 * k, 0.05, (D.places[0] - D.places[D.places.length - 1] + 1.6 * k)), podM); pod.position.set(sx * D.larg * 0.55, h(0.7) + 0.08 * k, (D.places[0] + D.places[D.places.length - 1]) / 2); pl.add(pod); }
+      // bras de foil : pivot au bord, bras, torpille et aile du T-foil, volet
+      B.brasAC = [-1, 1].map(sx => {
+        const piv = new T.Group(); piv.position.set(sx * D.larg * 0.96, 0.25 * k, -0.04 * Lc); pl.add(piv);
+        const bras = new T.Mesh(new T.BoxGeometry(0.11 * k, D.bras, 0.5 * k), carb); bras.position.y = -D.bras / 2; piv.add(bras);
+        const tor = new T.Mesh(new T.CylinderGeometry(0.11 * k, 0.07 * k, 1.1 * k, 12), noirM); tor.rotation.x = Math.PI / 2; tor.position.set(0, -D.bras, -0.1 * k); piv.add(tor);
+        const aile = new T.Mesh(new T.BoxGeometry(D.envF, 0.05 * k, 0.42 * k), carb); aile.position.set(0, -D.bras, -0.05 * k); piv.add(aile);
+        const volet = new T.Mesh(new T.BoxGeometry(D.envF * 0.9, 0.025 * k, 0.12 * k), noirM); volet.position.set(0, -D.bras, 0.24 * k); piv.add(volet);
+        piv.userData.sx = sx; piv.userData.ang = -sx * 0.12; return piv;
+      });
+      // safran en T
+      const hS = D.bras * 0.95, saf = new T.Group(); saf.position.set(0, 0.3 * k, Lc / 2 - 0.25 * k); pl.add(saf); B.saf = saf;
+      const lame = new T.Mesh(new T.BoxGeometry(0.06 * k, hS, 0.34 * k), carb); lame.position.y = -hS / 2; saf.add(lame);
+      const ailS = new T.Mesh(new T.BoxGeometry(D.envF * 0.55, 0.04 * k, 0.3 * k), carb); ailS.position.y = -hS + 0.1 * k; saf.add(ailS);
     } else if (!D.cata) {
       // 470 : coque ouverte (cockpit), plage avant, passavants, fond de cockpit, dérive, safran
       const w = s => s < 0.55 ? Math.max(0.02, D.larg * Math.pow(Math.sin(s / 0.55 * Math.PI / 2), 0.62)) : D.larg * (1 - 0.25 * ((s - 0.55) / 0.45) ** 2);
@@ -2022,18 +2058,20 @@
     B.yPont = yPont;
     // gréement : mât, bôme, haubans, étai, barres de flèche
     const zM = D.mat, hM = D.hMat;
-    const mat = new T.Mesh(new T.CylinderGeometry(0.03, 0.045, hM, 10), D.cata ? carb : metal); mat.position.set(0, yPont + hM / 2, zM); mat.castShadow = true; pl.add(mat);
+    const kM = D.ac ? D.L / 12.1 : 1;
+    const mat = new T.Mesh(new T.CylinderGeometry(0.03 * kM * (D.ac ? 2.2 : 1), 0.045 * kM * (D.ac ? 3 : 1), hM, 10), D.cata || D.ac ? carb : metal); mat.position.set(0, yPont + hM / 2, zM); mat.castShadow = true; pl.add(mat);
     const bomeG = new T.Group(); bomeG.position.set(0, yPont + D.hBome, zM); pl.add(bomeG); B.bomeG = bomeG;
     const bome = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, D.bome, 10), D.cata ? carb : metal); bome.rotation.x = Math.PI / 2; bome.position.z = D.bome / 2; bomeG.add(bome);
+    if (D.ac) bome.visible = false;   // grand-voile « deck sweeper » sans bôme
     const filM = new T.MeshStandardMaterial({ color: 0x8d969b, metalness: 0.7, roughness: 0.3 });
-    const yH = yPont + hM * 0.68, larg = D.cata ? D.ecart + 0.1 : D.larg * 0.95, zH = zM + 0.25;
+    const yH = yPont + hM * (D.ac ? 0.85 : 0.68), larg = D.cata ? D.ecart + 0.1 : D.larg * (D.ac ? 0.6 : 0.95), zH = zM + 0.25;
     B.hauban = [-1, 1].map(sx => { const m = new T.Mesh(unitCyl(0.004), filM); lien(m, new T.Vector3(0, yH, zM), new T.Vector3(sx * larg, yPont, zH)); pl.add(m); return m; });
     const etai = new T.Mesh(unitCyl(0.004), filM); lien(etai, new T.Vector3(0, yH + 0.05, zM - 0.03), new T.Vector3(0, yPont + 0.05, D.foc.tack)); pl.add(etai);
     for (const sx of [-1, 1]) { const bf = new T.Mesh(unitCyl(0.012), metal); lien(bf, new T.Vector3(0, yH * 0.62, zM), new T.Vector3(sx * 0.42, yH * 0.62 + 0.05, zM + 0.15)); pl.add(bf); }
     // voiles : grand-voile (texture numéro), foc, spi / gennaker
-    const matGV = new T.MeshStandardMaterial({ color: 0xffffff, map: texVoileDouble(o, cle), roughness: 0.75, side: T.DoubleSide, emissive: 0x1d1d1d });
+    const matGV = new T.MeshStandardMaterial({ color: 0xffffff, map: texVoileDouble(o, cle), roughness: D.ac ? 0.5 : 0.75, side: T.DoubleSide, emissive: 0x1d1d1d });
     B.gv = grilleVoile(12, 20, matGV, pl); B.voile = B.gv.mesh;
-    B.foc = grilleVoile(8, 12, new T.MeshStandardMaterial({ color: D.cata ? 0xdfe5e8 : 0xf4f3ec, roughness: 0.75, side: T.DoubleSide, emissive: 0x1d1d1d }), pl);
+    B.foc = grilleVoile(8, 12, new T.MeshStandardMaterial({ color: D.ac ? 0x3a4046 : D.cata ? 0xdfe5e8 : 0xf4f3ec, roughness: 0.75, side: T.DoubleSide, emissive: 0x1d1d1d }), pl);
     B.spi = grilleVoile(10, 12, new T.MeshStandardMaterial({ color: new T.Color(o.gilet != null ? o.gilet : 0x1d58b0).lerp(new T.Color(0xffffff), 0.25), roughness: 0.6, side: T.DoubleSide, emissive: 0x111111 }), pl);
     B.tangon = new T.Mesh(unitCyl(0.022), metal); pl.add(B.tangon);
     B.yH = yH;
@@ -2058,16 +2096,20 @@
     const D = B.D, fx = Math.sin(s.cap), fz = -Math.cos(s.cap), sx = Math.cos(s.cap), sz = Math.sin(s.cap), surf = loin ? R.hauteur : R.surface;
     const yAv = surf(s.x + fx * D.L * 0.4, s.z + fz * D.L * 0.4, t), yAr = surf(s.x - fx * D.L * 0.4, s.z - fz * D.L * 0.4, t);
     const lw = D.cata ? D.ecart : 0.7, yTr = surf(s.x + sx * lw, s.z + sz * lw, t), yBa = surf(s.x - sx * lw, s.z - sz * lw, t);
-    const vol = D.cata ? S.clamp(s.vol != null ? s.vol : 0, 0, 1) : 0, lisse = vol * vol * (3 - 2 * vol);
+    const foilB = D.cata || D.ac, vol = foilB ? S.clamp(s.vol != null ? s.vol : 0, 0, 1) : 0, lisse = vol * vol * (3 - 2 * vol);
     B.bobY += (0.3 * (yAv + yAr) + 0.2 * (yTr + yBa) - B.bobY) * Math.min(1, dt * 14);   // en vol aussi : suit les vagues (Charles)
     B.pitchS += (Math.atan2(yAv - yAr, D.L * 0.8) * (1 - 0.25 * lisse) + lisse * 0.02 - B.pitchS) * Math.min(1, dt * 10);
     B.rollW += (Math.atan2(yTr - yBa, lw * 2) * (1 - 0.4 * lisse) - B.rollW) * Math.min(1, dt * 8);
     const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
     // gîte : la physique du dériveur (470) ; le cata vole à plat (un peu de gîte au vent en vol) et chavire sur le flanc
-    const th = D.cata ? (ch ? side * Math.min(1.4, (s.tChute || 2) * 0.9) : -side * 0.06 * lisse) : s.th * s.coteBome;
+    const th = D.ac ? (ch ? side * Math.min(0.5, (s.tChute || 2) * 0.3) : -side * 0.05 * lisse) : D.cata ? (ch ? side * Math.min(1.4, (s.tChute || 2) * 0.9) : -side * 0.06 * lisse) : s.th * s.coteBome;
     B.root.position.set(s.x, B.bobY - 0.04 + (ch && D.cata ? Math.min(1.2, (s.tChute || 2)) * 0.6 : 0), s.z);
-    B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005), -s.cap, -th + 0.6 * B.rollW);
-    B.pl.position.y = (D.cata ? ((ILCA.foils && ILCA.foils["Nacra 17"] || {}).hauteurVol || 0.95) : 0.95) * lisse;
+    B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005) - (ch && D.ac ? 0.12 : 0), -s.cap, -th + 0.6 * B.rollW);   // AC : gros plongeon, étrave dans l'eau
+    B.pl.position.y = (foilB ? ((ILCA.foils && ILCA.foils[D.ac ? B.double : "Nacra 17"] || {}).hauteurVol || 0.95) : 0.95) * lisse;
+    if (B.brasAC) for (const piv of B.brasAC) {   // bras au vent relevé hors de l'eau en vol, bras sous le vent dans l'eau ; posés : les deux dedans
+      const auVent = piv.userData.sx === -side, cible = auVent && lisse > 0.3 && !ch ? piv.userData.sx * 2.5 : -piv.userData.sx * 0.12;
+      piv.userData.ang += (cible - piv.userData.ang) * Math.min(1, dt * 1.6); piv.rotation.z = piv.userData.ang;
+    }
     if (loin && (nImg + (B.o.id || 0)) % 4 !== 0 && B._ok) return;
     B._ok = true;
     const yP = B.yPont, zM = D.mat, hM = D.hMat;
@@ -2080,7 +2122,7 @@
     const yB = yP + D.hBome, luff = hM - D.hBome - 0.25;
     const GV = B.gv; let k = 0;
     for (let iv = 0; iv <= GV.NV; iv++) {
-      const v = iv / GV.NV, y = yB + v * luff, c = Math.max(0.06, D.bome * (1 - v) * (1 + 0.5 * v) * (D.cata ? (1 + 0.25 * v) : 1) * (1 - 0.2 * v * v));
+      const v = iv / GV.NV, y = yB + v * luff, c = Math.max(0.06 * (D.ac ? 6 : 1), D.bome * (1 - v) * (1 + 0.5 * v) * (D.cata || D.ac ? (1 + 0.25 * v) : 1) * (1 - 0.2 * v * v));
       const b = b0 + side * 9 * D2R * Math.pow(v, 1.1), dx = Math.sin(b), dz = Math.cos(b), nx = side * Math.cos(b), nz = -side * Math.sin(b);
       for (let iu = 0; iu <= GV.NU; iu++) {
         const u = iu / GV.NU; let dep = c * depth * profil(u, 0.45) * (iu ? 1 : 0);
@@ -2090,7 +2132,7 @@
     }
     GV.sg.attributes.position.needsUpdate = true; GV.sg.computeVertexNormals();
     // spi (470) / gennaker (Nacra) au portant ; foc sinon (le foc reste établi sous spi sur le 470)
-    const aT = Math.abs(s.TWA || 0), spiOn = s.spi != null ? !!s.spi && !ch : !ch && aT > (D.cata ? 100 : 105) && (s.TWS || 10) > 3;
+    const aT = Math.abs(s.TWA || 0), spiOn = D.ac ? false : s.spi != null ? !!s.spi && !ch : !ch && aT > (D.cata ? 100 : 105) && (s.TWS || 10) > 3;
     B.spiV = (B.spiV || 0) + ((spiOn ? 1 : 0) - (B.spiV || 0)) * Math.min(1, dt * 1.5);
     const sv = B.spiV;
     const tack = new T.Vector3(0, yP + 0.05, D.foc.tack), head = new T.Vector3(0, B.yH, zM - 0.05);
@@ -2146,7 +2188,20 @@
       if (trap) { const cro = tmpV[10].set(0, 0.08, -0.17).applyMatrix4(M.torse.matrix).clone(); lien(tr, cro, new T.Vector3(0, B.yH - 0.1, zM)); }
       M.bouts[0].visible = M.bouts[1].visible = false;
     };
-    if (D.quille) {
+    if (D.ac) {
+      // AC75 / AC40 : équipiers dans les pods, un peu baissés (barreurs à l'arrière, régleurs et cyclistes devant)
+      const Lc = D.L, k = Lc / 12.1, liste = [B.M, B.ME].concat(B.autres);
+      liste.forEach((M, i) => {
+        const zz = D.places[i], sxk = i % 2 ? 1 : -1, x = sxk * D.larg * 0.55, yb = B.h((zz + Lc / 2) / Lc) - 0.1 * k, cyc = i >= 2;
+        const hip = new T.Vector3(x, yb + (cyc ? 0.55 : 0.85), zz), lean = cyc ? 0.75 : 0.2;
+        const pAv = new T.Vector3(x - sxk * 0.1, yb, zz - 0.3), pAr = new T.Vector3(x + sxk * 0.1, yb, zz + 0.25);
+        const pd = cyc ? Math.sin(t * 9 + i) * 0.12 : 0;   // cyclistes : ils pédalent / moulinent
+        const hAv = hip.clone().add(new T.Vector3(0, 0.25 + pd, -0.45)), hAr = hip.clone().add(new T.Vector3(0, 0.25 - pd, -0.4));
+        poseRider({ M }, hip, lean, Math.atan2(0, 1), pAv, pAr, hAv, hAr, side);
+        M.bouts[0].visible = M.bouts[1].visible = false;
+      });
+      B.trap[0].visible = B.trap[1].visible = false;
+    } else if (D.quille) {
       // quillard : équipiers assis au rappel sur le bord au vent, jambes par-dessus les filières ; barreur assis à l'arrière
       const Lc = D.L, wq = z => B.w((z + Lc / 2) / Lc), hq = z => B.h((z + Lc / 2) / Lc);
       const liste = [B.M, B.ME].concat(B.autres);
@@ -3285,7 +3340,7 @@
     } else {
       const ob = opts.orbite || { yaw: 0, pitch: 0, zoom: 1 };
       // kite : caméra plus loin et regard plus haut pour voir l'aile ; planche : un peu plus loin (gréement haut, vol)
-      const ce = (opts.camEch || 1) * (B.kite ? 2.3 : B.planche ? 1.15 : 1), yw = camYaw + ob.yaw, ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
+      const ce = (opts.camEch || 1) * (B.kite ? 2.3 : B.planche ? 1.15 : B.D && B.D.ac ? ((ILCA.foils[B.double] || {}).camEch || 2) : 1), yw = camYaw + ob.yaw, ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
       tp = new T.Vector3(s.x - ox * dd, Math.max(0.8, (V.h * ce + ob.pitch * 8) * ob.zoom) + bobY * 0.5, s.z - oz * dd);
       tl = new T.Vector3(s.x + cx * V.look * 0.3 * ce, V.lh * ce + bobY * 0.3 + (B.kite ? 3.5 : 0), s.z + cz * V.look * 0.3 * ce);
       if (B.pl) { tp.y += B.pl.position.y * 0.7; tl.y += B.pl.position.y * 0.7; }   // la caméra monte avec le vol

@@ -122,3 +122,22 @@ ILCA.polaires["iQFoil-dep"] = {
   ILCA.polaires["J70"] = { voile: 26, marinRef: 700, equipage: { poids: 350, bras: 2 }, quille: true, spi: { twa: 110, sans: 0.8 }, tws, twa, v: tab(j70, 1, 1) };
   ILCA.polaires["J80"] = { voile: 31, marinRef: 900, equipage: { poids: 420, bras: 2.15 }, quille: true, spi: { twa: 110, sans: 0.8 }, tws, twa, v: tab(j70, 1.03, 0.93) };
 })();
+
+// AC75 et AC40 (Charles 21/12) — monocoques à foils sur bras basculants (America's Cup). [H] estimations d'après les
+// vitesses publiques : AC75 ~30 nds au près, 40+ au largue, 50+ dans la brise ; AC40 ~25 nds au près, 35 au largue.
+// Ils volent dès 6-8 nds de vent et virent / empannent en vol.
+(function () {
+  const r2 = x => Math.round(x * 100) / 100;
+  const tws = [6, 8, 10, 12, 14, 16, 20, 25], twa = [0, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 120, 135, 150, 165, 180];
+  const ac = (nom, vol12, dep12, fV, fD, equipage) => {
+    // gîte : le moment de redressement du bras basculant (lest + foil au vent) est ramené à l'échelle du Nacra 17 (déjà réglé) :
+    // mêmes voile / marinRef / equipage, seules les vitesses changent
+    ILCA.polaires[nom] = { voile: 20, marinRef: 345, equipage: { poids: 130, bras: 2.65 }, equipageReel: equipage, foil: true, tws, twa, v: fV.map(f => vol12.map(v => r2(v * f))) };
+    ILCA.polaires[nom + "-dep"] = { voile: 20, marinRef: 345, tws, twa, v: fD.map(f => dep12.map(v => r2(v * f))) };
+  };
+  ac("AC75", [0, 0, 20, 28, 31, 33, 37, 40, 42, 43, 43, 42, 41, 39, 35, 27, 22], [0, 0, 5, 7, 8, 8.5, 9.5, 10.5, 11, 11.5, 11.5, 11.5, 11, 10, 8.5, 7, 6],
+    [0.72, 0.84, 0.93, 1, 1.06, 1.12, 1.2, 1.25], [0.6, 0.75, 0.88, 1, 1.06, 1.1, 1.15, 1.15], { poids: 720, bras: 2.5 });
+  ac("AC40", [0, 0, 16, 23, 26, 27.5, 31, 33.5, 35, 35.5, 35.5, 35, 34, 32, 28.5, 22, 18], [0, 0, 4.5, 6.5, 7.5, 8, 9, 10, 10.5, 11, 11, 11, 10.5, 9.5, 8, 6.5, 5.5],
+    [0.66, 0.8, 0.92, 1, 1.05, 1.1, 1.16, 1.2], [0.6, 0.75, 0.88, 1, 1.06, 1.1, 1.15, 1.15], { poids: 360, bras: 1.7 });
+})();
+

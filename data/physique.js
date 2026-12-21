@@ -206,6 +206,20 @@ ILCA.foils = {
     twaMin: 38, twaMax: 165, twaDecMin: 45, twaDecMax: 160
   }
 };
+// AC75 et AC40 (Charles 21/12) : bras basculants à T-foils, ils virent et empannent en vol (virementVol) ; « chute » = gros
+// plongeon (étrave qui enfourne), le bateau repart après chute s. mat = profondeur du T-foil sous la coque (m).
+ILCA.foils.AC75 = {
+  mat: 3.6, hauteurVol: 1.6, aileAvant: 0, suiviVague: 0.14, margeAile: 0.1, sortieMax: 0.3, virementVol: true,
+  decollageAuto: 6.5, ventMin: 5, envolParPompe: 0.2, envolBaisse: 0.1, envolAuto: 3, montee: 3, descente: 1.2,
+  decroche: 16, chute: 12, empannageVolMin: 7, chuteEmpannage: 0.005, catapulteVent: 30, catapulteTaux: 0.002,
+  twaMin: 34, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 2.0
+};
+ILCA.foils.AC40 = {
+  mat: 2.3, hauteurVol: 1.2, aileAvant: 0, suiviVague: 0.12, margeAile: 0.08, sortieMax: 0.25, virementVol: true,
+  decollageAuto: 7.5, ventMin: 5.5, envolParPompe: 0.25, envolBaisse: 0.12, envolAuto: 2.5, montee: 2.5, descente: 1.0,
+  decroche: 13, chute: 10, empannageVolMin: 8, chuteEmpannage: 0.01, catapulteVent: 28, catapulteTaux: 0.002,
+  twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.5
+};
 // Slalom (iQFoil) : départ au travers (twaDepart), puis `marques` empannages en zigzag au grand largue (twaBords),
 // bords = bord × longueur du parcours, arrivée à arrivee × longueur sous la dernière marque
 ILCA.physique.slalom = { twaDepart: 100, twaBords: 125, marques: 5, bord: 0.9, arrivee: 0.6 };
@@ -275,6 +289,8 @@ ILCA.modesFun = {
 ILCA.reglesSeries = {
   defaut: { toucherBouee: "penalite", pompage: "regle42", longueur: 4.06, zone: 3, r18BordsOpposes: true, resume: "" },
   "470": { longueur: 4.7 }, "Nacra 17": { longueur: 5.25 }, J70: { longueur: 6.9 }, J80: { longueur: 8 },
+  AC75: { longueur: 20.7, pompage: "libre", resume: "AC75 : vire et empanne en vol, 3 longueurs de zone = 60 m" },
+  AC40: { longueur: 12.1, pompage: "libre", resume: "AC40 : vire et empanne en vol, 3 longueurs de zone = 36 m" },
   iQFoil: { annexe: "B", toucherBouee: "libre", pompage: "libre", longueur: 2.5, resume: "Règles iQFoil (annexe B) : toucher une bouée est permis, pompage libre" },
   "Formula Kite": { annexe: "F", toucherBouee: "auVent", pompage: "libre", longueur: 1.6, zoneM: 30, r18BordsOpposes: false, resume: "Règles Formula Kite (annexe F) : seule la bouée au vent ne se touche pas, pompage libre, zone de 30 m" }
 };

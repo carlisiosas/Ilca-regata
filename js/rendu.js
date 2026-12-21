@@ -2645,7 +2645,10 @@
   // o (bateaux à moteur qui passent, Charles) : { couleurs, sansJury, cabine, echelle }
   function construireSemi(o) {
     o = o || {};
-    const CJ = Object.assign({}, ILCA.couleursJury, o.couleurs || {}), root = new T.Group(); root.rotation.order = "YXZ";
+    const Zc = o.zod || null;   // garage (v1.64) : { n, ch, nom, acc: { arceau, gyro, sono, neons }, c: { coque, boudin, console, moteur, toit, neons, pilote } }
+    const CJ = Object.assign({}, ILCA.couleursJury, o.couleurs || {}, Zc && Zc.c ? { coque: Zc.c.coque, boudin: Zc.c.boudin, console: Zc.c.console, moteur: Zc.c.moteur, pilote: Zc.c.pilote } : {}), root = new T.Group(); root.rotation.order = "YXZ";
+    for (const k of Object.keys(CJ)) if (CJ[k] == null) delete CJ[k];
+    Object.keys(ILCA.couleursJury).forEach(k => { if (CJ[k] == null) CJ[k] = ILCA.couleursJury[k]; });
     const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.55 });
     const coqueM = new T.MeshStandardMaterial({ color: CJ.coque, roughness: 0.3 }), boudinM = new T.MeshStandardMaterial({ color: CJ.boudin, roughness: 0.75 });
     const pontM = M(CJ.pont), consM = new T.MeshStandardMaterial({ color: CJ.console, roughness: 0.35 }), motM = new T.MeshStandardMaterial({ color: CJ.moteur, roughness: 0.35, metalness: 0.2 });
@@ -2669,11 +2672,14 @@
     const manette = new T.Group(); manette.position.set(0.28, 1.34, 0.32); root.add(manette);
     const ml = new T.Mesh(new T.BoxGeometry(0.03, 0.2, 0.03), R.wMat); ml.position.y = 0.1; manette.add(ml);
     const mp = new T.Mesh(new T.BoxGeometry(0.08, 0.04, 0.05), motM); mp.position.y = 0.2; manette.add(mp);
-    // deux hors-bord : pivot (trim) puis direction
+    // hors-bord (deux d'origine, 1 à 4 au garage) : pivot (trim) puis direction ; plus gros quand ils sont plus puissants
     const moteurs = [], helices = [];
-    for (const sx of [-0.45, 0.45]) {
+    const nM = Zc ? Math.max(1, Math.min(4, Zc.n | 0 || 2)) : 2, ecM = nM <= 2 ? 0.9 : nM === 3 ? 0.62 : 0.5;
+    const tailleM = Zc ? 0.85 + 0.3 * Math.max(0, Math.min(1, ((Zc.ch || 150) - 115) / 185)) : 1;
+    for (let iM = 0; iM < nM; iM++) {
+      const sx = (iM - (nM - 1) / 2) * ecM;
       const dir = new T.Group(); dir.position.set(sx, 0.55, 3.15); root.add(dir);
-      const trim = new T.Group(); dir.add(trim);
+      const trim = new T.Group(); trim.scale.setScalar(tailleM); dir.add(trim);
       const capot = new T.Mesh(new T.BoxGeometry(0.42, 0.62, 0.6), motM); capot.position.set(0, 0.42, 0.18); trim.add(capot);
       const haut = new T.Mesh(new T.SphereGeometry(0.26, 12, 8), motM); haut.scale.set(0.85, 0.6, 1.2); haut.position.set(0, 0.74, 0.2); trim.add(haut);
       const pied = new T.Mesh(new T.BoxGeometry(0.11, 0.85, 0.2), motM); pied.position.set(0, -0.3, 0.12); trim.add(pied);
@@ -2708,10 +2714,48 @@
     const pj = new T.Mesh(geo, new T.MeshBasicMaterial({ map: texJury(), side: T.DoubleSide })); pj.userData.base = geo.attributes.position.array.slice(); pj.userData.w = 0.75;
     pj.position.set(0, 2.05, 2.55); if (!o.sansJury) root.add(pj);
     if (o.sansJury) root.remove(mat);
+    // accessoires du garage
+    let gyro = null; const A = (Zc && Zc.acc) || {};
+    if (Zc) {
+      const toitM = new T.MeshStandardMaterial({ color: (Zc.c && Zc.c.toit) || CJ.moteur, roughness: 0.5 }), inox = new T.MeshStandardMaterial({ color: "#C9CED3", roughness: 0.25, metalness: 0.45 });
+      let hGyro = 2.0, zGyro = 2.55;
+      if (A.arceau) {   // T-top : quatre montants inox et un toit au-dessus de la console
+        for (const px of [-0.62, 0.62]) for (const pz of [-0.35, 1.05]) { const m = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 1.95, 8), inox); m.position.set(px, 1.45, pz); root.add(m); }
+        const tt = new T.Mesh(new T.BoxGeometry(1.45, 0.07, 1.75), toitM); tt.position.set(0, 2.44, 0.35); root.add(tt);
+        hGyro = 2.56; zGyro = 0.35;
+      }
+      if (A.gyro) {   // gyrophare orange qui tourne (sur le toit, sinon au mât arrière)
+        gyro = new T.Group(); gyro.position.set(0, hGyro, zGyro); root.add(gyro);
+        const verre = new T.Mesh(new T.CylinderGeometry(0.09, 0.1, 0.16, 12), new T.MeshBasicMaterial({ color: "#FF8A1E", transparent: true, opacity: 0.85 })); gyro.add(verre);
+        const fais = new T.Mesh(new T.PlaneGeometry(0.9, 0.1), new T.MeshBasicMaterial({ color: "#FFB45C", transparent: true, opacity: 0.35, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+        fais.position.x = 0.45; gyro.add(fais);
+      }
+      if (A.sono) {   // deux enceintes : sous le toit si arceau, sinon sur les côtés de la console
+        const caisse = new T.MeshStandardMaterial({ color: "#16181A", roughness: 0.6 }), memb = new T.MeshStandardMaterial({ color: "#5A6066", roughness: 0.4, metalness: 0.3 });
+        for (const sx of [-1, 1]) {
+          const e = new T.Group(); if (A.arceau) { e.position.set(sx * 0.5, 2.25, 1.0); e.rotation.x = 0.5; } else { e.position.set(sx * 0.5, 1.05, 0.42); }
+          const b = new T.Mesh(new T.BoxGeometry(0.24, 0.32, 0.2), caisse); e.add(b);
+          const mb = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.02, 14), memb); mb.rotation.x = Math.PI / 2; mb.position.z = 0.105; e.add(mb);
+          root.add(e);
+        }
+      }
+      if (A.neons) {   // néons sous les boudins (bien visibles la nuit)
+        const nm = new T.MeshBasicMaterial({ color: (Zc.c && Zc.c.neons) || "#2EC4FF" });
+        for (const sx of [-1, 1]) { const n = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 5.2), nm); n.position.set(sx * 1.08, 0.17, 0.1); root.add(n); }
+        const nA = new T.Mesh(new T.BoxGeometry(1.6, 0.05, 0.05), nm); nA.position.set(0, 0.17, 3.2); root.add(nA);
+      }
+      if (Zc.nom) {   // nom peint sur les deux boudins
+        const c = document.createElement("canvas"); c.width = 512; c.height = 96; const x = c.getContext("2d");
+        x.font = "800 64px -apple-system, system-ui, Arial, sans-serif"; x.textAlign = "center"; x.fillStyle = "#FFFFFF"; x.fillText(String(Zc.nom).slice(0, 14).toUpperCase(), 256, 70);
+        const tx = new T.CanvasTexture(c); tx.encoding = T.sRGBEncoding;
+        const nmM = new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false });
+        for (const sx of [-1, 1]) { const pl = new T.Mesh(new T.PlaneGeometry(2.0, 0.38), nmM); pl.position.set(sx * 1.385, 0.45, 0.6); pl.rotation.y = sx * Math.PI / 2; root.add(pl); }
+      }
+    }
     if (o.echelle) root.scale.setScalar(o.echelle);
     root.traverse(q => { if (q.isMesh && q.castShadow !== true && !q.material.transparent) q.castShadow = true; });
-    R.scene.add(root);
-    const S = { root, M: { torse: pilote }, bobY: 0, volant, manette, moteurs, helices, bras, drapR, drapV, pj, semi: true, rotH: 0, tDrap: -9, coulDrap: 0, tGerbe: 0 };
+    if (!o.horsScene) R.scene.add(root);
+    const S = { root, M: { torse: pilote }, bobY: 0, volant, manette, moteurs, helices, bras, drapR, drapV, pj, gyro, semi: true, rotH: 0, tDrap: -9, coulDrap: 0, tGerbe: 0 };
     fusionnerStatiques(S);
     return S;
   }
@@ -2721,6 +2765,7 @@
   }
   R.semis = [];
   R.ajouterSemi = function (o) { const V = construireSemi(o); R.semis.push(V); return V; };
+  R.modeleZod = function (zod) { return construireSemi({ zod, horsScene: true }); };   // garage : le zod seul, pour une autre scène
   R.retirerSemi = function (V) { R.scene.remove(V.root); jeterGeo(V.root); R.semis = R.semis.filter(x => x !== V); };
   R.viderSemis = function () { [...R.semis].forEach(R.retirerSemi); };
   // drapeau levé par le juge : 1 = rouge, 2 = vert (quelques secondes)
@@ -2743,6 +2788,7 @@
       m.trim.rotation.x = -((D0.angleTrimRoute || 0.3) * kT + ((D0.angleRelevage || 1.15) - (D0.angleTrimRoute || 0.3)) * kR * kR * (3 - 2 * kR) - 0.05);   /* trim puis relevage du moteur entier */ m.dir.rotation.y = Z.volant * 0.45; }   // virage à gauche : l'arrière des moteurs part à gauche (la poussée pousse le tableau arrière à droite)
     V.rotH += dt * (Z.eteint && Z.rpm < 0.05 ? 0 : 8 + 60 * Z.rpm) * (Z.gaz < -0.05 ? -1 : 1);
     for (const h of V.helices) h.rotation.z = V.rotH;
+    if (V.gyro) V.gyro.rotation.y = t * 9;
     // drapeau du juge (6 s)
     const tD = performance.now() / 1000 - (V.tDrapT || -99), lev = tD < 6 && V.coulDrap;
     V.drapR.visible = lev && V.coulDrap === 1; V.drapV.visible = lev && V.coulDrap === 2;

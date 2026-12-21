@@ -12,11 +12,31 @@
   const sst = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
   const wrapPi = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   const D = () => ILCA.semirigideData || {};
+  // garage (v1.64) : réglages du zod selon ses moteurs ; cfg = { n, ch } (data/semirigide.js ILCA.garageZod)
+  function parametres(cfg) {
+    const P = D(), GZ = ILCA.garageZod; if (!cfg || !GZ) return P;
+    const n = GZ.nombres.includes(+cfg.n) ? +cfg.n : 2, ch = GZ.puissances.includes(+cfg.ch) ? +cfg.ch : 150;
+    const ref = GZ.reference.n * GZ.reference.ch, k = n * ch / ref, kF = Math.pow(k, 2 / 3);
+    const masse = P.masse - GZ.reference.n * GZ.masseMoteur[GZ.reference.ch] + n * GZ.masseMoteur[ch];
+    const vMax = Math.min(GZ.vMaxPlafond || 52, P.vMax * Math.cbrt(k));
+    return Object.assign({}, P, { masse, pousseeMax: P.pousseeMax * kF, pousseeArriere: P.pousseeArriere * Math.sqrt(kF), vMax,
+      traineeQ: P.pousseeMax * kF * 0.5 / (vMax * vMax), lacetDiff: n === 1 ? 0 : P.lacetDiff, nMoteurs: n, ch });
+  }
 
+  // config du garage nettoyée (aussi celle reçue des autres joueurs) ; texte JSON ou objet ; null/vide = zod d'origine
+  function normaliserZod(z) {
+    const GZ = ILCA.garageZod; if (!GZ) return null;
+    if (typeof z === "string") { try { z = z ? JSON.parse(z) : null; } catch (e) { z = null; } }
+    const d = GZ.defaut, o = z && typeof z === "object" ? z : {}, col = c => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c);
+    const c = {}; for (const k of GZ.parties) c[k] = o.c && col(o.c[k]) ? o.c[k] : d.c[k];
+    const a = o.acc || {}, acc = {}; for (const k of Object.keys(d.acc)) acc[k] = !!a[k];
+    return { n: GZ.nombres.includes(+o.n) ? +o.n : d.n, ch: GZ.puissances.includes(+o.ch) ? +o.ch : d.ch, nom: String(o.nom || "").replace(/[<>"\\]/g, "").slice(0, 14), acc, c };
+  }
   function creer(o) {
     o = o || {};
-    const P = D();
+    const P = parametres(o.zod);
     return {
+      P: o.zod ? P : null, zod: o.zod || null,
       semi: true, x: o.x || 0, z: o.z || 0, cap: o.cap || 0,
       v: 0, omega: 0, beta: 0, vx: 0, vz: 0, sog: 0,
       gaz: 0, volant: 0, trim: P.trimDepart != null ? P.trimDepart : 0.3,
@@ -37,7 +57,7 @@
 
   // ---------------------------------------------------------------- plan horizontal
   function pasHorizontal(Z, inp, dt, env) {
-    const P = D(), mer = env.mer || 0;
+    const P = Z.P || D(), mer = env.mer || 0;
     Z.volant += (clamp(inp.volant || 0, -1, 1) - Z.volant) * Math.min(1, dt * (P.reponseVolant || 10));
     // deux hors-bord (Charles 21/12) : gaz bâbord et tribord séparés (inp.gazB / inp.gazT) ; sinon les deux ensemble (inp.gaz)
     const gB = inp.gazB != null ? inp.gazB : inp.gaz || 0, gT = inp.gazT != null ? inp.gazT : inp.gaz || 0, kG = Math.min(1, dt / (P.reponseGaz || 0.35));
@@ -96,7 +116,7 @@
 
   // ---------------------------------------------------------------- plan vertical (tangage, pilonnement, roulis, sauts)
   function pasVertical(Z, dt, env, t) {
-    const P = D(), surf = env.surface || (() => 0);
+    const P = Z.P || D(), surf = env.surface || (() => 0);
     const fx = Math.sin(Z.cap), fz = -Math.cos(Z.cap), sx = Math.cos(Z.cap), sz = Math.sin(Z.cap);
     const La = P.levierAvant, Lr = P.levierArriere, Lb = P.demiLargeur || 1.1, e = P.empreinte || 1.3;
     // chaque appui = moyenne de l'eau sur un bout de coque : les vaguelettes plus courtes que le bateau ne le font pas sauter
@@ -204,7 +224,7 @@
 
   // régime moteur 0..1 (ralenti 0,12) : monte avec la vitesse, s'emballe hélice hors de l'eau ou qui ventile
   function regime(Z, dt) {
-    const P = D(), av = Math.abs(Z.v), ag = Math.abs(Z.gaz);
+    const P = Z.P || D(), av = Math.abs(Z.v), ag = Math.abs(Z.gaz);
     const charge = 0.12 + 0.88 * ag * (0.6 + 0.4 * Math.min(1, av / P.vMax));
     const lib = Math.max(Z.propOut, Z.ventil), libre = 0.12 + 0.95 * ag;
     const cible = Z.eteint ? 0 : charge + (libre - charge) * lib;
@@ -227,7 +247,7 @@
   // le pilonnement, le tangage, le roulis et les sauts sont recalculés ici sur les vagues de ce joueur.
   function suivre(Z, e, dt, env) {
     if (!(dt > 0)) return;
-    const P = D(), cap0 = Z.cap, x0 = Z.x, z0 = Z.z, prem = !Z.init;
+    const P = Z.P || D(), cap0 = Z.cap, x0 = Z.x, z0 = Z.z, prem = !Z.init;
     Z.x = e.x; Z.z = e.z; Z.cap = e.cap; Z.v = e.v; Z.trim = e.trim; Z.gaz = e.gaz; Z.volant = e.volant; Z.drapeau = e.drapeau || 0;
     Z.ret = Math.abs(e.ret || 0); Z.retSens = Math.sign(e.ret || 0) || 1; Z.retAxe = e.retAxe ? "t" : "p"; Z.retourne = Z.ret > 0; Z.figP = e.figP || 0; Z.figR = e.figR || 0;
     if (!prem) {
@@ -266,5 +286,5 @@
   function etatReseau(Z) { return [r2(Z.x), r2(Z.z), r3(Z.cap), r2(Z.v), r2(Z.trim), r2(Z.gaz), r2(Z.volant), Z.drapeau || 0, Z.eteint ? 1 : 0, Z.retourne ? r2(Z.ret * (Z.retSens || 1)) : 0, Z.retAxe === "t" ? 1 : 0, r2(Z.figP || 0), r2(Z.figR || 0)]; }
   function lireReseau(a) { return { x: +a[0] || 0, z: +a[1] || 0, cap: +a[2] || 0, v: +a[3] || 0, trim: clamp(+a[4] || 0, 0, 1), gaz: clamp(+a[5] || 0, -1, 1), volant: clamp(+a[6] || 0, -1, 1), drapeau: a[7] | 0, eteint: !!(a[8] | 0), ret: clamp(+a[9] || 0, -1, 1), retAxe: a[10] | 0, figP: +a[11] || 0, figR: +a[12] || 0 }; }
 
-  ILCA.semirigide = { creer, pas, suivre, merFormee, etatReseau, lireReseau, remorquer, retourner };
+  ILCA.semirigide = { parametres, normaliserZod, creer, pas, suivre, merFormee, etatReseau, lireReseau, remorquer, retourner };
 })(typeof window !== "undefined" ? window : globalThis);

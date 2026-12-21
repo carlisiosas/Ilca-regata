@@ -63,11 +63,21 @@ function nouveauSalon(prive, cfg) {
   salons.set(code, s); log("salon", code, prive ? "privé" : "rapide");
   return s;
 }
+// garage du zod : on ne garde que les clés connues (le client revérifie tout avec normaliserZod)
+function zodPropre(t) {
+  if (typeof t !== "string" || !t || t.length > 600) return "";
+  let o; try { o = JSON.parse(t); } catch (e) { return ""; }
+  if (!o || typeof o !== "object") return "";
+  const col = c => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c), c = {}, acc = {};
+  for (const k of ["coque", "boudin", "console", "moteur", "toit", "neons", "pilote"]) if (o.c && col(o.c[k])) c[k] = o.c[k];
+  for (const k of ["arceau", "gyro", "sono", "neons"]) acc[k] = !!(o.acc && o.acc[k]);
+  return JSON.stringify({ n: +o.n || 2, ch: +o.ch || 150, nom: String(o.nom || "").replace(/[<>"\\]/g, "").slice(0, 14), acc, c });
+}
 function infoSalon(s) {
   return { t: "salon", code: s.code, prive: s.prive, createur: s.createur, phase: s.phase, cfg: s.cfg,
     compte: s.tLancement ? Math.max(0, Math.ceil((s.tLancement - Date.now()) / 1000)) : null,
     spect: [...s.membres.values()].filter(m => m.spect).length,   // spectateurs venus par le lien « regarder »
-    joueurs: [...s.membres.values()].filter(m => !m.spect).map(m => ({ id: m.id, pseudo: m.pseudo, numero: m.numero, nation: m.nation, jury: m.jury, connecte: !!m.ws, equipe: m.equipeChoix || null, elo: eloDe(m.pseudo) })) };
+    joueurs: [...s.membres.values()].filter(m => !m.spect).map(m => ({ id: m.id, pseudo: m.pseudo, numero: m.numero, nation: m.nation, jury: m.jury, connecte: !!m.ws, equipe: m.equipeChoix || null, elo: eloDe(m.pseudo), zod: m.jury ? m.zod || "" : "" })) };
 }
 function entrer(s, m, spect) {
   if (m.salon && m.salon !== s) sortir(m);
@@ -418,6 +428,7 @@ function recevoir(m, msg) {
       break;
     }
     case "penalite42": { const b = p && p.bateaux.get(m.id); if (b && b.P.statut === "course") b.P.penalite += 1; break; }
+    case "zod": m.zod = zodPropre(msg.zod); if (m.salon) diffuser(m.salon, infoSalon(m.salon)); break;   // garage modifié en cours de connexion
     case "semi": if (p && m.jury && Array.isArray(msg.e)) { const e = msg.e.slice(0, 13).map(Number); if (e.every(isFinite)) m.semi = e; } break;
     case "drapeau": {   // drapeau rouge (pénalité, un 360°) ou vert (pas de pénalité) montré par le jury à un bateau, avec un coup de sifflet
       const b = p && m.jury && p.bateaux.get(msg.cible); if (!b) break;
@@ -734,6 +745,7 @@ wss.on("connection", ws => {
       m.gilet = typeof msg.gilet === "string" ? msg.gilet.slice(0, 9) : "#2E6BD6";
       m.club = typeof msg.club === "string" ? nomClub(msg.club) : "";
       m.skin = typeof msg.skin === "string" ? msg.skin.replace(/[^a-z0-9,-]/g, "").slice(0, 120) : "";   // skins des boîtes (data/skins.js)
+      m.zod = zodPropre(msg.zod);   // garage du zod (v1.64) : moteurs, couleurs, accessoires, nom
       envoyer(m, { t: "bienvenue", id: m.id, jeton: m.jeton });
       if (m.salon) { diffuser(m.salon, infoSalon(m.salon)); if (m.salon.partie) envoyerDepart(m.salon, m); }
       return;

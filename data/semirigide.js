@@ -73,3 +73,22 @@ ILCA.semirigideData = {
   figures: { vitesseMin: 9, impulsion: 6, rotation: 7.5, tolerance: 0.8 },
   retournement: { tangage: 0.17, trimMin: 0.6, volMin: 0.15, vitesseSaut: 15, roulis: 0.36, vitesseRoulis: 18, bascule: 0.7, duree: 4, remise: 1.4 },
 };
+
+// =====================================================================
+// GARAGE DU ZOD (Charles 21/12) : chacun équipe et peint son semi-rigide.
+// Puissance totale = nombre × ch. Référence : 2 × 150 ch (300 ch), réglages ci-dessus.
+// La poussée suit puissance^(2/3) : vitesse de pointe ∝ puissance^(1/3) (300 ch ≈ 60 nds, 1 200 ch ≈ 95 nds).
+// Masse : on retire les deux 150 ch d'origine et on ajoute les moteurs choisis. [H]
+// =====================================================================
+ILCA.garageZod = {
+  nombres: [1, 2, 3, 4],
+  puissances: [115, 150, 200, 300],          // ch par moteur
+  masseMoteur: { 115: 190, 150: 215, 200: 230, 300: 265 },   // kg par moteur [H]
+  reference: { n: 2, ch: 150 },
+  vMaxPlafond: 52,                            // m/s (≈ 100 nds) : au-delà le jeu devient injouable
+  // réglage par défaut : le zod du jury d'origine
+  defaut: { n: 2, ch: 150, nom: "", acc: { arceau: false, gyro: false, sono: false, neons: false },
+    c: { coque: "#E9ECEE", boudin: "#3A3F44", console: "#F2F3F4", moteur: "#1B1D1F", toit: "#1B1D1F", neons: "#2EC4FF", pilote: "#1D3F73" } },
+  parties: ["coque", "boudin", "console", "moteur", "toit", "neons", "pilote"]
+};
+

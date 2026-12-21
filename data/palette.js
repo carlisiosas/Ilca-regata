@@ -184,6 +184,10 @@
     poigneeGaz: "#C8102E", poigneeGazAv: "#E3262F", volantJante: "#8A9096", volantMoyeu: "#C8102E", tachyFond: "#1B1E21", tachyGrad: "#C9CDD1", tachyRouge: "#E3262F", tachyAiguille: "#FF3B30"
   };
 
+  // Garage du zod : nuancier proposé pour chaque partie (coque, boudins, console, moteurs, toit, néons, veste du pilote)
+  ILCA.nuancierZod = ["#E9ECEE", "#1B1D1F", "#3A3F44", "#8A9096", "#C8102E", "#E4570B", "#F2C200", "#1FA84F", "#0E7C66", "#2EC4FF", "#1D58B0", "#1D3F73", "#6B3FA0", "#E84393", "#C9A227", "#7A4E2D"];
+  ILCA.garageCouleurs = { fond: "#1E2329", sol: "#2B3138", lumiere: "#FFF1D9", ciel: "#9CB4C6" };
+
   // ÉTALONNAGE (« look film ») : lumières un peu plus chaudes, ombres un peu plus froides, légère vignette.
   // force 0 = coupé. Une ambiance peut le surcharger avec `etalonnage: { ... }`.
   ILCA.etalonnage = { chaud: "#FFB26B", froid: "#4F7DB0", force: 0.10, vignette: 0.20, vignetteCouleur: "#000000" };

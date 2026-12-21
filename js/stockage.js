@@ -47,6 +47,9 @@
     // Skins gagnés dans les boîtes (data/skins.js) : gardés sur l'appareil. equip = { catégorie: id }
     skins: Object.assign({ owned: [], equip: {}, boites: 0 }, lire("ilca-skins", {})),
     sauverSkins() { ecrire("ilca-skins", S.skins); },
+    // garage du zod (v1.64) : voir data/semirigide.js ILCA.garageZod
+    zod: lire("ilca-zod", null),
+    sauverZod() { ecrire("ilca-zod", S.zod); },
     // coupes du club-house : un podium (flotte de 3 bateaux ou plus) = une coupe or / argent / bronze
     trophees: lire("ilca-trophees", []),
     ajouterTrophee(place, r) { if (!(place >= 1 && place <= 3)) return; S.trophees.push(Object.assign({ p: place, d: Date.now() }, r || {})); S.trophees = S.trophees.slice(-60); ecrire("ilca-trophees", S.trophees); },

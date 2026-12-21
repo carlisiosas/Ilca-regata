@@ -42,6 +42,7 @@
     // multijoueur : même vent que le serveur (même graine, puis ses risées et grains), parcours envoyé par le serveur
     const net = cfg.net || null;
     if (net) { j.multi = true; j.net = net; j.jury = !!net.jury; j.spectateur = !!net.spect && !net.jury; vent.appliquer(net.vent); ILCA.reseau.vider(); }
+    if (cfg.zodSolo && !net) j.jury = true;   // Brand Gazeau > Essayer : je pilote mon zod pendant une régate de bots
     J = j;
     { const bv = document.getElementById("bVmg"); if (bv) bv.classList.remove("on"); }
     majMer(true);
@@ -78,7 +79,8 @@
       const mc = j.C ? j.C.mk.C : { x: x0, z: z0 }, pp = j.C ? j.C.p : { x: -u.z, z: u.x };
       let xs = mc.x - u.x * 40 - pp.x * 15, zs = mc.z - u.z * 40 - pp.z * 15;
       if (!estEau(xs, zs)) { xs = x0; zs = z0; }
-      j.semi = { Z: ILCA.semirigide.creer({ x: xs, z: zs, cap: wdir * D2R }), V: R.ajouterSemi() };
+      const zc = ILCA.semirigide.normaliserZod(ST.zod);   // mon zod du garage
+      j.semi = { Z: ILCA.semirigide.creer({ x: xs, z: zs, cap: wdir * D2R, zod: zc }), V: R.ajouterSemi({ zod: zc }) };
       j.gazB = j.gazT = 0; j.cible = null; placerGaz(0, 0);
     }
     j.ralenti = null; j.tRalenti = -99; if ($("ralLab")) $("ralLab").hidden = true;
@@ -1756,7 +1758,7 @@
       const q = pt.matrixTransform(svg.getScreenCTM().inverse());
       let g = clamp((Y0_GAZ - q.y) / COURSE_GAZ, -1, 1); if (Math.abs(g) < 0.08) g = 0; return { x: q.x, g };
     };
-    const appliquer = (m, g) => { if (!J) return; if (m !== "T") J.gazB = g; if (m !== "B") J.gazT = g; placerGaz(J.gazB, J.gazT); };
+    const appliquer = (m, g) => { if (!J) return; if (J.semi && J.semi.Z.P && J.semi.Z.P.nMoteurs === 1) m = "BT";   /* un seul moteur : une seule commande */ if (m !== "T") J.gazB = g; if (m !== "B") J.gazT = g; placerGaz(J.gazB, J.gazT); };
     el.addEventListener("pointerdown", e => {
       const { x, g } = lire(e), m = x < 50 ? "B" : x > 70 ? "T" : "BT";
       doigts.set(e.pointerId, m); el.setPointerCapture(e.pointerId); appliquer(m, g); e.preventDefault();
@@ -1923,6 +1925,7 @@
     if (k === 1) ILCA.son.sifflet(2); else ILCA.son.siffletLong();
     vibrer(40);
     if (j.multi) ILCA.reseau.envoyer({ t: "drapeau", c, cible: j.idServeur(e.id) });
+    else if (k === 1 && e.P) { e.P.penalite += 1; e.P.cumCap = 0; j.juryTxt.push(`<div class="jury">${T("Drapeau rouge du jury")} : ${e.numero}</div>`); }   // solo : le bot fait son 360°
     toast(k === 1 ? T("Drapeau rouge") + " : " + e.numero + " " + T("doit faire un 360°") : T("Drapeau vert") + " : " + e.numero + ", " + T("pas de pénalité"));
   }
   // semi-rigides des autres jurys (multijoueur) : positions reçues, sauts recalculés ici
@@ -1934,7 +1937,10 @@
         const e = N.interpolerSemi(id);
         let q = j.semisD[id];
         if (!e) { if (q) { R.retirerSemi(q.V); delete j.semisD[id]; } continue; }
-        if (!q) q = j.semisD[id] = { Z: ILCA.semirigide.creer(e), V: R.ajouterSemi(), dr: 0 };
+        if (!q) {   // son zod du garage (couleurs, moteurs, accessoires), d'après la liste du salon
+          const jo = N.salon && (N.salon.joueurs || []).find(x => x.id === id), zc = jo && jo.zod ? ILCA.semirigide.normaliserZod(jo.zod) : null;
+          q = j.semisD[id] = { Z: ILCA.semirigide.creer(Object.assign({}, e, zc ? { zod: zc } : {})), V: R.ajouterSemi(zc ? { zod: zc } : null), dr: 0 };
+        }
         if (e.drapeau && e.drapeau !== q.dr) R.drapeauSemi(q.V, e.drapeau);
         q.dr = e.drapeau; q.Z.eteint = !!e.eteint;   // moteurs coupés : les hélices s'arrêtent aussi chez les autres
         if (dt > 0) ILCA.semirigide.suivre(q.Z, e, dt, { surface: R.surface, t, mer: j.merF || ILCA.semirigide.merFormee(j.mer) });

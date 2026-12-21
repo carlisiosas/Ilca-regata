@@ -82,8 +82,8 @@ ILCA.semirigideData = {
 // =====================================================================
 ILCA.garageZod = {
   nombres: [1, 2, 3, 4],
-  puissances: [115, 150, 200, 300],          // ch par moteur
-  masseMoteur: { 115: 190, 150: 215, 200: 230, 300: 265 },   // kg par moteur [H]
+  puissances: [115, 150, 200, 300, 400],     // ch par moteur (400 = gros V10)
+  masseMoteur: { 115: 190, 150: 215, 200: 230, 300: 265, 400: 305 },   // kg par moteur [H]
   reference: { n: 2, ch: 150 },
   vMaxPlafond: 52,                            // m/s (≈ 100 nds) : au-delà le jeu devient injouable
   // réglage par défaut : le zod du jury d'origine
@@ -92,3 +92,5 @@ ILCA.garageZod = {
   parties: ["coque", "boudin", "console", "moteur", "toit", "neons", "pilote"]
 };
 
+// Son du zod : V10 biturbo (Charles 21/12). volume global, sifflet et souffle des turbos, retard des turbos (s), rupteur (tr/min)
+ILCA.sonV10 = { volume: 0.2, sifflet: 0.03, souffle: 0.05, retardTurbo: 0.6, rupteur: 8000 };

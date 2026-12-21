@@ -2154,7 +2154,7 @@
       if (j.jury && j.semi) {
         const Z = j.semi.Z;
         ILCA.son.maj({ AWS: (Z.TWS || 0) + Math.abs(Z.v) / S.KN * 0.7, v: Z.v * 0.6, incidence: 30, surf: Z.plane * 0.7 * (Z.vol ? 0 : 1), choc: Z.choc > 1.6 ? Math.min(1.3, (Z.choc - 1.2) / 3) : 0 }, j.t);
-        ILCA.son.moteur(Z.rpm, 1);
+        ILCA.son.v10(Z.rpm, 1, Math.abs(Z.gaz)); if (ILCA.son.motG) ILCA.son.moteur(0, 0);   // mon zod : V10 biturbo
       } else ILCA.son.maj(B, j.t);
       evenements(dt);
       if (J !== j) { requestAnimationFrame(frame); return; }
@@ -2189,9 +2189,10 @@
     if (j.moteurs) for (const q of j.moteurs) semis.push(q);
     if (!j.jury && semis.length) {   // le moteur le plus proche (semi-rigide du jury ou bateau qui passe)
       let q = semis[0], d = 1e9; for (const x of semis) { const dx = Math.hypot(x.Z.x - B.x, x.Z.z - B.z); if (dx < d) { d = dx; q = x; } }
-      ILCA.son.moteur(q.Z.rpm, 1 - d / (q.TY ? 320 : 220));
+      if (q.TY) { ILCA.son.moteur(q.Z.rpm, 1 - d / 320); if (ILCA.son.V10) ILCA.son.v10(0, 0, 0); }   // bateau à moteur qui passe
+      else { ILCA.son.v10(q.Z.rpm, 1 - d / 220, Math.abs(q.Z.gaz || 0)); if (ILCA.son.motG) ILCA.son.moteur(0, 0); }   // zod du jury : V10 biturbo
     }
-    else if (!j.jury && ILCA.son.motG) ILCA.son.moteur(0, 0);
+    else if (!j.jury) { if (ILCA.son.motG) ILCA.son.moteur(0, 0); if (ILCA.son.V10) ILCA.son.v10(0, 0, 0); }
     if (j.jury && j.semi) {
       semis.push(j.semi);
       R.maj(j.semi.Z, tR, dtV, { aide: ST.options.mode === "aide", vue, mer: ST.options.mer, orbite: orb, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: null, joueur: j.semi.Z, visuelCible: j.semi.V, cacherJoueur: true, camEch: 1.6, autres, semis });

@@ -14,6 +14,7 @@
       const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       const bruit = () => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(0, Math.random() * 2); return s; };
+      S.bufBruit = buf;
       S.master = ctx.createGain(); S.master.gain.value = 0.9; S.master.connect(ctx.destination);
       // vent
       S.ventF = ctx.createBiquadFilter(); S.ventF.type = "bandpass"; S.ventF.Q.value = 0.6; S.ventF.frequency.value = 500;
@@ -271,6 +272,68 @@
     S.motF.frequency.setTargetAtTime(300 + 2200 * rpm, now, 0.1);
     S.motG.gain.setTargetAtTime(Math.max(0, Math.min(1, vol)) * (0.05 + 0.16 * rpm) * Math.min(1, rpm / 0.1), now, 0.1);   // moteurs coupés : silence
   };
+  // ZOD : V10 biturbo (Charles 21/12). Régime 0..1 (ralenti 0,12 ≈ 900 tr/min, 1 ≈ 8 000 tr/min) ; un V10 4 temps
+  // allume 5 fois par tour : fondamentale = tr/min / 12 (75 Hz au ralenti, 670 Hz au rupteur). Deux bancs légèrement
+  // décalés (battement), sous-harmonique pour le grondement, saturation, filtre qui s'ouvre avec le régime.
+  // Turbos : sifflement qui monte avec la pression (retard de 0,6 s), souffle ; gaz coupés en charge : « pschhh » de la
+  // soupape de décharge et quelques pétarades à l'échappement. Réglages : ILCA.sonV10 (data/semirigide.js).
+  S.v10 = function (rpm, vol, gaz) {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx, now = ctx.currentTime, C = ILCA.sonV10 || {}, V = S.V10 || (S.V10 = creerV10(ctx));
+    vol = Math.max(0, Math.min(1, vol || 0)); gaz = Math.max(0, gaz || 0);
+    const trMin = 650 + Math.max(0, rpm - 0.12) / 0.88 * ((C.rupteur || 8000) - 650), f = trMin / 12;
+    V.o[0].frequency.setTargetAtTime(f, now, 0.05); V.o[1].frequency.setTargetAtTime(f * 1.006, now, 0.05);
+    V.o[2].frequency.setTargetAtTime(f * 0.5, now, 0.05); V.o[3].frequency.setTargetAtTime(f * 2.01, now, 0.05);
+    V.f.frequency.setTargetAtTime(380 + 4200 * rpm * rpm + 900 * gaz, now, 0.08);
+    // pression des turbos : monte en charge avec du retard, retombe vite
+    const tN = performance.now() / 1000, dt = Math.min(0.1, tN - (V.tP || tN)); V.tP = tN;
+    const cible = gaz * Math.min(1, rpm * 1.3);
+    V.boost += (cible - V.boost) * Math.min(1, dt / (cible > V.boost ? (C.retardTurbo || 0.6) : 0.25));
+    V.tw.frequency.setTargetAtTime(1600 + 5600 * V.boost, now, 0.06);
+    V.twG.gain.setTargetAtTime(vol * (C.sifflet || 0.03) * V.boost * V.boost, now, 0.08);
+    V.wf.frequency.setTargetAtTime(2200 + 3800 * V.boost, now, 0.08);
+    V.wG.gain.setTargetAtTime(vol * (C.souffle || 0.05) * V.boost, now, 0.08);
+    const on = Math.min(1, rpm / 0.1);
+    V.g.gain.setTargetAtTime(vol * on * (C.volume || 0.2) * (0.35 + 0.65 * rpm) * (0.8 + 0.2 * gaz), now, 0.06);
+    // soupape de décharge + pétarades quand on coupe les gaz en pleine charge
+    if (V.gazPrec - gaz > 0.35 && V.boost > 0.45 && tN - (V.tBov || 0) > 1) { V.tBov = tN; pschh(ctx, vol * V.boost); petarades(ctx, vol); }
+    V.gazPrec = V.gazPrec == null ? gaz : V.gazPrec + (gaz - V.gazPrec) * Math.min(1, dt / 0.15);
+  };
+  function creerV10(ctx) {
+    const V = { boost: 0, gazPrec: 0 };
+    V.g = ctx.createGain(); V.g.gain.value = 0; V.g.connect(S.master);
+    V.f = ctx.createBiquadFilter(); V.f.type = "lowpass"; V.f.Q.value = 3; V.f.frequency.value = 600; V.f.connect(V.g);
+    const sat = ctx.createWaveShaper(), n = 1024, cu = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; cu[i] = Math.tanh(2.6 * x); }
+    sat.curve = cu; sat.connect(V.f);
+    V.o = [["sawtooth", 0.45], ["sawtooth", 0.4], ["square", 0.22], ["sine", 0.12]].map(([ty, gv]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = ty; o.frequency.value = 75; g.gain.value = gv; o.connect(g); g.connect(sat); o.start(); return o;
+    });
+    // turbos : sifflement + souffle
+    V.tw = ctx.createOscillator(); V.tw.type = "sine"; V.tw.frequency.value = 1600; V.twG = ctx.createGain(); V.twG.gain.value = 0; V.tw.connect(V.twG); V.twG.connect(S.master); V.tw.start();
+    if (S.bufBruit) {
+      const b = ctx.createBufferSource(); b.buffer = S.bufBruit; b.loop = true;
+      V.wf = ctx.createBiquadFilter(); V.wf.type = "bandpass"; V.wf.Q.value = 6; V.wf.frequency.value = 2500;
+      V.wG = ctx.createGain(); V.wG.gain.value = 0; b.connect(V.wf); V.wf.connect(V.wG); V.wG.connect(S.master); b.start();
+    } else { V.wf = ctx.createBiquadFilter(); V.wG = ctx.createGain(); }
+    return V;
+  }
+  function pschh(ctx, k) {
+    if (!S.bufBruit) return;
+    const t0 = ctx.currentTime, b = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    b.buffer = S.bufBruit; f.type = "bandpass"; f.Q.value = 1.2; f.frequency.setValueAtTime(3200, t0); f.frequency.exponentialRampToValueAtTime(1400, t0 + 0.5);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.32 * Math.max(0.2, k), t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.6);
+    b.connect(f); f.connect(g); g.connect(S.master); b.start(t0, Math.random()); b.stop(t0 + 0.65);
+  }
+  function petarades(ctx, k) {
+    const t0 = ctx.currentTime, nP = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < nP; i++) {
+      const ti = t0 + 0.12 + i * (0.06 + Math.random() * 0.1), o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+      o.type = "square"; o.frequency.setValueAtTime(90 + Math.random() * 60, ti); f.type = "lowpass"; f.frequency.value = 1800;
+      g.gain.setValueAtTime(0.0001, ti); g.gain.exponentialRampToValueAtTime(0.28 * Math.max(0.2, k), ti + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, ti + 0.05);
+      o.connect(f); f.connect(g); g.connect(S.master); o.start(ti); o.stop(ti + 0.06);
+    }
+  }
   // démarreur des hors-bord : le moteur tousse 3-4 fois puis prend (0,8 s)
   S.demarreur = function () {
     if (!S.actif || S.coupe) return;

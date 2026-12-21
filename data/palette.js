@@ -186,7 +186,9 @@
 
   // Garage du zod : nuancier proposé pour chaque partie (coque, boudins, console, moteurs, toit, néons, veste du pilote)
   ILCA.nuancierZod = ["#E9ECEE", "#1B1D1F", "#3A3F44", "#8A9096", "#C8102E", "#E4570B", "#F2C200", "#1FA84F", "#0E7C66", "#2EC4FF", "#1D58B0", "#1D3F73", "#6B3FA0", "#E84393", "#C9A227", "#7A4E2D"];
-  ILCA.garageCouleurs = { fond: "#1E2329", sol: "#2B3138", lumiere: "#FFF1D9", ciel: "#9CB4C6" };
+  // Brand Gazeau : décor du chantier naval
+  ILCA.garageCouleurs = { ciel: "#A9C7DC", lumiere: "#FFF1D9", lumiereHaut: "#F4F7FF", lumiereBas: "#6E6A62", beton: "#4E5257", jaune: "#F2C200",
+    tole: "#5B6F80", eau: "#2D5E78", collines: "#6F8F7A", charpente: "#3A4048", pontRoulant: "#E8B100", bois: "#8A6440" };
 
   // ÉTALONNAGE (« look film ») : lumières un peu plus chaudes, ombres un peu plus froides, légère vignette.
   // force 0 = coupé. Une ambiance peut le surcharger avec `etalonnage: { ... }`.

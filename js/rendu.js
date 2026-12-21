@@ -2642,6 +2642,45 @@
     x.fillStyle = CJ.pavillonJury; x.fillRect(0, 0, 128, 80); x.fillStyle = CJ.texteJury; x.font = "bold 40px Arial"; x.textAlign = "center"; x.fillText("JURY", 64, 54);
     const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return (texJury.t = t);
   }
+  // gros hors-bord moderne (V10 400 ch façon série, sans marque) : capot galbé, capot bas, embase, plaque anti-ventilation,
+  // torpille, aileron, hélice 3 pales inox. Repère du pivot de trim : y vers le haut, z vers l'arrière.
+  let geoHB = null;
+  function horsBord(motM) {
+    if (!geoHB) {
+      const ext = (pts, larg, biseau) => {   // profil de côté (z arrière, y haut) extrudé sur la largeur, arrondi
+        const sh = new T.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
+        const g = new T.ExtrudeGeometry(sh, { depth: larg - 2 * biseau, bevelEnabled: true, bevelThickness: biseau, bevelSize: biseau, bevelSegments: 3, curveSegments: 8 });
+        g.rotateY(-Math.PI / 2); g.translate((larg - 2 * biseau) / 2, 0, 0); return g;
+      };
+      const courbe = (a, b, c, n) => { const out = []; for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t; out.push([u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]); } return out; };
+      const capotHaut = [[-0.02, 0.36]].concat(courbe([-0.02, 0.62], [-0.04, 0.98], [0.34, 1.0], 8), courbe([0.42, 1.0], [0.78, 0.98], [0.74, 0.6], 8), [[0.7, 0.36]]);
+      const capotBas = [[0.0, 0.08], [-0.02, 0.36], [0.7, 0.36], [0.66, 0.1], [0.34, 0.02]];
+      const embase = [[0.04, 0.06], [0.46, 0.02], [0.36, -0.52], [0.1, -0.52]];
+      const prop = new T.Shape(); prop.moveTo(0, 0); prop.quadraticCurveTo(0.06, 0.07, 0.03, 0.2); prop.quadraticCurveTo(-0.04, 0.16, -0.03, 0.06); prop.lineTo(0, 0);
+      const pale = new T.ExtrudeGeometry(prop, { depth: 0.012, bevelEnabled: false, curveSegments: 6 });
+      geoHB = { haut: ext(capotHaut, 0.52, 0.07), bas: ext(capotBas, 0.48, 0.04), embase: ext(embase, 0.15, 0.03),
+        plaque: new T.BoxGeometry(0.34, 0.02, 0.5), torpille: new T.CylinderGeometry(0.075, 0.06, 0.42, 14), nez: new T.SphereGeometry(0.075, 14, 8),
+        aileron: new T.BoxGeometry(0.025, 0.2, 0.2), moyeu: new T.CylinderGeometry(0.055, 0.045, 0.14, 12), pale,
+        fente: new T.BoxGeometry(0.535, 0.022, 0.5) };
+    }
+    const G = geoHB, g = new T.Group(), c = new T.Color(motM.color.getHex());
+    const basM = new T.MeshStandardMaterial({ color: c.clone().lerp(new T.Color("#8A9096"), 0.35), roughness: 0.45, metalness: 0.15 });
+    const brillant = new T.MeshStandardMaterial({ color: c, roughness: 0.18, metalness: 0.25 });   // capot laqué
+    const inox = new T.MeshStandardMaterial({ color: "#C9CED3", roughness: 0.22, metalness: 0.6 });
+    const add = (geo, m, x, y, z, rx) => { const q = new T.Mesh(geo, m); q.position.set(x || 0, y || 0, z || 0); if (rx) q.rotation.x = rx; g.add(q); return q; };
+    add(G.haut, brillant, 0, 0.0, -0.06);
+    add(G.fente, inox, 0, 0.36, 0.3);              // jonc inox entre capot haut et capot bas
+    add(G.bas, basM, 0, 0.0, -0.06);
+    add(G.embase, motM, 0, -0.05, 0.02);
+    add(G.plaque, basM, 0, -0.57, 0.26);           // plaque anti-ventilation
+    add(G.torpille, motM, 0, -0.68, 0.24, Math.PI / 2);
+    add(G.nez, motM, 0, -0.68, 0.03).scale.set(1, 1, 1.4);
+    add(G.aileron, motM, 0, -0.84, 0.3);
+    const helice = new T.Group(); helice.position.set(0, -0.68, 0.5); g.add(helice);
+    const moy = new T.Mesh(G.moyeu, inox); moy.rotation.x = Math.PI / 2; helice.add(moy);
+    for (let i = 0; i < 3; i++) { const p = new T.Mesh(G.pale, inox); p.rotation.set(0.35, 0, i * 2 * Math.PI / 3); helice.add(p); }
+    return { g, helice };
+  }
   // o (bateaux à moteur qui passent, Charles) : { couleurs, sansJury, cabine, echelle }
   function construireSemi(o) {
     o = o || {};
@@ -2675,16 +2714,13 @@
     // hors-bord (deux d'origine, 1 à 4 au garage) : pivot (trim) puis direction ; plus gros quand ils sont plus puissants
     const moteurs = [], helices = [];
     const nM = Zc ? Math.max(1, Math.min(4, Zc.n | 0 || 2)) : 2, ecM = nM <= 2 ? 0.9 : nM === 3 ? 0.62 : 0.5;
-    const tailleM = Zc ? 0.85 + 0.3 * Math.max(0, Math.min(1, ((Zc.ch || 150) - 115) / 185)) : 1;
+    const tailleM = Zc ? 0.85 + 0.3 * Math.max(0, Math.min(1, ((Zc.ch || 150) - 115) / 285)) : 0.93;
     for (let iM = 0; iM < nM; iM++) {
       const sx = (iM - (nM - 1) / 2) * ecM;
       const dir = new T.Group(); dir.position.set(sx, 0.55, 3.15); root.add(dir);
       const trim = new T.Group(); trim.scale.setScalar(tailleM); dir.add(trim);
-      const capot = new T.Mesh(new T.BoxGeometry(0.42, 0.62, 0.6), motM); capot.position.set(0, 0.42, 0.18); trim.add(capot);
-      const haut = new T.Mesh(new T.SphereGeometry(0.26, 12, 8), motM); haut.scale.set(0.85, 0.6, 1.2); haut.position.set(0, 0.74, 0.2); trim.add(haut);
-      const pied = new T.Mesh(new T.BoxGeometry(0.11, 0.85, 0.2), motM); pied.position.set(0, -0.3, 0.12); trim.add(pied);
-      const helice = new T.Mesh(new T.BoxGeometry(0.34, 0.06, 0.02), R.wMat); helice.position.set(0, -0.62, 0.3); trim.add(helice);
-      moteurs.push({ dir, trim }); helices.push(helice);
+      const HB = horsBord(motM); trim.add(HB.g);
+      moteurs.push({ dir, trim }); helices.push(HB.helice);
     }
     // pilote debout derrière la console, juge debout devant avec les drapeaux
     const perso = (veste) => {

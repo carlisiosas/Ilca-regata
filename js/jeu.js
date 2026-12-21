@@ -1277,6 +1277,8 @@
       j.surv.fin = j.surv.fin != null ? j.surv.fin : j.t;
       j.survRes = m.lignes.map((l, i) => ({ id: j.idLocal(l.id), place: i + 1, t: l.statut === "arrive" ? l.arriveeT : l.elimT != null ? l.elimT : null, force: l.force, gagne: l.statut === "arrive", pourquoi: l.statut === "ELIM" ? "chavire" : l.statut }));
     }
+    { const N = ILCA.reseau; j.eloMoi = m.elo && N && m.elo[N.id] || null;   // Elo (serveur) et copains croisés
+      const Pa = ILCA.partie; if (m.flotte && Pa && Pa.ajouterCopains) Pa.ajouterCopains(m.flotte.filter(f => !f.bot && f.pseudo).map(f => f.pseudo)); }
     const r = pts.moi || {};
     if (!j.jury) ST.ajouterHisto({ d: Date.now(), mode: "multi", lieu: j.cfg.lieu, place: r.place, code: r.code, n: C.flotte.length, t: j.moi.P && j.moi.P.arriveeT });
     // régate en plusieurs manches : classement général envoyé par le serveur

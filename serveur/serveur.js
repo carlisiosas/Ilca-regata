@@ -66,7 +66,7 @@ function nouveauSalon(prive, cfg) {
 function infoSalon(s) {
   return { t: "salon", code: s.code, prive: s.prive, createur: s.createur, phase: s.phase, cfg: s.cfg,
     compte: s.tLancement ? Math.max(0, Math.ceil((s.tLancement - Date.now()) / 1000)) : null,
-    joueurs: [...s.membres.values()].map(m => ({ id: m.id, pseudo: m.pseudo, numero: m.numero, nation: m.nation, jury: m.jury, connecte: !!m.ws, equipe: m.equipeChoix || null })) };
+    joueurs: [...s.membres.values()].map(m => ({ id: m.id, pseudo: m.pseudo, numero: m.numero, nation: m.nation, jury: m.jury, connecte: !!m.ws, equipe: m.equipeChoix || null, elo: eloDe(m.pseudo) })) };
 }
 function entrer(s, m) {
   if (m.salon && m.salon !== s) sortir(m);
@@ -370,7 +370,9 @@ function finPartie(s) {
     extra = { general, nM: M.length };
     if (M.length < nbM) extra.entracte = { n: M.length + 1, nbM, dans: s.cfg.pauseManches };
   }
+  const el = majElo(s, lignes); if (el) extra.elo = el;
   diffuser(s, Object.assign({ t: "resultats", lignes, jury: p.juryTxt, flotte: p.flotte }, extra));
+  if (el) diffuser(s, infoSalon(s));   // Elo à jour dans la liste du salon
   if (extra.entracte) {
     s.phase = "entracte"; log("entracte", s.code, extra.nM + "/" + nbM);
     diffuser(s, infoSalon(s));
@@ -561,9 +563,86 @@ function routeCompte(req, res) {
     fin(400, { erreur: "action" });
   });
 }
+// ---------- Classement Elo (multi) et records en ligne (contre-la-montre) ----------
+// Fichier classement.json à côté des comptes. Elo : clé = pseudo en minuscules (pas de compte obligatoire, Charles).
+// Bots : cote fixe selon leur niveau, comptent moitié. Équipiers : même variation que leur barreur.
+const FICHIER_CLASSEMENT = path.join(DOSSIER_DONNEES, "classement.json");
+let CL = { joueurs: {}, records: {} };
+try { CL = Object.assign(CL, JSON.parse(fs.readFileSync(FICHIER_CLASSEMENT, "utf8"))); } catch (e) {}
+let tSauveCL = null;
+function sauverCL() {
+  if (tSauveCL) return;
+  tSauveCL = setTimeout(() => {
+    tSauveCL = null;
+    try { fs.mkdirSync(DOSSIER_DONNEES, { recursive: true }); fs.writeFileSync(FICHIER_CLASSEMENT + ".tmp", JSON.stringify(CL)); fs.renameSync(FICHIER_CLASSEMENT + ".tmp", FICHIER_CLASSEMENT); }
+    catch (e) { log("classement : sauvegarde impossible", e.message); }
+  }, 800);
+}
+const ELO = { depart: 1000, K: 32, bots: { debutant: 850, club: 1050, regatier: 1300 }, poidsBot: 0.5 };
+const fiche = nom => { const k = nomPropre(nom).toLowerCase(); if (!k) return null; return CL.joueurs[k] || (CL.joueurs[k] = { nom: nomPropre(nom), elo: ELO.depart, n: 0, v: 0 }); };
+const eloDe = nom => { const k = nomPropre(nom).toLowerCase(), f = CL.joueurs[k]; return f && f.n ? Math.round(f.elo) : null; };
+// lignes = classement de la course (meilleur en premier). Renvoie { id: { avant, apres } } pour les humains.
+function majElo(s, lignes) {
+  const p = s.partie, cfg = s.cfg || {};
+  if (!p || ["libre", "chat"].includes(cfg.jeu)) return null;
+  const parId = new Map(p.flotte.map(f => [f.id, f]));
+  const L = lignes.map((l, i) => { const f = parId.get(l.id) || {}; const m = !f.bot && s.membres.get(l.id);
+    return { id: l.id, rang: l.pts && l.pts.pts != null ? l.pts.pts : i, gagne: !!(l.pts && l.pts.place === 1), bot: !!f.bot, fiche: m ? fiche(m.pseudo) : null, cote: f.bot ? (ELO.bots[cfg.niveau] || 1050) : null }; })
+    .filter(x => x.bot || x.fiche);
+  const humains = L.filter(x => x.fiche);
+  if (!humains.length || L.length < 2) return null;
+  const out = {};
+  for (const a of humains) {
+    let d = 0, w = 0;
+    for (const b of L) {
+      if (b === a) continue;
+      const rb = b.fiche ? b.fiche.elo : b.cote, wb = b.bot ? ELO.poidsBot : 1;
+      const E = 1 / (1 + Math.pow(10, (rb - a.fiche.elo) / 400)), S = a.rang < b.rang ? 1 : a.rang > b.rang ? 0 : 0.5;
+      d += wb * (S - E); w += wb;
+    }
+    a.delta = w ? ELO.K * d / Math.max(1, w) * Math.min(3, Math.sqrt(w)) : 0;
+  }
+  for (const a of humains) {
+    const avant = Math.round(a.fiche.elo); a.fiche.elo += a.delta; a.fiche.n++; if (a.gagne) a.fiche.v++; a.fiche.vu = Date.now();
+    out[a.id] = { avant, apres: Math.round(a.fiche.elo) };
+  }
+  for (const cId in (p.equipiers || {})) {   // équipiers : comme leur barreur
+    const bar = out[p.equipiers[cId]], m = s.membres.get(cId), f = m && fiche(m.pseudo);
+    if (bar && f) { const avant = Math.round(f.elo); f.elo += bar.apres - bar.avant; f.n++; f.vu = Date.now(); out[cId] = { avant, apres: Math.round(f.elo) }; }
+  }
+  sauverCL(); return out;
+}
+function routeClassement(req, res, url) {
+  const fin = (code, o) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" }); res.end(JSON.stringify(o)); };
+  if (req.method === "OPTIONS") return fin(204, {});
+  const q = new URL(url, "http://x").searchParams;
+  if (req.method === "GET" && q.get("cle") != null) {   // records d'un parcours
+    return fin(200, { cle: q.get("cle"), records: (CL.records[String(q.get("cle")).slice(0, 160)] || []).slice(0, 10) });
+  }
+  if (req.method === "GET") {   // classement : les noms demandés (copains) + les 20 meilleurs
+    const noms = String(q.get("noms") || "").split(",").map(n => nomPropre(n).toLowerCase()).filter(Boolean).slice(0, 60);
+    const vue = f => ({ nom: f.nom, elo: Math.round(f.elo), n: f.n, v: f.v });
+    const tous = Object.values(CL.joueurs).filter(f => f.n > 0).sort((a, b) => b.elo - a.elo);
+    return fin(200, { copains: noms.map(k => CL.joueurs[k]).filter(f => f && f.n).map(vue), top: tous.slice(0, 20).map(vue), total: tous.length });
+  }
+  if (req.method !== "POST") return fin(405, { erreur: "GET ou POST" });
+  let corps = "";
+  req.on("data", d => { corps += d; if (corps.length > 2048) req.destroy(); });
+  req.on("end", () => {
+    let o; try { o = JSON.parse(corps); } catch (e) { return fin(400, { erreur: "JSON" }); }
+    const cle = String(o.cle || "").slice(0, 160), nom = nomPropre(o.nom), t = +o.t;
+    if (!cle || nom.length < 2 || !isFinite(t) || t < 20 || t > 7200) return fin(400, { erreur: "record" });
+    const L = CL.records[cle] = CL.records[cle] || [], k = nom.toLowerCase(), i = L.findIndex(r => r.nom.toLowerCase() === k);
+    if (i >= 0 && L[i].t <= t) return fin(200, { records: L.slice(0, 10), rang: i + 1, ameliore: false });
+    if (i >= 0) L.splice(i, 1);
+    L.push({ nom, t: Math.round(t * 10) / 10, d: Date.now() }); L.sort((a, b) => a.t - b.t); L.length = Math.min(L.length, 50);
+    sauverCL(); return fin(200, { records: L.slice(0, 10), rang: L.findIndex(r => r.nom.toLowerCase() === k) + 1, ameliore: true });
+  });
+}
 const serveurHttp = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || "/").split("?")[0]);
   if (p === "/compte") { routeCompte(req, res); return; }
+  if (p === "/classement") { routeClassement(req, res, req.url || "/"); return; }
   if (p === "/etat") { res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }); res.end("Régate ILCA : serveur multijoueur en marche. Salons : " + salons.size + "\n"); return; }
   if (p === "/deezer") { chercherDeezer(req, res); return; }   // sono du jury : recherche de titres (extraits officiels de 30 s)
   if (p.endsWith("/")) p += "index.html";

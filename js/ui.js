@@ -369,6 +369,31 @@
     else if (!$("m_options").hidden) $("bOptionsOk").click();
   }
 
+  // ---------------- Classement Elo des copains (multi) ----------------
+  // Les copains = les joueurs croisés en salon (gardés sur l'appareil). Notifications dans le jeu seulement (pas de push) :
+  // à l'ouverture, un copain qui est passé devant toi depuis la dernière fois → message.
+  Pt.urlHttp = chemin => { const a = (ILCA.reseau && ILCA.reseau.adresse()) || ILCA.serveurMulti || ""; return a ? a.replace(/^ws/, "http").replace(/\/+$/, "") + chemin : null; };
+  Pt.copains = () => { try { return JSON.parse(localStorage.getItem("ilca-copains") || "[]"); } catch (e) { return []; } };
+  Pt.ajouterCopains = noms => { const c = Pt.copains(), moi = (ST.profil.nom || "").toLowerCase(); for (const n of noms) if (n && n.toLowerCase() !== moi && !c.some(x => x.toLowerCase() === n.toLowerCase())) c.push(n); try { localStorage.setItem("ilca-copains", JSON.stringify(c.slice(-60))); } catch (e) {} };
+  async function classementCopains(afficher) {
+    const u = Pt.urlHttp("/classement?noms=" + encodeURIComponent([ST.profil.nom].concat(Pt.copains()).join(","))), el = $("profClassement");
+    if (afficher && el) el.innerHTML = "<p class='small'>" + T("Chargement…") + "</p>";
+    if (!u) { if (afficher && el) el.innerHTML = ""; return; }
+    let r; try { r = await (await fetch(u, { signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined })).json(); } catch (e) { if (afficher && el) el.innerHTML = "<p class='small'>" + T("Serveur injoignable") + "</p>"; return; }
+    const moi = (ST.profil.nom || "").toLowerCase(), L = (r.copains || []).sort((a, b) => b.elo - a.elo);
+    // notification : qui est passé devant moi depuis la dernière fois
+    let avant = {}; try { avant = JSON.parse(localStorage.getItem("ilca-copains-vu") || "{}"); } catch (e) {}
+    const me = L.find(x => x.nom.toLowerCase() === moi);
+    if (me) { for (const x of L) { const k = x.nom.toLowerCase(); if (k !== moi && x.elo > me.elo && avant[k] != null && avant[k] <= (avant[moi] != null ? avant[moi] : me.elo)) Pt.toast(x.nom + " " + T("est passé devant toi au classement") + " (" + x.elo + ")"); } }
+    try { localStorage.setItem("ilca-copains-vu", JSON.stringify(Object.fromEntries(L.map(x => [x.nom.toLowerCase(), x.elo])))); } catch (e) {}
+    if (!afficher || !el) return;
+    el.innerHTML = L.length ? "<table class='tl'><tr><th>#</th><th>" + T("Nom") + "</th><th>Elo</th><th>" + T("Courses") + "</th><th>" + T("Victoires") + "</th></tr>" + L.map((x, i) => `<tr class="${x.nom.toLowerCase() === moi ? "moi" : ""}"><td>${i + 1}</td><td></td><td>${x.elo}</td><td>${x.n}</td><td>${x.v}</td></tr>`).join("") + "</table>"
+      : "<p class='small'>" + T("Fais une course en multijoueur pour entrer au classement.") + "</p>";
+    el.querySelectorAll("tr").forEach((tr, i) => { if (i) tr.children[1].textContent = L[i - 1].nom; });   // pseudos : texte brut
+  }
+  Pt.classementCopains = classementCopains;
+  setTimeout(() => { if (Pt.copains().length) classementCopains(false); }, 4000);   // notifications au lancement
+
   // ---------------- Compte (facultatif) : pseudo + code secret, profil gardé sur le serveur ----------------
   // Au premier lancement : « Nouveau joueur » (juste un pseudo) ou « J'ai déjà un compte » (pseudo + code).
   const urlCompte = () => ILCA.serveurMulti ? ILCA.serveurMulti.replace(/^ws/, "http") + "/compte" : null;
@@ -432,6 +457,7 @@
     $("f_poids").oninput = e => { $("o_poids").textContent = e.target.value + " kg"; };
     $("profCompte").innerHTML = p.compte ? T("Ton code secret") + " : <b class='code'>" + p.compte.code + "</b> · " + T("avec ton pseudo, il te permet de retrouver ton profil sur un autre appareil.") : T("Profil invité : il reste sur cet appareil.");
     const h = ST.historique.slice(0, 12);
+    classementCopains(true);
     $("histo").innerHTML = h.length ? "<table class='tl'>" + h.map(r => `<tr><td>${new Date(r.d).toLocaleDateString()}</td><td>${T(TITRES[r.mode] || r.mode)}</td><td>${(ILCA.lieux[r.lieu] || {}).nom || r.lieu}</td><td>${r.code || (r.place + " / " + r.n)}</td></tr>`).join("") + "</table>" : "<p class='small'>" + T("Aucune course pour l'instant.") + "</p>";
     montrer("m_profil");
   }
@@ -486,6 +512,22 @@
 
   // ---------------- Résultats ----------------
   function ligneBateau(j, id) { const e = j.parId[id]; return `${e.nation} ${e.numero}`; }
+  // records en ligne du contre-la-montre (tous les joueurs) : envoi du temps puis les 10 meilleurs
+  async function recordsEnLigne(j) {
+    const P = j.moi.P, u = Pt.urlHttp("/classement"); if (!u || !j.cle) return;
+    let r;
+    try {
+      r = P.statut === "arrive" && !P.dsq
+        ? await (await fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cle: j.cle, nom: ST.profil.nom, t: P.arriveeT }), signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined })).json()
+        : await (await fetch(u + "?cle=" + encodeURIComponent(j.cle))).json();
+    } catch (e) { return; }
+    const el = $("resEnLigne"); if (!el || !r || !r.records) return;
+    const moi = (ST.profil.nom || "").toLowerCase();
+    el.innerHTML = "<h2>" + T("Records en ligne") + "</h2>" + (r.rang ? "<p class='small'>" + (r.rang === 1 ? T("Record du parcours !") : T("Tu es") + " " + r.rang + (r.rang === 1 ? T("er") : T("e")) + " " + T("sur ce parcours")) + "</p>" : "") +
+      "<table class='tl'>" + r.records.map((x, i) => `<tr class="${x.nom.toLowerCase() === moi ? "moi" : ""}"><td>${i + 1}</td><td></td><td>${Pt.fmtT1(x.t)}</td></tr>`).join("") + "</table>";
+    el.querySelectorAll("tr").forEach((tr, i) => tr.children[1].textContent = r.records[i].nom);
+  }
+  Pt.recordsEnLigne = recordsEnLigne;
   function resultats(j) {
     const C = j.C, pts = j.resultat || {}, P = j.moi.P, r = pts.moi;
     let h = "";
@@ -500,6 +542,7 @@
       if (P.statut === "arrive" && !P.dsq) {
         h += `<p><b>${T("Temps")} : ${Pt.fmtT1(P.arriveeT)}</b> · ${j.nouveauRecord ? T("Nouveau record sur ce parcours !") : T("Record") + " : " + Pt.fmtT1(j.ancienRecord) + " (+" + (P.arriveeT - j.ancienRecord).toFixed(1) + " s)"}</p>`;
       } else h += `<p><b>${r.code || P.statut}</b></p>`;
+      h += `<div id="resEnLigne"></div>`;
       h += `<p class="small">${C.o.type === "trapeze" ? T("Trapèze") : C.o.type === "slalom" ? T("Slalom") : T("Banane")} ${C.o.tours} ${T("tour(s)")}, ${C.longueurReelle} m ${T("au vent")}. ${T("Le fantôme rejoue ton meilleur temps.")}</p>`;
       let prev = 0;
       h += `<table class="tl"><tr><th>${T("Passage")}</th><th>${T("Bord")}</th><th>${T("Cumul")}</th></tr>` + P.tours.filter(x => x.nom !== "Départ").map(x => { const s = `<tr><td>${TR(x.nom)}</td><td>${Pt.fmtT1(x.t - prev)}</td><td>${Pt.fmtT1(x.t)}</td></tr>`; prev = x.t; return s; }).join("") + "</table>";
@@ -526,13 +569,14 @@
         h += `<p><b>${sc.gagnant ? (sc.gagnant === me ? T("Ton équipe gagne !") : T("Ton équipe perd.")) : T("Égalité")}</b></p><div class="eqRes">` +
           ["A", "B"].map(k => `<div class="${sc.gagnant === k ? "gagne" : ""}" style="background:${CE[k].ui}"><b>${sc[k].total}</b>${nomE(k)} · ${sc[k].places.join(" + ")}</div>`).join("") + "</div>";
       }
-      h += `<p><b>${r.place ? T("Tu finis") + " " + r.place + (r.place === 1 ? T("er") : T("e")) + " / " + C.flotte.length : T("Tu es classé") + " " + r.code}</b>${C.pavO ? " · " + T("pavillon O") : ""}</p>`;
+      h += `<p><b>${r.place ? T("Tu finis") + " " + r.place + (r.place === 1 ? T("er") : T("e")) + " / " + C.flotte.length : T("Tu es classé") + " " + r.code}</b>${C.pavO ? " · " + T("pavillon O") : ""}${j.eloMoi ? " · Elo " + j.eloMoi.avant + " → " + j.eloMoi.apres + " (" + (j.eloMoi.apres >= j.eloMoi.avant ? "+" : "") + (j.eloMoi.apres - j.eloMoi.avant) + ")" : ""}</p>`;
       h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th><th>${T("Temps")}</th><th>${T("Écart")}</th><th>${T("Points")}</th></tr>` +
         rows.map(({ q, r }) => `<tr class="${q.id === "moi" ? "moi" : ""}"><td>${r.place || ""}</td><td>${ligneBateau(j, q.id)}</td><td>${q.nom}</td><td>${q.statut === "arrive" ? Pt.fmtT1(q.arriveeT) : ""}</td><td>${q.statut === "arrive" && !q.dsq && isFinite(premier) ? "+" + (q.arriveeT - premier).toFixed(0) + " s" : ""}</td><td>${r.pts}${r.code ? " " + r.code : ""}</td></tr>`).join("") + "</table>";
     }
     if (j.juryTxt.length) h += `<h2>${T("Jury")}</h2>` + j.juryTxt.join("");
     else if (j.flotte.length > 1) h += `<p class="small">${T("Pas de réclamation.")}</p>`;
     $("resCorps").innerHTML = h;
+    if (j.mode === "chrono") recordsEnLigne(j);
     const champFini = j.mode === "champ" && ST.champ && ST.champ.manches.length >= ST.champ.nb;
     const Nr = ILCA.reseau, chef = j.multi && Nr.salon && Nr.salon.prive && Nr.salon.createur === Nr.id;
     $("bResSuite").textContent = T(j.mode === "champ" ? (champFini ? "Classement final" : "Classement et manche suivante") : j.multi && !chef ? "Retour au salon" : "Relancer");
@@ -632,7 +676,7 @@
       const d = document.createElement("div"); d.className = "pl";
       d.innerHTML = `<span class="pt ${p.connecte ? "on" : ""}"></span><span class="n"><b></b> <small></small></span>`;
       d.querySelector("b").textContent = p.pseudo + (p.id === N.id ? " (" + T("toi") + ")" : "") + (p.id === m.createur && m.prive ? " · " + T("créateur") : "");
-      d.querySelector("small").textContent = p.nation + " " + p.numero;
+      d.querySelector("small").textContent = p.nation + " " + p.numero + " · Elo " + (p.elo != null ? p.elo : T("nouveau"));   // Elo : dans le salon seulement (Charles)
       if (m.prive && m.cfg.equipes) {   // team race : choix de l'équipe (auto, bleus, rouges)
         const CE = ILCA.couleursEquipes, en = ST.profil.langue === "en", eb = document.createElement("button");
         eb.textContent = p.equipe ? (en ? CE[p.equipe].nomEn : CE[p.equipe].nom) : T("Équipe") + " auto";

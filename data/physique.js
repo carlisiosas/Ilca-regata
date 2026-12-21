@@ -90,6 +90,7 @@ ILCA.physique = {
   chocFrein: 0,              // part du choc d'étrave qui freine (0 : effets seulement) [H]
   penteDescente: 0.3,        // au portant hors surf, part de la descente de vague qui pousse (la montée ne freine presque plus : moyenne = polaire, Charles 20/12) [H]
   surfPente: 0.5,            // même chose quand le bateau surfe : il part bien au surf mais la moyenne reste sur la polaire [H]
+  surfGainStrict: 0.06,      // v1.61 : surf attrapé tout seul = un peu plus vite que la polaire, même en polaire stricte (avant : aucun effet, le badge SURF ne servait à rien)
   surfGain: 0.05,            // (0.22 avant le 20/12 : moyenne au portant au-dessus de la polaire) vitesse en plus (fraction de la vitesse cible) quand le bateau surfe à fond [H]
   surfMontee: 0.5,           // s pour partir au surf ; il en faut 3 fois plus pour en sortir [H]
   surfDureeMax: 4,           // (8 avant le 20/12 soir) s : une vague de clapot ne porte pas plus longtemps (elle s'efface ou te dépasse) [H]
@@ -118,7 +119,8 @@ ILCA.physique = {
 
   // --- Pompage et roll (règle 42) ---
   // bouton Surf (Charles 20/12 21h23) : au portant, au bon moment de la vague = petite accélération et départ au surf
-  surfCoup: { twaMin: 100, intervalle: 3.5, gain: 0.22, duree: 4, impulsion: 0.55, penteIdeale: -0.35, tolerance: 0.7, raideMin: 0.015, platQ: 0.15, qMin: 0.6 },   // 20/12 21h48 Charles : plus facile, vraie accélération même si le timing est moyen
+  // v1.61 (Charles 21/12 : surf beaucoup plus facile et plus drôle) : gainMin = départ mal placé, gain = départ parfait, +gainCombo par vague enchaînée
+  surfCoup: { twaMin: 100, intervalle: 1.2, rearme: 0.25, gainMin: 0.04, gain: 0.35, gainCombo: 0.05, comboMax: 5, duree: 5.5, dureeMin: 1.5, impulsion: 0.8, penteIdeale: -0.5, tolerance: 0.75, longueurMin: 8, parfait: 0.5, grace: 0.4, comboDelai: 15, raideMin: 0.015, platQ: 0.3 },   // 20/12 21h48 Charles : plus facile, vraie accélération même si le timing est moyen
   // gain : vitesse cible en plus (fraction) au coup parfait, qui retombe en duree s ; impulsion : m/s gagnés d'un coup ;
   // penteIdeale : moment idéal (pente de la coque / pente max de la vague, négatif = l'arrière se soulève) ; platQ : effet sans vague [H]
   pompageGain: 0.6,          // m/s gagnés par coup d'écoute (jeu FUN : effet énorme, surtout au portant et dans le petit temps) [H]

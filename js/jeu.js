@@ -783,7 +783,7 @@
     $("spd").innerHTML = fmt(B.sog / S.KN, 1) + " <small>" + T("nds") + "</small>";
     // portant : surf, by the lee (et risque d'empannage), roulis
     const bl = [], lim = ILCA.physique.byTheLeeMax || 38;
-    if (B.surf > 0.6) bl.push('<span class="surf">' + T("SURF") + "</span>");
+    if (B.surf > 0.6) bl.push('<span class="surf">' + T("SURF") + ((B.surfCombo || 0) > 1 ? " x" + B.surfCombo : "") + "</span>");   // combo : vagues enchaînées bien placées
     if (B.btl > 3 && Math.abs(B.TWA) > 140) bl.push('<span class="' + (B.btl > lim - 10 ? "alerte" : "btl") + '">' + T("Fausse panne") + " " + fmt(B.btl) + "°</span>");
     if (B.roulis > 0.35 && Math.abs(B.thd) > 0.25) majTele.tRoul = J.t;
     if (J.t - (majTele.tRoul || -9) < 2.5) bl.push('<span class="alerte">' + T("Roulis : borde un peu") + "</span>");
@@ -812,8 +812,9 @@
     }
     $("bPompe").classList.toggle("on", !!(j.C && j.C.pavO));
     $("bPompe").hidden = !!(j.actions && !j.actions.includes("pompe"));   // toujours là (sauf équipier sans ce poste) : énorme au portant et dans le petit temps
-    { const SCw = ILCA.physique.surfCoup || {}, port = Math.abs(B.TWA || 0) > (SCw.twaMin || 100) && !B.chavire;   // bouton Surf : seulement au portant
-      $("bSurf").hidden = !port || !!(j.actions && !j.actions.includes("surf")); if (port) $("bSurf").classList.toggle("on", B.t - (B.tSurfCoup || -9) < 0.6); }
+    { const SCw = ILCA.physique.surfCoup || {}, port = Math.abs(B.TWA || 0) > (SCw.twaMin || 100) && !B.chavire && !B.volOn;   // bouton Surf : seulement au portant, pas en vol
+      $("bSurf").hidden = !port || !!(j.actions && !j.actions.includes("surf"));
+      if (port) { $("bSurf").classList.toggle("on", B.t - (B.tSurfCoup || -9) < 0.6); $("bSurf").classList.toggle("pret", Math.max(B.surfInvite || 0, B.invRec || 0) >= (SCw.parfait || 0.5)); } }   // il s'allume quand l'arrière se soulève : c'est le moment
     $("bTours").hidden = !(j.C && j.moi.P && !j.toursAuto && (j.moi.P.penalite > 0 || (j.incJoueur && j.incJoueur.fautif === "moi" && !j.incJoueur.tours && j.t - j.incJoueur.tj < FEN_TOURS)));
     $("bProt").hidden = !(j.C && j.autreProt && j.t - j.tProtestable < FEN_PROT && !j.protets.some(p => p.par === "moi" && p.contre === j.autreProt && j.t - p.t < 30));
   }
@@ -2075,6 +2076,7 @@
       if (e === "surf") vibrer(25);
       if (e === "surfCoup") {   // bouton Surf : dire si le coup était bien placé
         vibrer(B.surfMoment === "parfait" ? [30, 40, 60] : 30);   // Charles : pas de message sur le timing
+        if (B.surfMoment === "parfait" && ILCA.son && ILCA.son.ding) ILCA.son.ding(Math.min(2, (B.surfCombo || 1) - 1));   // petit « ding », plus riche à chaque vague enchaînée
       }
       if ((e === "virement" || e === "empannage") && j.mode === "entr-virement") debutVirement(e);
       if ((e === "virement" || e === "empannage") && B.rollT != null) {

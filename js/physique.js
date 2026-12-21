@@ -495,7 +495,7 @@
     // Choquer, le pompage, les réglages et le coup de barre.
     const strict = P.polaireStricte && inp.assiste && !inp.choquer && !B.choque && !B.chavire && !croise;
     const PrelV = strict ? 1 : Prel, fBtlV = strict ? fBtl / fRoul : fBtl;
-    const vt = vPol * fBtlV * (1 + (B.pompeK || 0) + (B.surfCoupK || 0)) * (1 + (strict ? 0 : (P.surfGain || 0)) * B.surf) * Math.pow(PrelV, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
+    const vt = vPol * fBtlV * (1 + (B.pompeK || 0) + (B.surfCoupK || 0)) * (1 + (strict ? (P.surfGainStrict || 0) : (P.surfGain || 0)) * B.surf) * Math.pow(PrelV, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
     B.vCible = vt;
     // dans les vagues le vent apparent et la gîte font varier la vitesse cible à chaque vague : on la lisse,
     // le bateau garde son erre (Charles : jamais plus de 0,4 nd de perte en haut des vagues)
@@ -546,24 +546,38 @@
     B.penteMoy = B.penteMoy == null ? B.pente : B.penteMoy + (B.pente - B.penteMoy) * Math.min(1, dt / 8);
     const pDev = B.pente - B.penteMoy;
     B.penteEnv = Math.max(Math.abs(pDev), (B.penteEnv || 0) * Math.exp(-dt / 6));
-    { const SC = P.surfCoup || {}, duree = SC.duree || 3, gain = SC.gain != null ? SC.gain : 0.15;
-      B.surfCoupK = Math.max(0, (B.surfCoupK || 0) - gain / duree * dt);
-      if (inp.surfer && !B.chavire && !B.manEnCours && Math.abs(TWA) > (SC.twaMin || 100) && B.t - (B.tSurfCoup || -9) > (SC.intervalle || 1.5)) {
+    // v1.61 (Charles 21/12 : « le surf est éclaté, beaucoup plus facile et beaucoup plus drôle ») :
+    // B.surfInvite (0-1) dit en continu si c'est le bon moment (l'arrière se soulève) : le bouton Surf s'allume.
+    // Appui = toujours un vrai départ au surf ; bien placé = gros départ ; enchaîner les vagues bien placées = combo (x2, x3…).
+    { const SC = P.surfCoup || {}, duree = SC.duree || 4;
+      B.surfCoupK = Math.max(0, (B.surfCoupK || 0) - (B.surfCoupK0 || 0.2) / (B.surfCoupD || duree) * dt);
+      const port = Math.abs(TWA) > (SC.twaMin || 100) && !B.chavire && !B.volOn;   // en vol, le foil ne surfe pas les vagues
+      // pente des vagues longues seulement (≥ SC.longueurMin m, le clapot court brouillerait le moment) le long du cap, et son enveloppe
+      let sL = 0; if (port) { const kMax = 6.2832 / (SC.longueurMin || 8); for (const c of mer) if (c.k <= kMax) sL += c.a * c.k * Math.cos(c.k * (c.dx * B.x + c.dz * B.z) - c.om * B.t + c.ph0) * (fx * c.dx + fz * c.dz); }
+      B.sLEnv = Math.max(Math.abs(sL), (B.sLEnv || 0) * Math.exp(-dt / 5));
+      const rv = Math.max(B.sLEnv, 0.004), vagues = Math.max(raide, raideMax) > (SC.raideMin || 0.015) && rv > 0.012;
+      const ideal = SC.penteIdeale != null ? SC.penteIdeale : -0.5, tol = SC.tolerance || 0.6;
+      const xV = sL / rv, inv = port && vagues ? clamp(1 - Math.abs(xV - ideal) / tol, 0, 1) : 0;
+      // un coup par vague (règle 42.3(c)) : après un appui, il faut que l'étrave remonte le dos de la vague suivante pour réarmer
+      // (la face avant doit d'abord passer sous le bateau, puis le dos de la suivante arrive : appuyer en boucle ne sert à rien)
+      if (B.surfArme == null) B.surfArme = true;
+      if (!vagues) B.surfArme = B.t - (B.tSurfCoup || -9) > (SC.intervalle || 1.2);
+      else if (!B.surfArme) { if (xV < -0.2) B.surfFace = true; if (B.surfFace && xV > (SC.rearme != null ? SC.rearme : 0.25)) { B.surfArme = true; B.surfFace = false; } }
+      B.surfInvite = B.surfArme ? inv : 0;
+      B.invRec = Math.max(B.surfInvite, (B.invRec || 0) - dt / (SC.grace || 0.3));   // un appui juste après la fenêtre compte encore (temps de réaction)
+      if (B.t - (B.tSurfCoup || -9) > (SC.comboDelai || 15)) B.surfCombo = 0;   // plus de vague prise depuis longtemps : le combo retombe
+      if (inp.surfer && port && !B.manEnCours && B.surfArme && B.t - (B.tSurfCoup || -9) > (SC.intervalle || 1.2)) {
+        B.surfArme = false; B.invRec = 0;
+        const q = vagues ? Math.max(inv, B.invRec || 0) : (SC.platQ != null ? SC.platQ : 0.3);
+        const moment = !vagues ? "plat" : q >= (SC.parfait || 0.55) ? "parfait" : xV > ideal ? "tot" : "tard";
+        B.surfCombo = moment === "parfait" ? Math.min(SC.comboMax || 5, (B.t - (B.tSurfCoup || -9) < (SC.comboDelai || 15) ? (B.surfCombo || 0) : 0) + 1) : 0;
         B.tSurfCoup = B.t; B.tPompe = B.t;
-        let q, moment;
-        const rv = Math.max(B.penteEnv || 0, 0.004);   // amplitude récente du tangage : le moment se juge sur la vague qu'on est en train de vivre
-        if (Math.max(raide, raideMax) > (SC.raideMin || 0.015) && rv > 0.006) {
-          const x = pDev / rv;   // -1 = l'étrave plonge dans la face avant la plus raide, +1 = elle monte le dos de la vague
-          const ideal = SC.penteIdeale != null ? SC.penteIdeale : -0.35, tol = SC.tolerance || 0.55;
-          q = clamp(1 - Math.abs(x - ideal) / tol, 0, 1) * (tangage < 0 ? 1 : 0.6);
-          moment = q > 0.65 ? "parfait" : x > ideal ? "tot" : "tard";
-        } else { q = SC.platQ != null ? SC.platQ : 0.3; moment = "plat"; }
-        q = (SC.qMin != null ? SC.qMin : 0.6) + (1 - (SC.qMin != null ? SC.qMin : 0.6)) * q;   // Charles : facile, toujours une vraie accélération
+        const gain = (SC.gainMin || 0.15) + ((SC.gain || 0.35) - (SC.gainMin || 0.15)) * q + (SC.gainCombo || 0.05) * Math.max(0, B.surfCombo - 1);
         B.surfQ = q; B.surfMoment = moment; B.surfAvance = 1;
-        B.surfCoupK = Math.max(B.surfCoupK, gain * q);
-        B.v += (SC.impulsion != null ? SC.impulsion : 0.35) * q;
-        if (q > 0.5) { B.surf = Math.max(B.surf || 0, 0.9); B.surfPause = 0; B.surfDur = 0; }
-        B.energie = Math.max(0, B.energie - (P.pompageEffort || 0));
+        B.surfCoupK = Math.max(B.surfCoupK, gain); B.surfCoupK0 = gain; B.surfCoupD = (SC.dureeMin || 1.5) + (duree - (SC.dureeMin || 1.5)) * q;   // bien placé : la vague porte longtemps
+        B.v = Math.min(B.v + (SC.impulsion != null ? SC.impulsion : 0.8) * (0.2 + 0.8 * q), (B.vCible || B.v) * (1 + gain) * 1.05);
+        if (q > 0.25) { B.surf = Math.max(B.surf || 0, 0.9); B.surfPause = 0; B.surfDur = 0; }   // facile : même un peu tôt ou tard, on part au surf
+        B.energie = Math.max(0, B.energie - (P.pompageEffort || 0) * 0.5);
         B.evts.push("surfCoup");
       }
     }

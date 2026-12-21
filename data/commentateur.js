@@ -21,7 +21,8 @@ ILCA.commentateur = {
     moiArrive: ["Tu termines {p}e.", "Arrivée : {p}e. Il y a eu pire."],
     moiDernier: ["Dernier... mais tu as vu tout le monde passer, c'est déjà ça.", "Lanterne rouge ! Au moins personne ne t'a doublé à la fin."],
     elim: ["{n} est éliminé ! Au revoir, et merci d'être venu.", "{n} sort ! Dernier à la bouée, c'est la règle."],
-    moteur: ["Un bateau à moteur passe. Attention au clapot !", "Tiens, de la visite. Accrochez-vous, ça va secouer."]
+    moteur: ["Un bateau à moteur passe. Attention au clapot !", "Tiens, de la visite. Accrochez-vous, ça va secouer."],
+    regate: ["{n} remporte la régate ! Champagne pour tout le monde, enfin surtout pour lui.", "Et le grand vainqueur est {n} ! Les autres paient la tournée."]
   },
   en: {
     depart: ["And they're off! May the best sailor win.", "Gun! The fleet is away.", "Start! Pushing hard on the line."],
@@ -36,11 +37,13 @@ ILCA.commentateur = {
     moiArrive: ["You finish {p}.", "Finish: {p}. Could be worse."],
     moiDernier: ["Last... but you had a great view of everyone.", "Last place! At least nobody passed you at the end."],
     elim: ["{n} is eliminated! Thanks for coming.", "{n} is out! Last at the mark, those are the rules."],
-    moteur: ["A motorboat goes by. Watch the wash!", "Visitors. Hold on, it's going to be bumpy."]
+    moteur: ["A motorboat goes by. Watch the wash!", "Visitors. Hold on, it's going to be bumpy."],
+    regate: ["{n} wins the regatta! Champagne for everyone, well, mostly for the winner.", "And the overall winner is {n}! The others buy the drinks."]
   }
 };
 // Caméra TV (Charles : change toutes les 8 s) et ralentis aux bouées
 ILCA.spectacle = {
   tvPlan: 8,            // s par plan
+  podium: 11,           // s de podium avant le classement (bouton Continuer pour passer)
   ralenti: { avant: 5, apres: 1.5, vitesse: 0.35, delai: 1.5, ecart: 40 }   // ralenti aux bouées : fenêtre (s), vitesse, délai, au moins 40 s entre deux
 };

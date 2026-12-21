@@ -748,6 +748,72 @@
     sd.bras[1].rotation.x = sd.l * 2.9; sd.bras[0].rotation.x = Math.sin(t * 0.8) * 0.1;
     E.sono.position.x = -0.6 + Math.sin(t * 0.21) * 0.08;
   }
+  // ---------- Podium de fin de régate (Charles) : ponton flottant, 3 marches, champagne et confettis ----------
+  R.podium = function (o) {
+    R.retirerPodium();
+    const CP = ILCA.couleursPodium, g = new T.Group(); g.rotation.order = "YXZ";
+    const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.6 });
+    const ponton = new T.Mesh(new T.BoxGeometry(7.5, 0.45, 4.5), M(CP.ponton)); ponton.position.y = 0.1; g.add(ponton);
+    const texNum = n => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); x.fillStyle = CP.marches; x.fillRect(0, 0, 64, 64);
+      x.fillStyle = CP.chiffres; x.font = "bold 46px Arial"; x.textAlign = "center"; x.fillText(String(n), 32, 50); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return t; };
+    const marche = [[0, 1.05, 1], [-1.45, 0.72, 2], [1.45, 0.48, 3]], persos = [];
+    marche.forEach(([x, h, n], i) => {
+      const mats = [M(CP.marches), M(CP.marches), M(CP.marches), M(CP.marches), new T.MeshStandardMaterial({ map: texNum(n), roughness: 0.6 }), M(CP.marches)];
+      const b = new T.Mesh(new T.BoxGeometry(1.4, h, 1.4), mats); b.position.set(x, 0.33 + h / 2, 0); g.add(b);
+      const liseré = new T.Mesh(new T.BoxGeometry(1.42, 0.08, 1.42), M([CP.or, CP.argent, CP.bronze][i])); liseré.position.set(x, 0.33 + h - 0.04, 0); g.add(liseré);
+      const e = (o.marins || [])[i];
+      if (e) { const p = personne(e.gilet != null ? e.gilet : "#888"); p.position.set(x, 0.33 + h, 0); p.rotation.y = Math.PI; g.add(p); persos.push(p); }
+    });
+    // bouteille du vainqueur
+    const bout = new T.Mesh(new T.CylinderGeometry(0.05, 0.06, 0.32, 8), M(CP.bouteille)); bout.position.set(0, -0.62, 0); bout.rotation.x = Math.PI;
+    if (persos[0]) persos[0].userData.bras[1].add(bout);
+    // champagne : particules qui jaillissent et retombent
+    const NP = 260, pos = new Float32Array(NP * 3), vit = new Float32Array(NP * 3), age = new Float32Array(NP).fill(99);
+    const gp = new T.BufferGeometry(); gp.setAttribute("position", new T.BufferAttribute(pos, 3));
+    const pts = new T.Points(gp, new T.PointsMaterial({ color: CP.champagne, size: 0.14, transparent: true, opacity: 0.9, depthWrite: false })); pts.frustumCulled = false; g.add(pts);
+    // confettis
+    const NC = 180, conf = [], geoC = new T.PlaneGeometry(0.07, 0.11);
+    const matsC = CP.confettis.map(c => new T.MeshBasicMaterial({ color: c, side: T.DoubleSide }));
+    for (let i = 0; i < NC; i++) { const m = new T.Mesh(geoC, matsC[i % matsC.length]); m.userData = { x: (Math.random() - 0.5) * 7, y: 4 + Math.random() * 5, z: (Math.random() - 0.5) * 4, vr: Math.random() * 6, ph: Math.random() * 6 }; g.add(m); conf.push(m); }
+    g.position.set(o.x, 0, o.z); g.rotation.y = o.rot || 0;
+    R.scene.add(g);
+    R.pod = { g, persos, bout, pts, pos, vit, age, NP, conf, t0: null };
+    return R.pod;
+  };
+  R.retirerPodium = function () { if (R.pod) { R.scene.remove(R.pod.g); R.pod = null; } };
+  R.majPodium = function (t, dt) {
+    const P = R.pod; if (!P) return;
+    if (P.t0 == null) P.t0 = t;
+    const a = t - P.t0, g = P.g;
+    g.position.y = R.surface(g.position.x, g.position.z, t) * 0.7; g.rotation.x = Math.sin(t * 0.9) * 0.02; g.rotation.z = Math.sin(t * 0.7) * 0.025;
+    // les marins : bras levés, petits sauts ; le premier secoue sa bouteille puis arrose
+    P.persos.forEach((p, i) => {
+      const br = p.userData.bras, saut = Math.max(0, Math.sin(a * 6 + i)) * 0.12 * (i === 0 ? 1 : 0.6);
+      p.position.y = (i === 0 ? 1.38 : i === 1 ? 1.05 : 0.81) + saut;
+      br[0].rotation.x = 2.6 + Math.sin(a * 5 + i) * 0.3; br[0].rotation.z = -0.5;
+      br[1].rotation.x = i === 0 ? (a < 1.5 ? 1.5 + Math.sin(a * 22) * 0.4 : 2.3) : 2.6 + Math.sin(a * 5 + i + 1) * 0.3; br[1].rotation.z = 0.5;
+    });
+    // champagne après 1,5 s
+    const pos = P.pos, vit = P.vit, age = P.age;
+    if (a > 1.5 && a < 7 && P.bout) {
+      P.bout.updateMatrixWorld(); g.updateMatrixWorld();
+      const tip = P.bout.localToWorld(new T.Vector3(0, -0.2, 0)), loc = g.worldToLocal(tip.clone());
+      for (let k = 0, n = 0; k < P.NP && n < 9; k++) if (age[k] > 1.4) {
+        age[k] = 0; pos[k * 3] = loc.x; pos[k * 3 + 1] = loc.y; pos[k * 3 + 2] = loc.z;
+        vit[k * 3] = (Math.random() - 0.5) * 1.6; vit[k * 3 + 1] = 3 + Math.random() * 2.5; vit[k * 3 + 2] = 1.2 + Math.random() * 2; n++;
+      }
+    }
+    for (let k = 0; k < P.NP; k++) {
+      if (age[k] > 1.4) { pos[k * 3 + 1] = -50; continue; }
+      age[k] += dt; vit[k * 3 + 1] -= 9.8 * dt;
+      pos[k * 3] += vit[k * 3] * dt; pos[k * 3 + 1] += vit[k * 3 + 1] * dt; pos[k * 3 + 2] += vit[k * 3 + 2] * dt;
+    }
+    P.pts.geometry.attributes.position.needsUpdate = true;
+    for (const m of P.conf) { const u = m.userData; if (a < 0.6) { m.visible = false; continue; } m.visible = true;
+      u.y -= dt * 0.9; if (u.y < 0.4) u.y = 6 + Math.random() * 2;
+      m.position.set(u.x + Math.sin(t * 1.3 + u.ph) * 0.3, u.y, u.z + Math.cos(t * 1.1 + u.ph) * 0.3); m.rotation.set(t * u.vr, t * u.vr * 0.7, u.ph); }
+  };
+
   // Bouées gonflables (Charles : grosses, colorées, visibles de loin même dans les vagues)
   function boueeParcours(type, id) {
     const g = new T.Group(), CP = ILCA.couleursParcours;

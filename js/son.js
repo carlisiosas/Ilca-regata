@@ -150,6 +150,43 @@
     setTimeout(() => { try { speechSynthesis.speak(u); } catch (e) { fin(); } }, a.radio ? 230 : 0);
   }
 
+  // Fanfare drôle du podium (Charles) : petite marche au kazoo (dents de scie qui vibrent) + trombone qui glisse à la fin
+  S.fanfare = function () {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx, t0 = ctx.currentTime + 0.05, vol = (ILCA.volumesSon && ILCA.volumesSon.fanfare) || 0.16;
+    const f = n => 440 * Math.pow(2, (n - 69) / 12);
+    // [note MIDI, début (temps), durée (temps)] ; 1 temps = 0,16 s
+    const air = [[72, 0, 1], [72, 1, 1], [72, 2, 1], [77, 3, 3], [79, 6, 1], [81, 7, 2], [79, 9, 1], [81, 10, 1], [84, 11, 4], [83, 16, 1], [81, 17, 1], [79, 18, 1], [77, 19, 2], [76, 21, 1], [77, 22, 5]];
+    const q = 0.16;
+    const voix = (n, d, l, type, detune, g0) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain(), fl = ctx.createBiquadFilter();
+      o.type = type; o.frequency.value = f(n); o.detune.value = detune;
+      lfo.frequency.value = 6.5; lg.gain.value = f(n) * 0.012; lfo.connect(lg); lg.connect(o.frequency);
+      fl.type = "bandpass"; fl.frequency.value = 1300; fl.Q.value = 0.8;
+      const a = t0 + d * q, b = a + l * q;
+      g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(g0, a + 0.02); g.gain.setValueAtTime(g0, b - 0.04); g.gain.linearRampToValueAtTime(0, b);
+      o.connect(fl); fl.connect(g); g.connect(S.master); o.start(a); lfo.start(a); o.stop(b + 0.05); lfo.stop(b + 0.05);
+    };
+    for (const [n, d, l] of air) { voix(n, d, l, "sawtooth", 0, vol); voix(n - 12, d, l, "square", 7, vol * 0.35); }
+    // trombone qui dégringole (« pouêt pouêt pouêêêt »)
+    const tb = t0 + 28 * q;
+    [[0, 0.22, 58], [0.3, 0.22, 57], [0.6, 0.9, 56]].forEach(([d, l, n]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), fl = ctx.createBiquadFilter(); o.type = "sawtooth";
+      o.frequency.setValueAtTime(f(n), tb + d); if (l > 0.5) o.frequency.linearRampToValueAtTime(f(n) * 0.8, tb + d + l);
+      fl.type = "lowpass"; fl.frequency.value = 900;
+      g.gain.setValueAtTime(0, tb + d); g.gain.linearRampToValueAtTime(vol * 1.2, tb + d + 0.03); g.gain.linearRampToValueAtTime(0, tb + d + l);
+      o.connect(fl); fl.connect(g); g.connect(S.master); o.start(tb + d); o.stop(tb + d + l + 0.05);
+    });
+  };
+  // bouchon de champagne
+  S.bouchon = function () {
+    if (!S.actif || S.coupe) return;
+    const ctx = S.ctx, t0 = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(900, t0); o.frequency.exponentialRampToValueAtTime(180, t0 + 0.08);
+    g.gain.setValueAtTime(0.5, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.12);
+    o.connect(g); g.connect(S.master); o.start(t0); o.stop(t0 + 0.15);
+  };
+
   // applaudissements à l'arrivée (Charles) : claquements de mains synthétisés une fois, rejoués ; k = 0..1 (force)
   S.applaudir = function (k) {
     if (!S.actif || S.coupe) return;

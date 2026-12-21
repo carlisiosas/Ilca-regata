@@ -116,6 +116,12 @@
     comiteVestes: ["#D63A2A", "#1D3F73", "#F2B705"], comitePeau: "#E0B48F", comitePantalon: "#2B2F36", comiteCasquette: "#F4F4F4"
   };
 
+  // Podium de fin de régate (Charles : champagne, musique drôle)
+  ILCA.couleursPodium = {
+    ponton: "#D9DCD6", marches: "#F4F4F2", chiffres: "#1D3F73", or: "#E8B923", argent: "#C4CACE", bronze: "#C07A3A",
+    bouteille: "#1F5A2E", champagne: "#F6EBC8", confettis: ["#E4570B", "#1D3F73", "#F2B705", "#FFFFFF", "#1FA84F", "#D63A2A"]
+  };
+
   // Semi-rigide du jury
   ILCA.couleursJury = {
     coque: "#E9ECEE", boudin: "#3A3F44", pont: "#5E656B", console: "#F2F3F4", vitre: "#1C2833", moteur: "#1B1D1F",

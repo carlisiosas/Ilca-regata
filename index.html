@@ -137,6 +137,12 @@ body.sansHud #spdBox,body.sansHud #portant,body.sansHud #classt,body.sansHud #te
 #band.info{background:var(--glass2);color:var(--ink);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
 #tvLab{bottom:calc(52px + var(--sb));left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;letter-spacing:.04em;padding:3px 10px;border-radius:10px;background:var(--glass2);color:var(--ink);pointer-events:none}
 #ralLab{top:calc(100px + var(--st));left:50%;transform:translateX(-50%);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;padding:4px 12px;border-radius:10px;background:var(--accent,#E4570B);color:#fff;pointer-events:none}
+#podium{top:calc(14px + var(--st));left:calc(14px + var(--sl));min-width:200px;border-radius:16px;padding:10px 16px;font-size:13px;text-align:center;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:var(--ink)}
+#podT{font-weight:800;font-size:15px;margin-bottom:4px}
+#podL{margin:0 0 8px;padding:0;list-style:none;font-weight:600}
+#podL li{padding:1px 0}
+#podium button{padding:6px 16px;font-size:13px}
+body.podiumOn #hud > *:not(#podium):not(#comment){display:none!important}
 #comment{bottom:calc(14px + var(--sb, 0px));left:50%;transform:translateX(-50%);max-width:min(62vw,520px);font-size:13px;font-weight:600;font-style:italic;text-align:center;padding:7px 14px;border-radius:14px;background:var(--glass2);color:var(--ink);pointer-events:none}
 #comment.on{animation:comIn .35s cubic-bezier(.2,1.4,.4,1)}
 @keyframes comIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
@@ -511,6 +517,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <div class="hud jeu" id="tvLab" hidden></div>
   <div class="hud jeu" id="ralLab" hidden></div>
   <div class="hud jeu" id="comment" hidden></div>
+  <div class="hud jeu" id="podium" hidden><div id="podT" data-t="Podium de la régate">Podium de la régate</div><ol id="podL"></ol><button class="go" id="bPodium" data-t="Continuer">Continuer</button></div>
   <div class="hud jeu" id="entracte" hidden><div id="entT"></div><div id="entC"></div><table id="entTab"></table></div>
   <div class="hud jeu" id="hailIn" hidden></div>
   <div class="hud v" id="rep" hidden>
@@ -533,7 +540,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.38</small></h1>
+      <h1>Régate ILCA<small>v1.39</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>

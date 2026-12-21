@@ -78,6 +78,7 @@
       j.gaz = 0; j.cible = null; placerGaz(0);
     }
     j.ralenti = null; j.tRalenti = -99; if ($("ralLab")) $("ralLab").hidden = true;
+    j.podium = null; if (R.retirerPodium) R.retirerPodium(); if ($("podium")) { $("podium").hidden = true; document.body.classList.remove("podiumOn"); }
     j.com = j.mode === "vitrine" || j.mode.startsWith("entr") ? null : { tDernier: -99, etat: {}, legLeader: 1, leader: null, tLeader: -99, premierFait: false };
     j.tv = null;
     // bateaux à moteur qui passent (décor, chacun les siens en multi)
@@ -1268,7 +1269,7 @@
       bandeau(T("Manche") + " " + (E.n - 1) + " : " + (r.place ? r.place + (r.place === 1 ? T("er") : T("e")) : r.code || "–") + " · " + T("le comité relance bientôt"), "info");
       majEntracte(j); return;
     }
-    ILCA.ui.resultats(j);
+    podiumPuis(j);
   }
   function finDeCourse() {
     const j = J; if (j.fini) return; j.fini = true; j.accel = 1;
@@ -1296,7 +1297,7 @@
       ST.champ.manches.push({ lieu: j.cfg.lieu, pts: Object.fromEntries(Object.entries(pts).map(([k, v]) => [k, { pts: v.pts, code: v.code }])) });
       ST.sauverChamp();
     }
-    ILCA.ui.resultats(j);
+    podiumPuis(j);
   }
 
   // Classement général des manches courues : somme des points, retrait de la plus mauvaise à partir de 4 manches
@@ -1512,6 +1513,38 @@
     return true;
   }
 
+  // ---------------- Podium de fin de régate (Charles : seulement à la fin d'une régate en plusieurs manches) ----------------
+  function podiumPuis(j) {
+    const G = j.general, C = j.C;
+    const finir = () => { if (!j.podium) return; j.podium = null; R.retirerPodium(); $("podium").hidden = true; document.body.classList.remove("podiumOn"); ILCA.ui.resultats(j); };
+    if (!G || G.length < 2 || !j.serieM || j.serieM.length < 2 || !R.podium || !C || j.jury) { ILCA.ui.resultats(j); return; }
+    const ent = id => id === "moi" ? j.moi : j.parId[id];
+    const top = G.slice(0, 3).map(l => ent(l.id)).filter(Boolean);
+    // à côté du bateau arrivée (ou du comité), dans l'eau
+    const B = j.moi.s, a = C.mk.A || C.mk.C;
+    let x = a.x + C.p.x * 30 - C.u.x * 10, z = a.z + C.p.z * 30 - C.u.z * 10;
+    if (!estEau(x, z)) { x = B.x + 20; z = B.z; }
+    const rot = Math.atan2(B.x - x, B.z - z);   // les marins regardent vers le joueur
+    R.podium({ x, z, rot, marins: top.map(e => ({ gilet: e.gilet })) });
+    j.podium = { tR: 0, x, z, rot, finir };
+    const L = $("podL"); L.innerHTML = "";
+    top.forEach((e, i) => { const li = document.createElement("li"); li.textContent = (i + 1) + ". " + (e.joueur ? (ST.profil.nom || T("Toi")) : (e.nom || "")) + " · " + (e.nation || "") + " " + (e.numero || ""); L.appendChild(li); });
+    $("podium").hidden = false; document.body.classList.add("podiumOn");
+    $("bPodium").onclick = finir;
+    ILCA.son.fanfare(); ILCA.son.applaudir(1); setTimeout(() => ILCA.son.bouchon(), 1500);
+    commenter("regate", { n: nomCom(top[0]) }, true);
+  }
+  function podiumImage(j, dtR, tR, autres, semis) {
+    const P = j.podium, B = j.moi.s;
+    P.tR += dtR;
+    if (P.tR > ILCA.spectacle.podium) { P.finir(); return; }
+    const ang = P.rot + (-0.45 + P.tR * 0.07), cam = { x: P.x + Math.sin(ang) * 11, y: 2.9, z: P.z + Math.cos(ang) * 11 };
+    const sP = Object.assign({}, B, { x: P.x, z: P.z, v: 0 });
+    R.maj(sP, tR, dtR, { aide: false, vue: 3, mer: ST.options.mer, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: j.moi.P, joueur: B, autres, semis,
+      tv: { pos: cam, look: { x: P.x, y: 2.1, z: P.z }, fov: 40, coupe: P.tR === dtR, plan: "podium" } });
+    R.majPodium(tR, dtR);
+  }
+
   // Bateaux à moteur qui passent (Charles) : rares, un à la fois, à bonne distance du joueur, types selon le spot.
   // Leur sillage arrive quelques secondes après leur passage : quelques secousses (vibration, caméra), jamais de perte de vitesse.
   function lancerMoteur() {
@@ -1526,7 +1559,7 @@
       if (!ok) continue;
       const Z = ILCA.semirigide.creer({ x: x0, z: z0, cap: a }); Z.v = 6;
       j.moteurs.push({ Z, V: R.ajouterSemi(TY), type, TY, fin: { x: x1, z: z1 }, dir: { x: dx, z: dz }, n: { x: nx, z: nz }, sillageVu: false, tN: 0 });
-      if (Math.random() < 0.5) setTimeout(() => commenter("moteur"), 4000);
+      if (Math.random() < 0.5) setTimeout(() => { if (J === j && !j.podium) commenter("moteur"); }, 4000);
       return true;
     }
     return false;
@@ -1923,7 +1956,7 @@
       annonceVHF(e, C);
       if (e.k === "signal") { toast(txt); vibrer(60); }
       else if (e.k === "depart") { vibrer(100); if (!P || (!P.auDessus && !P.iFaute && !P.ufd && !P.bfd)) toast(T("Partez !")); commenter("depart", {}, true); }
-      else if (e.k === "rappel") { bandeau(txt, "info"); const o = j.flotte.find(f => f.P && f.P.ocs && !f.P.retourFait); if (o) setTimeout(() => commenter("ocs", { n: nomCom(o) }, true), 3500); }
+      else if (e.k === "rappel") { bandeau(txt, "info"); const o = j.flotte.find(f => f.P && f.P.ocs && !f.P.retourFait); if (o) setTimeout(() => { if (J === j && !j.fini && !j.podium) commenter("ocs", { n: nomCom(o) }, true); }, 3500); }
       else if (e.k === "rappelGeneral") { bandeau(txt); toast(T("Rappel général")); commenter("rappelGeneral", {}, true); if (j.mode === "entr-depart") j.stats.departMesure = false; }
       else if (e.k === "ap" || e.k === "remouille") bandeau(txt, "info");
       else if (e.k === "parcours") { bandeau(txt, "info"); toast(T("Changement de parcours")); vibrer([80, 60, 80]); }
@@ -2045,7 +2078,8 @@
       R.maj(j.semi.Z, tR, dtV, { aide: ST.options.mode === "aide", vue, mer: ST.options.mer, orbite: orb, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: null, joueur: j.semi.Z, visuelCible: j.semi.V, cacherJoueur: true, camEch: 1.6, autres, semis });
       const e = j.cible && j.parId[j.cible]; R.marquerCible(e ? e.s : null);
       for (const ev of j.semi.Z.evts) { if (ev.k === "choc" && ev.f > 3) vibrer(Math.min(80, 15 + ev.f * 8)); if (ev.k === "touche") { vibrer(120); ILCA.son.contact(0.8); } }
-    } else {
+    } else if (j.podium) podiumImage(j, dtR, tR, autres, semis);
+    else {
       const tv = R.VUES[vue] && R.VUES[vue].tv && j.C && !vit ? realisateur(j, dtV) : null;
       if (tv && !j.C.libre && !j.pause) guetterRalenti(j, j.tv);
       if (!tv && j.ralenti) { j.ralenti = null; $("ralLab").hidden = true; }

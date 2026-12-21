@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   const T = s => ILCA.t(s), TR = s => ILCA.tr(s);
   const { clamp, D2R, R2D } = S;
-  const POIDS_SERIE = { "ILCA 4": 55, "ILCA 6": 66, "ILCA 7": 80, "iQFoil": 75 };
+  const POIDS_SERIE = { "ILCA 4": 55, "ILCA 6": 66, "ILCA 7": 80, "iQFoil": 75, "Formula Kite": 70 };
   const vibrer = ms => { if (ILCA.haptique) ILCA.haptique(ms); else if (ST.options.vibrations && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
 
   let J = null;            // partie en cours
@@ -1394,7 +1394,7 @@
     const k = j.com, en = j.flotte.filter(e => e.P);
     for (const e of en) {
       const s = e.s, P = e.P, st = k.etat[e.id] || (k.etat[e.id] = { chav: false, pen: P.penalite || 0, statut: P.statut });
-      if (s.chavire && !st.chav && C.etat === "course" && P.statut === "course") commenter(j.serie !== "iQFoil" ? "chavire" : s.pourquoiChute === "catapulte" ? "catapulte" : "chute", { n: nomCom(e) }, s.pourquoiChute === "catapulte");
+      if (s.chavire && !st.chav && C.etat === "course" && P.statut === "course") commenter(!s.planche ? "chavire" : s.pourquoiChute === "catapulte" ? "catapulte" : "chute", { n: nomCom(e) }, s.pourquoiChute === "catapulte");
       st.chav = !!s.chavire;
       if ((P.penalite || 0) > st.pen && C.etat === "course") commenter("penalite", { n: nomCom(e) });
       st.pen = P.penalite || 0;
@@ -2001,7 +2001,7 @@
       if (e === "amerrissage") vibrer(60);
       if (e === "catapulte") { toast(T("Catapulte !")); vibrer([300, 80, 300]); }
       if (e === "chavirage" && B.planche && B.pourquoiChute !== "catapulte") toast(T("À l'eau !"));
-      if (e === "pompe" && C && P && C.etat === "course" && !C.pavO && P.statut === "course" && j.serie !== "iQFoil") {   // planche : pomper est permis
+      if (e === "pompe" && C && P && C.etat === "course" && !C.pavO && P.statut === "course" && !B.planche) {   // planche et kite : pomper est permis
         const r = ILCA.regles.jury42(P, B, C.pavO, j.rnd);
         if (r) { bandeau(TR(r.txt)); ILCA.son.corne(1); vibrer(200); if (j.multi) ILCA.reseau.envoyer({ t: "penalite42" }); }
       }

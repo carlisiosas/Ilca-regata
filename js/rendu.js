@@ -879,7 +879,7 @@
     const CP = ILCA.couleursParcours;
     R.ligneDep = ligneEau(C.mk.C, C.mk.V, CP.ligneDepart); G.add(R.ligneDep.g);
     R.ligneArr = C.mk.A && C.mk.A2 ? ligneEau(C.mk.A, C.mk.A2, CP.ligneArrivee) : null; if (R.ligneArr) G.add(R.ligneArr.g);
-    R.classe = C.o.serie === "iQFoil" ? "classeiQ" : "classe" + (C.o.serie ? String(C.o.serie).replace(/\D/g, "") : "6");
+    R.classe = C.o.serie === "iQFoil" ? "classeiQ" : C.o.serie === "Formula Kite" ? "classeKite" : "classe" + (C.o.serie ? String(C.o.serie).replace(/\D/g, "") : "6");
     // laylines
     R.laylines = [0, 1].map(() => { const l = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineDashedMaterial({ color: 0xffe14a, dashSize: 6, gapSize: 4, transparent: true, opacity: 0.85 })); G.add(l); return l; });
     // repères au-dessus de la prochaine marque (deux pour une porte)
@@ -1522,7 +1522,17 @@
     const voile = new T.Mesh(sg, new T.MeshStandardMaterial({ color: 0xffffff, map: texVoilePlanche(o), roughness: 0.6, side: T.DoubleSide, transparent: true, opacity: 0.96, emissive: 0x1a1a1a }));
     voile.castShadow = true; gRot.add(voile);
     Object.assign(B, { voile, sg, sp, NU, NV });
-    // véliplanchiste : torse (gilet, tête, casque) + membres posés à chaque image
+    riderFoil(B, pl, o);
+    if (o.fantome) root.traverse(q => {
+      if (!q.isMesh) return;
+      q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
+    });
+    scene.add(root);
+    return B;
+  }
+  // véliplanchiste / kitefoileur : torse (gilet, tête, casque) + membres posés à chaque image
+  function riderFoil(B, pl, o) {
+    const CP = ILCA.couleursPlanche;
     const peau = new T.MeshStandardMaterial({ color: 0xc99674, roughness: 0.65 });
     const gilet = new T.MeshStandardMaterial({ color: o.gilet || 0x1d58b0, roughness: 0.72 });
     const neo = new T.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.55 });
@@ -1547,12 +1557,6 @@
     M.bouts = [0, 1].map(() => { const m = new T.Mesh(unitCyl(0.006), new T.MeshStandardMaterial({ color: CP.harnais, roughness: 0.9 })); pl.add(m); return m; });
     M.torse.traverse(q => { if (q.isMesh) q.castShadow = true; });
     B.M = M; B.matGilet = gilet;
-    if (o.fantome) root.traverse(q => {
-      if (!q.isMesh) return;
-      q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
-    });
-    scene.add(root);
-    return B;
   }
   // genou / coude : deux segments de longueurs l1, l2 entre a et b, plié vers « pole »
   function plier(a, b, l1, l2, pole, out) {
@@ -1560,6 +1564,29 @@
     const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
     const p = tmpV[11].copy(pole).addScaledVector(dn, -pole.dot(dn)).normalize();
     return out.copy(a).addScaledVector(dn, x).addScaledVector(p, h);
+  }
+  // pose du marin debout (planche, kite) : bassin, inclinaison, orientation, pieds et mains visés (repère de la planche)
+  function poseRider(B, hip, lean, yaw, piedAv, piedAr, hAv, hAr, side) {
+    const M = B.M, P = tmpV, ws = -side;
+    M.torse.position.copy(hip);
+    M.torse.rotation.set(lean, yaw, 0);   // face sous le vent, un peu tourné vers l'avant, pendu en arrière
+    M.torse.updateMatrix();
+    const epaule = i => P[2 + i].set((i ? 1 : -1) * 0.19, 0.55, 0).applyMatrix4(M.torse.matrix);
+    const hanche = i => P[4 + i].set((i ? 1 : -1) * 0.1, 0, 0).applyMatrix4(M.torse.matrix);
+    // jambe avant = celle du côté de l'étrave
+    const avant = hanche(0).z < hanche(1).z ? 0 : 1, pieds = [], mains = [];
+    pieds[avant] = piedAv; pieds[1 - avant] = piedAr;
+    const ea = epaule(0).z < epaule(1).z ? 0 : 1; mains[ea] = hAv; mains[1 - ea] = hAr;
+    const poleG = new T.Vector3(side, 0.3, -0.2), poleB = new T.Vector3(0, -1, 0.3);
+    for (let i = 0; i < 2; i++) {
+      const hp = hanche(i).clone(), pd = pieds[i].clone().setY(pieds[i].y + 0.06);
+      const g = plier(hp, pd, 0.46, 0.46, poleG, new T.Vector3());
+      lien(M.cuisse[i], hp, g); lien(M.tibia[i], g, pd); M.genou[i].position.copy(g);
+      M.pied[i].position.copy(pieds[i]).setY(pieds[i].y + 0.03); M.pied[i].rotation.y = 0.3 * ws;
+      const ep = epaule(i).clone(), mn = mains[i];
+      const cd = plier(ep, mn, 0.3, 0.3, poleB, new T.Vector3());
+      lien(M.bras[i], ep, cd); lien(M.avbr[i], cd, mn); M.main[i].position.copy(mn);
+    }
   }
   function majPlanche(B, s, t, dt, loin) {
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap), surf = loin ? R.hauteur : R.surface;
@@ -1620,31 +1647,140 @@
       lean = 0.25 + 0.45 * puiss * (0.4 + 0.6 * lisse);
       hip = new T.Vector3(ws * (0.32 + 0.35 * Math.sin(lean)), 0.17 + 0.86 * Math.cos(lean * 0.8) - 0.12 * pompe, 0.5);
     }
-    M.torse.position.copy(hip);
-    const fwd = S.clamp(0.35 - 0.2 * lisse, 0, 1);
-    M.torse.rotation.set(lean, Math.atan2(-side, fwd), 0);   // face à la voile, un peu tourné vers l'avant, pendu en arrière
-    M.torse.updateMatrix();
-    const epaule = i => P[2 + i].set((i ? 1 : -1) * 0.19, 0.55, 0).applyMatrix4(M.torse.matrix);
-    const hanche = i => P[4 + i].set((i ? 1 : -1) * 0.1, 0, 0).applyMatrix4(M.torse.matrix);
-    // jambe avant = celle du côté de l'étrave
-    const avant = hanche(0).z < hanche(1).z ? 0 : 1, pieds = [], mains = [];
-    pieds[avant] = piedAv; pieds[1 - avant] = piedAr;
-    const ea = epaule(0).z < epaule(1).z ? 0 : 1; mains[ea] = hAv; mains[1 - ea] = hAr;
-    const poleG = new T.Vector3(side, 0.3, -0.2), poleB = new T.Vector3(0, -1, 0.3);
-    for (let i = 0; i < 2; i++) {
-      const hp = hanche(i).clone(), pd = pieds[i].clone().setY(pieds[i].y + 0.06);
-      const g = plier(hp, pd, 0.46, 0.46, poleG, new T.Vector3());
-      lien(M.cuisse[i], hp, g); lien(M.tibia[i], g, pd); M.genou[i].position.copy(g);
-      M.pied[i].position.copy(pieds[i]).setY(pieds[i].y + 0.03); M.pied[i].rotation.y = 0.3 * ws;
-      const ep = epaule(i).clone(), mn = mains[i];
-      const cd = plier(ep, mn, 0.3, 0.3, poleB, new T.Vector3());
-      lien(M.bras[i], ep, cd); lien(M.avbr[i], cd, mn); M.main[i].position.copy(mn);
-    }
+    poseRider(B, hip, lean, Math.atan2(-side, S.clamp(0.35 - 0.2 * lisse, 0, 1)), piedAv, piedAr, hAv, hAr, side);
+    const M2 = M, P2 = P;
     // bouts de harnais : du crochet au wishbone
-    const cro = P[6].set(0, 0.08, -0.17).applyMatrix4(M.torse.matrix).clone();
+    const cro = P2[6].set(0, 0.08, -0.17).applyMatrix4(M2.torse.matrix).clone();
     const b1 = main(0.6, 7).clone(), b2 = main(0.8, 8).clone();
     M.bouts[0].visible = M.bouts[1].visible = !ch;
     lien(M.bouts[0], b1, cro); lien(M.bouts[1], b2, cro);
+  }
+  // =================================================================
+  // FORMULA KITE (Charles) : planche courte sur foil, kitefoileur au harnais, barre, 4 lignes de 22 m, aile à caissons en arc
+  // (couleur de l'aile = couleur du gilet, pour reconnaître chacun de loin)
+  // =================================================================
+  function texKite(o) {
+    o = o || {};
+    const CP = ILCA.couleursPlanche, W = 512, H = 256, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"), col = "#" + new T.Color(o.gilet != null ? o.gilet : 0x1d58b0).getHexString();
+    x.fillStyle = col; x.fillRect(0, 0, W, H);
+    x.fillStyle = CP.kiteBord; x.fillRect(0, 0, W, H * 0.16);   // bord d'attaque
+    x.fillStyle = "rgba(0,0,0,.18)"; for (let i = 1; i < 16; i++) x.fillRect(i * W / 16, 0, 2, H);   // caissons
+    x.fillStyle = CP.kiteTexte; x.font = "bold 70px system-ui,Arial,sans-serif"; x.textAlign = "center";
+    const nat = String(o.nation || "FRA").slice(0, 3).toUpperCase(), num = String(o.numero || "206").slice(0, 6);
+    x.fillText(nat + " " + num, W / 2, H * 0.62);
+    x.font = "bold 34px system-ui,Arial,sans-serif"; x.fillText("FORMULA KITE", W / 2, H * 0.88);
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
+  }
+  function construireKite(scene, o) {
+    o = o || {};
+    const CP = ILCA.couleursPlanche, KF = (ILCA.foils && ILCA.foils["Formula Kite"]) || { ligne: 22, envergure: 8.5, elevation: [62, 32] };
+    const root = new T.Group(); root.rotation.order = "YXZ";
+    const B = { root, bobY: 0, pitchS: 0, o, planche: true, kite: true, rollW: 0, texFn: texKite };
+    const pl = new T.Group(); root.add(pl); B.pl = pl;
+    const blanc = new T.MeshPhysicalMaterial({ color: CP.coque, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 });
+    const padM = new T.MeshStandardMaterial({ color: CP.pad, roughness: 0.85 });
+    const carb = new T.MeshStandardMaterial({ color: CP.foil, roughness: 0.35, metalness: 0.2 });
+    // planche courte (1,30 × 0,45), pads et straps
+    const half = 0.65, NL = 18, larg = s => 0.225 * Math.pow(Math.sin(Math.min(1, s * 1.6 + 0.05) * Math.PI / 2), 0.6);
+    const sh = new T.Shape();
+    for (let i = 0; i <= NL; i++) { const s = i / NL, z = -half + s * 2 * half; i ? sh.lineTo(larg(s), z) : sh.moveTo(larg(s), z); }
+    for (let i = NL; i >= 0; i--) { const s = i / NL; sh.lineTo(-larg(s), -half + s * 2 * half); }
+    const gc = new T.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.02, bevelSegments: 2, curveSegments: 4 });
+    gc.rotateX(Math.PI / 2); gc.translate(0, 0.08, 0);
+    const coque = new T.Mesh(gc, blanc); coque.castShadow = true; pl.add(coque);
+    const pad = new T.Mesh(new T.BoxGeometry(0.36, 0.01, 0.95), padM); pad.position.set(0, 0.096, 0.05); pl.add(pad);
+    const sangleM = new T.MeshStandardMaterial({ color: CP.sangle, roughness: 0.8 });
+    for (const z of [-0.15, 0.3]) { const st = new T.Mesh(new T.TorusGeometry(0.07, 0.016, 6, 12, Math.PI), sangleM); st.position.set(0, 0.1, z); st.rotation.y = Math.PI / 2; pl.add(st); }
+    // foil : mât de 1 m, fuselage, aile avant, stabilisateur
+    const zF = 0.05, hM = 1.0;
+    const mf = new T.Mesh(new T.BoxGeometry(0.016, hM, 0.12), carb); mf.position.set(0, 0.04 - hM / 2, zF); mf.castShadow = true; pl.add(mf);
+    const fus = new T.Mesh(new T.CylinderGeometry(0.018, 0.013, 0.9, 8), carb); fus.rotation.x = Math.PI / 2; fus.position.set(0, 0.04 - hM, zF - 0.05); pl.add(fus);
+    const aileG = new T.Shape(); aileG.moveTo(-0.32, 0); aileG.quadraticCurveTo(-0.15, -0.12, 0, -0.13); aileG.quadraticCurveTo(0.15, -0.12, 0.32, 0); aileG.quadraticCurveTo(0, 0.03, -0.32, 0);
+    const aile = new T.Mesh(new T.ExtrudeGeometry(aileG, { depth: 0.012, bevelEnabled: false }), carb); aile.rotation.x = -Math.PI / 2; aile.position.set(0, 0.04 - hM, zF - 0.45); pl.add(aile);
+    const stab = new T.Mesh(new T.ExtrudeGeometry(aileG, { depth: 0.01, bevelEnabled: false }), carb); stab.scale.set(0.55, 0.6, 1); stab.rotation.x = -Math.PI / 2; stab.position.set(0, 0.04 - hM, zF + 0.38); pl.add(stab);
+    // aile : arc à caissons (géométrie fixe), placée dans la fenêtre de vent à chaque image
+    const NS = 26, NC = 6, demi = KF.envergure / 2, phiM = 1.15, Ra = demi / Math.sin(phiM), pos = [], uv = [], idx = [];
+    for (let i = 0; i <= NS; i++) {
+      const sp = i / NS * 2 - 1, ph = sp * phiM, ch = 2.3 * (1 - 0.6 * sp * sp);
+      for (let j = 0; j <= NC; j++) {
+        const u = j / NC, z = -0.3 * ch + u * ch, bombe = 0.09 * ch * Math.sin(Math.PI * Math.pow(u, 0.7));
+        pos.push((Ra + bombe) * Math.sin(ph), (Ra + bombe) * Math.cos(ph) - Ra, z); uv.push((sp + 1) / 2, 1 - u);
+      }
+    }
+    for (let i = 0; i < NS; i++) for (let j = 0; j < NC; j++) { const a = i * (NC + 1) + j, b = a + NC + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const kg = new T.BufferGeometry(); kg.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); kg.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); kg.setIndex(idx); kg.computeVertexNormals();
+    const voile = new T.Mesh(kg, new T.MeshStandardMaterial({ color: 0xffffff, map: texKite(o), roughness: 0.55, side: T.DoubleSide }));
+    voile.castShadow = true; voile.matrixAutoUpdate = false; voile.userData.detail = false; pl.add(voile);
+    B.voile = voile; B.kTips = [new T.Vector3(Ra * Math.sin(-phiM * 0.96), Ra * Math.cos(phiM * 0.96) - Ra, -0.2), new T.Vector3(Ra * Math.sin(phiM * 0.96), Ra * Math.cos(phiM * 0.96) - Ra, -0.2),
+      new T.Vector3(Ra * Math.sin(-phiM * 0.96), Ra * Math.cos(phiM * 0.96) - Ra, 0.55), new T.Vector3(Ra * Math.sin(phiM * 0.96), Ra * Math.cos(phiM * 0.96) - Ra, 0.55)];
+    const ligneM = new T.MeshBasicMaterial({ color: CP.lignes });
+    B.lignes = [0, 1, 2, 3].map(() => { const m = new T.Mesh(unitCyl(0.012, 0.012, 4), ligneM); m.userData.detail = false; pl.add(m); return m; });
+    const barreM = new T.MeshStandardMaterial({ color: CP.barre, roughness: 0.5 });
+    B.barre = new T.Mesh(unitCyl(0.016, 0.016, 8), barreM); pl.add(B.barre);
+    B.kElev = KF.elevation[0]; B.KF = KF;
+    riderFoil(B, pl, o);
+    if (o.fantome) root.traverse(q => {
+      if (!q.isMesh) return;
+      q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
+    });
+    scene.add(root);
+    return B;
+  }
+  const _kb = { x: new T.Vector3(), y: new T.Vector3(), z: new T.Vector3(), up: new T.Vector3(0, 1, 0) };
+  function majKite(B, s, t, dt, loin) {
+    const fx = Math.sin(s.cap), fz = -Math.cos(s.cap), surf = loin ? R.hauteur : R.surface;
+    const yAv = surf(s.x + fx * 0.6, s.z + fz * 0.6, t), yAr = surf(s.x - fx * 0.6, s.z - fz * 0.6, t);
+    const vol = S.clamp(s.vol != null ? s.vol : (s.v > 6 && !s.chavire ? 1 : 0), 0, 1), lisse = vol * vol * (3 - 2 * vol);
+    B.vol = vol;
+    B.bobY += ((yAv + yAr) / 2 - B.bobY) * Math.min(1, dt * (12 - 10 * lisse));
+    B.pitchS += ((1 - lisse) * Math.atan2(yAv - yAr, 1.2) + lisse * 0.03 - B.pitchS) * Math.min(1, dt * 8);
+    const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
+    B.rollW += ((ch ? 0 : side * 0.1 * lisse) - B.rollW) * Math.min(1, dt * 4);
+    B.root.position.set(s.x, B.bobY - 0.05, s.z);
+    B.root.rotation.set(B.pitchS, -s.cap, B.rollW);
+    B.pl.position.y = 0.85 * lisse;
+    if (loin && (nImg + (B.o.id || 0)) % 4 !== 0 && B._ok) return;
+    B._ok = true;
+    const KF = B.KF, P = tmpV, tc = s.tChute != null && ch ? s.tChute : (ch ? 2 : 0);
+    const pp = s.tPompe != null ? Math.max(0, 1 - (s.t - s.tPompe) / 0.8) : 0, sine = Math.sin(pp * Math.PI);
+    const puiss = S.clamp(((s.TWS || 10) - 3) / 10, 0.2, 1);
+    // bassin, pieds, inclinaison (pendu au harnais, au vent de la planche)
+    let hip, lean;
+    const piedAv = new T.Vector3(ws * 0.07, 0.1, -0.17), piedAr = new T.Vector3(ws * 0.09, 0.1, 0.3);
+    if (ch) {
+      hip = new T.Vector3(ws * 0.6, -0.55 - B.pl.position.y, 0.2); lean = 0.9;
+      piedAv.set(hip.x + 0.1, hip.y - 0.7, hip.z - 0.2); piedAr.set(hip.x - 0.1, hip.y - 0.75, hip.z + 0.2);
+    } else {
+      lean = 0.3 + 0.5 * puiss * (0.4 + 0.6 * lisse);
+      hip = new T.Vector3(ws * (0.12 + 0.45 * Math.sin(lean)), 0.1 + 0.86 * Math.cos(lean * 0.8), 0.06);
+    }
+    // aile : dans la fenêtre de vent, côté de la route ; haute posée, basse et puissante en vol, à l'eau après une chute
+    const a = Math.abs(s.TWA != null ? s.TWA : 90) * D2R, dw = P[0].set(side * Math.sin(a), 0, Math.cos(a));
+    const f = P[1].set(0, 0, -1).addScaledVector(dw, -(-dw.z)); if (f.lengthSq() < 1e-4) f.set(side, 0, 0); f.normalize();
+    const beta = (ch ? 10 : 72 - 8 * sine) * D2R, kd = P[2].copy(dw).multiplyScalar(Math.cos(beta)).addScaledVector(f, Math.sin(beta)).normalize();
+    const elevC = ch ? Math.min(B.kElev, 4) : (KF.elevation[0] + (KF.elevation[1] - KF.elevation[0]) * lisse) + 12 * sine;
+    B.kElev += (elevC - B.kElev) * Math.min(1, dt * (ch ? Math.min(3, tc * 1.5) : 0.8));
+    const e = B.kElev * D2R, barre = P[3].copy(hip).add(P[8].set(0, 0.42, 0)).addScaledVector(kd, 0.5);
+    const kp = P[4].copy(barre).addScaledVector(kd, KF.ligne * Math.cos(e)).addScaledVector(_kb.up, KF.ligne * Math.sin(e));
+    kp.y = Math.max(kp.y, -B.pl.position.y - B.root.position.y + B.bobY - 0.05 + 0.3);
+    // repère de l'aile : y = le long des lignes (vers l'extérieur), z = corde (bord d'attaque face au vent)
+    _kb.y.subVectors(kp, barre).normalize();
+    _kb.z.copy(dw).addScaledVector(_kb.y, -dw.dot(_kb.y)).normalize();
+    _kb.x.crossVectors(_kb.y, _kb.z).normalize();
+    B.voile.matrix.makeBasis(_kb.x, _kb.y, _kb.z).setPosition(kp); B.voile.matrixWorldNeedsUpdate = true;
+    // barre perpendiculaire aux lignes, mains dessus ; lignes jusqu'aux bouts de l'aile
+    const ax = P[5].crossVectors(_kb.y, _kb.up).normalize();
+    const g0 = P[6].copy(barre).addScaledVector(ax, -0.25), g1 = P[7].copy(barre).addScaledVector(ax, 0.25);
+    lien(B.barre, g0, g1);
+    for (let i = 0; i < 4; i++) { const tip = P[9].copy(B.kTips[i]).applyMatrix4(B.voile.matrix); lien(B.lignes[i], (i % 2 ? g1 : g0).clone().lerp(barre, i < 2 ? 0 : 0.6), tip); }
+    const hA = g0.clone().lerp(barre, 0.35), hR = g1.clone().lerp(barre, 0.35), barreC = barre.clone();   // (poseRider réutilise les vecteurs temporaires)
+    const avant = hA.z < hR.z;
+    if (ch) { hA.set(hip.x + 0.3, hip.y + 0.5, hip.z - 0.4); hR.set(hip.x - 0.2, hip.y + 0.6, hip.z - 0.2); }
+    poseRider(B, hip, lean, Math.atan2(-side, 0.55), piedAv, piedAr, avant ? hA : hR, avant ? hR : hA, side);
+    // chicken loop : du crochet au milieu de la barre
+    const cro = P[10].set(0, 0.08, -0.17).applyMatrix4(B.M.torse.matrix).clone();
+    B.M.bouts[0].visible = !ch; B.M.bouts[1].visible = false; lien(B.M.bouts[0], cro, barreC);
   }
   // pont d'ILCA : gelcoat lisse sur les bords, antidérapant en pointes de diamant sur les passavants et l'arrière,
   // logo de classe sur la plage avant, bouchon de pont, bord du cockpit. Une seule texture partagée par toute la flotte.
@@ -2089,6 +2225,7 @@
   }
 
   function majBateau(B, s, t, dt, loin) {
+    if (B.kite) { majKite(B, s, t, dt, loin); return; }
     if (B.planche) { majPlanche(B, s, t, dt, loin); return; }
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap);
     // la coque se pose sur l'eau dessinée : étrave, tableau arrière et les deux bords
@@ -2277,7 +2414,7 @@
   };
   // Flotte : bateaux supplémentaires (IA, fantômes, replay)
   // modèle selon la série : planche iQFoil ou ILCA
-  const construireModele = (scene, o) => (o && o.serie === "iQFoil" ? construirePlanche : construireBateau)(scene, o || {});
+  const construireModele = (scene, o) => (o && o.serie === "iQFoil" ? construirePlanche : o && o.serie === "Formula Kite" ? construireKite : construireBateau)(scene, o || {});
   R.ajouterBateau = function (o) {
     const V = construireModele(R.scene, o || {});
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)
@@ -2307,8 +2444,8 @@
   }
   // Série du joueur (ILCA ou iQFoil) : reconstruit son modèle si besoin
   R.setModele = function (serie) {
-    const veut = serie === "iQFoil";
-    if (!R.bateau || !!R.bateau.planche === veut) return;
+    const genre = b => b.kite ? "kite" : b.planche ? "planche" : "ilca", veut = serie === "Formula Kite" ? "kite" : serie === "iQFoil" ? "planche" : "ilca";
+    if (!R.bateau || genre(R.bateau) === veut) return;
     R.scene.remove(R.bateau.root);
     R.bateau.root.traverse(q => { if (q.isMesh) { q.geometry.dispose(); if (q.material.map && q.material.map !== R.wMat.map) q.material.map.dispose(); q.material.dispose(); } });
     R.bateau = construireModele(R.scene, Object.assign({}, R.profil || {}, { serie }));
@@ -2317,7 +2454,7 @@
   R.setProfil = function (o) {
     R.profil = o;
     if (!R.bateau) return;
-    const m = R.bateau.voile.material; if (m.map) m.map.dispose(); m.map = R.bateau.planche ? texVoilePlanche(o) : texVoile(o); m.needsUpdate = true;
+    const m = R.bateau.voile.material; if (m.map) m.map.dispose(); m.map = R.bateau.texFn ? R.bateau.texFn(Object.assign({}, R.bateau.o, o)) : R.bateau.planche ? texVoilePlanche(o) : texVoile(o); m.needsUpdate = true;
     R.bateau.o = Object.assign(R.bateau.o || {}, o);
     if (o.gilet != null && R.bateau.matGilet) R.bateau.matGilet.color.set(o.gilet);
   };
@@ -2547,9 +2684,11 @@
       }
     } else {
       const ob = opts.orbite || { yaw: 0, pitch: 0, zoom: 1 };
-      const ce = opts.camEch || 1, yw = camYaw + ob.yaw, ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
+      // kite : caméra plus loin et regard plus haut pour voir l'aile ; planche : un peu plus loin (gréement haut, vol)
+      const ce = (opts.camEch || 1) * (B.kite ? 2.3 : B.planche ? 1.15 : 1), yw = camYaw + ob.yaw, ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
       tp = new T.Vector3(s.x - ox * dd, Math.max(0.8, (V.h * ce + ob.pitch * 8) * ob.zoom) + bobY * 0.5, s.z - oz * dd);
-      tl = new T.Vector3(s.x + cx * V.look * 0.3 * ce, V.lh * ce + bobY * 0.3, s.z + cz * V.look * 0.3 * ce);
+      tl = new T.Vector3(s.x + cx * V.look * 0.3 * ce, V.lh * ce + bobY * 0.3 + (B.kite ? 3.5 : 0), s.z + cz * V.look * 0.3 * ce);
+      if (B.pl) { tp.y += B.pl.position.y * 0.7; tl.y += B.pl.position.y * 0.7; }   // la caméra monte avec le vol
       roll = -s.th * s.coteBome * 0.16;
       // sensation de vitesse : la caméra traîne un peu plus quand ça va vite, et tremble quand l'étrave tape
       const kn = s.v * (s.fV || 1) / 0.514;

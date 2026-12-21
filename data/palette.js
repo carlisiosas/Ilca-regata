@@ -145,7 +145,8 @@ ILCA.couleursEquipes = {
   // iQFoil (planche + foil + gréement 9 m²) : couleurs du modèle 3D
   ILCA.couleursPlanche = {
     coque: "#f2f3f0", liston: "#20252b", pad: "#2a2f35", foil: "#15181c", mat: "#1b1f24", wish: "#2c3238",
-    voile: "#e9eef2", voileFenetre: "#bcd3e0", voileBande: "#1d3f73", voileLogo: "#c8102e", sangle: "#1f3f8f", harnais: "#d9d9d2"
+    voile: "#e9eef2", voileFenetre: "#bcd3e0", voileBande: "#1d3f73", voileLogo: "#c8102e", sangle: "#1f3f8f", harnais: "#d9d9d2",
+    kiteBord: "#f4f4f0", kiteTexte: "#ffffff", lignes: "#e8e8e0", barre: "#20252b"
   };
   ILCA.palette = function (cle) { return ILCA.palettes[cle] || ILCA.palettes.atlantique; };
 })(typeof window !== "undefined" ? window : globalThis);

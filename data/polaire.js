@@ -79,3 +79,17 @@ ILCA.polaires["iQFoil-dep"] = {
     /* 25 nds */ [0, 0, 2.5, 3.9, 4.9, 5.6, 6.2, 7.2, 8, 8.6, 9, 9, 8.8, 8.1, 7.3, 6.4, 6.1]
   ]
 };
+
+// Formula Kite (Charles : après l'iQFoil, puissance de l'aile automatique) — [H] estimations d'après les vitesses publiées
+// (près ~19-21 nds à 42-48°, portant 27-30 nds à 135-150° dans 12 nds), à corriger par Charles.
+// Une ligne de base (12 nds) × un facteur par force de vent ; "-dep" = kite pas encore en vol (planche dans l'eau).
+(function () {
+  const tws = [5, 6, 8, 10, 12, 14, 16, 20, 25];
+  const twa = [0, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 120, 135, 150, 165, 180];
+  const base12 = [0, 0, 12, 17, 19.5, 21, 23, 25, 26.5, 27.5, 28, 28.5, 28.5, 27.5, 24, 17, 11];
+  const fVol = [0.45, 0.6, 0.8, 0.92, 1, 1.05, 1.08, 1.1, 1.08];   // dans la brise, on réduit l'aile
+  const fDep = [0.12, 0.14, 0.17, 0.19, 0.2, 0.21, 0.22, 0.23, 0.23];
+  const r1 = x => Math.round(x * 10) / 10;
+  ILCA.polaires["Formula Kite"] = { voile: 15, marinRef: 70, foil: true, kite: true, tws, twa, v: fVol.map(f => base12.map(v => r1(v * f))) };
+  ILCA.polaires["Formula Kite-dep"] = { voile: 15, marinRef: 70, tws, twa, v: fDep.map(f => base12.map(v => r1(v * f))) };
+})();

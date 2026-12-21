@@ -39,8 +39,12 @@ function diffuser(salon, msg) { const s = JSON.stringify(msg); for (const m of s
 function code4() { const A = "ABCDEFGHJKMNPQRSTUVWXYZ"; let c; do { c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(""); } while (salons.has(c)); return c; }
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 // bateaux en équipage (Charles) : postes des équipiers dans l'ordre d'arrivée (le 1er barre) ; s'il manque du monde, les postes sont fusionnés
-const EQUIPAGES = { "470": ["equipier"], "Nacra 17": ["equipier"], "J70": ["n1", "regleur", "gv"], "J80": ["n1", "regleur", "gv", "n2"] };
-const ACTIONS_ROLE = { equipier: ["spi", "pompe", "surf"], n1: ["spi"], n2: ["spi"], regleur: ["surf", "spi"], gv: ["choquer", "pompe"] };
+// AC40 / AC75 (Charles 21/12 « je veux aussi un mode équipage ») : régleur de grand-voile (choquer), régleur de foc,
+// cyclistes qui font la pression hydraulique (« Pomper » = pédaler : aide à décoller) ; postes fusionnés s'il manque du monde
+const EQUIPAGES = { "470": ["equipier"], "Nacra 17": ["equipier"], "J70": ["n1", "regleur", "gv"], "J80": ["n1", "regleur", "gv", "n2"],
+  AC40: ["gvAC", "cycliste", "focAC"], AC75: ["gvAC", "cycliste", "focAC", "cycliste", "cycliste", "cycliste", "barreur2"] };
+const ACTIONS_ROLE = { equipier: ["spi", "pompe", "surf"], n1: ["spi"], n2: ["spi"], regleur: ["surf", "spi"], gv: ["choquer", "pompe"],
+  gvAC: ["choquer"], focAC: ["choquer"], cycliste: ["pompe"], barreur2: ["pompe"] };
 function nettoyerCfg(c) {
   const o = Object.assign({}, CFG_DEFAUT);
   if (c && typeof c === "object") for (const k in CFG_DEFAUT) if (c[k] != null) o[k] = c[k];

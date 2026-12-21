@@ -164,8 +164,8 @@
       document.body.classList.toggle("equipier", !!j.equipier);
       document.body.classList.toggle("eqChoquer", !!(j.actions && j.actions.includes("choquer")));
       $("bSpi").hidden = !(j.equipier && j.actions.includes("spi") && ILCA.polaires[serie] && ILCA.polaires[serie].spi);
-      const NR = { equipier: "Équipier", n1: "N1 (avant)", n2: "N2 (piano)", regleur: "Régleur spi", gv: "Grand-voile" };
-      if (fM.equipage) bandeau(j.equipier ? T("Ton poste") + " : " + (net.roles || []).map(r => T(NR[r] || r)).join(" + ") + " · " + T("le barreur pilote") : T("Tu barres, ton équipage envoie le spi et règle"), "info");
+      const NR = { equipier: "Équipier", n1: "N1 (avant)", n2: "N2 (piano)", regleur: "Régleur spi", gv: "Grand-voile", gvAC: "Régleur de grand-voile", focAC: "Régleur de foc", cycliste: "Cycliste", barreur2: "Barreur bâbord" };
+      if (fM.equipage) bandeau(j.equipier ? T("Ton poste") + " : " + (net.roles || []).map(r => T(NR[r] || r)).join(" + ") + " · " + T("le barreur pilote") : T(/^AC/.test(serie) ? "Tu barres, ton équipage règle les voiles et pédale pour le vol" : "Tu barres, ton équipage envoie le spi et règle"), "info");
     } else { document.body.classList.remove("equipier", "eqChoquer"); $("bSpi").hidden = true; j.actions = null; }
     j.parId = {}; j.flotte.forEach(e => j.parId[e.id] = e);
     j.etats = j.flotte.filter(e => !((j.jury || j.spectateur) && e.joueur)).map(e => e.s);   // le jury ne court pas : pas de voilier à lui sur l'eau

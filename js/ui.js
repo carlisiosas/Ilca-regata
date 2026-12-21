@@ -259,7 +259,7 @@
     const majSlalom = () => { const iq = (C.serie || ST.profil.serie) === "iQFoil", op = $("p_parcours").querySelector('[value="slalom"]');
       op.hidden = !iq; if (!iq && C.parcours === "slalom") { C.parcours = "trapeze"; $("p_parcours").value = "trapeze"; } };
     // à deux par bateau (470, Nacra 17) : seulement en multi
-    const majDuo = () => { const ok = mode === "multi" && ["470", "Nacra 17", "J70", "J80"].includes(C.serie || ST.profil.serie); $("blocDuo").hidden = !ok; if (!ok) C.duo = false; $("p_duo").value = C.duo ? "1" : "0"; };
+    const majDuo = () => { const ok = mode === "multi" && ["470", "Nacra 17", "J70", "J80", "AC40", "AC75"].includes(C.serie || ST.profil.serie); $("blocDuo").hidden = !ok; if (!ok) C.duo = false; $("p_duo").value = C.duo ? "1" : "0"; };
     $("p_duo").onchange = e => { C.duo = e.target.value === "1"; ST.sauver(); };
     { const el = $("p_serie"); el.value = C.serie || ST.profil.serie; el.onchange = e => { C.serie = e.target.value; majSlalom(); majDuo(); ST.sauver(); }; }   // bateau : liste déroulante visible tout de suite (Charles)
     majDuo();

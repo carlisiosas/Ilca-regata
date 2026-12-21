@@ -334,7 +334,8 @@
   }
 
   // ---------------- Pause ----------------
-  function pause() { if (!Pt.J || Pt.J.mode === "vitrine") return; $("pauseNote").hidden = !Pt.J.multi; montrer("m_pause"); }
+  function pause() { if (!Pt.J || Pt.J.mode === "vitrine") return; $("pauseNote").hidden = !Pt.J.multi; $("bPauseSpect").hidden = !(Pt.J.multi && ILCA.reseau && ILCA.reseau.salon); montrer("m_pause"); }
+  $("bPauseSpect").onclick = () => Pt.inviterSpect();
   $("bContinuer").onclick = jouer;
   $("bRecommencer").onclick = () => lancer(cfgCourant);
   $("bAbandon").onclick = () => { Pt.abandonner(); jouer(); };
@@ -646,7 +647,7 @@
     } else {
       $("resTitre").textContent = T(j.mode === "champ" ? "Manche" : "Résultats") + (j.mode === "champ" ? " " + ST.champ.manches.length + " / " + ST.champ.nb : "");
       const premier = Math.min(...C.flotte.filter(q => q.statut === "arrive" && !q.dsq).map(q => q.arriveeT));
-      const rows = ILCA.course.classement(C).map(q => ({ q, r: pts[q.id] })).sort((a, b) => a.r.pts - b.r.pts || (a.q.arriveeT || 1e9) - (b.q.arriveeT || 1e9));
+      const rows = ILCA.course.classement(C).filter(q => !((j.spectateur || j.jury) && q.id === "moi")).map(q => ({ q, r: pts[q.id] })).sort((a, b) => a.r.pts - b.r.pts || (a.q.arriveeT || 1e9) - (b.q.arriveeT || 1e9));
       // régate en plusieurs manches sur l'eau : classement général d'abord, puis la dernière manche
       if (j.general && j.serieM && j.serieM.length > 1) {
         const G = j.general, nm = j.serieM.length, ret = nm >= 4 ? 1 : 0, gm = G.find(l => l.id === "moi");
@@ -666,7 +667,7 @@
         h += `<p><b>${sc.gagnant ? (sc.gagnant === me ? T("Ton équipe gagne !") : T("Ton équipe perd.")) : T("Égalité")}</b></p><div class="eqRes">` +
           ["A", "B"].map(k => `<div class="${sc.gagnant === k ? "gagne" : ""}" style="background:${CE[k].ui}"><b>${sc[k].total}</b>${nomE(k)} · ${sc[k].places.join(" + ")}</div>`).join("") + "</div>";
       }
-      h += `<p><b>${r.place ? T("Tu finis") + " " + r.place + (r.place === 1 ? T("er") : T("e")) + " / " + C.flotte.length : T("Tu es classé") + " " + r.code}</b>${C.pavO ? " · " + T("pavillon O") : ""}${j.eloMoi ? " · Elo " + j.eloMoi.avant + " → " + j.eloMoi.apres + " (" + (j.eloMoi.apres >= j.eloMoi.avant ? "+" : "") + (j.eloMoi.apres - j.eloMoi.avant) + ")" : ""}</p>`;
+      if (!j.spectateur) h += `<p><b>${r.place ? T("Tu finis") + " " + r.place + (r.place === 1 ? T("er") : T("e")) + " / " + C.flotte.length : T("Tu es classé") + " " + r.code}</b>${C.pavO ? " · " + T("pavillon O") : ""}${j.eloMoi ? " · Elo " + j.eloMoi.avant + " → " + j.eloMoi.apres + " (" + (j.eloMoi.apres >= j.eloMoi.avant ? "+" : "") + (j.eloMoi.apres - j.eloMoi.avant) + ")" : ""}</p>`;
       h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th><th>${T("Temps")}</th><th>${T("Écart")}</th><th>${T("Points")}</th></tr>` +
         rows.map(({ q, r }) => `<tr class="${q.id === "moi" ? "moi" : ""}"><td>${r.place || ""}</td><td>${ligneBateau(j, q.id)}</td><td>${q.nom}</td><td>${q.statut === "arrive" ? Pt.fmtT1(q.arriveeT) : ""}</td><td>${q.statut === "arrive" && !q.dsq && isFinite(premier) ? "+" + (q.arriveeT - premier).toFixed(0) + " s" : ""}</td><td>${r.pts}${r.code ? " " + r.code : ""}</td></tr>`).join("") + "</table>";
     }
@@ -754,19 +755,29 @@
     catch (e) { $("charg").hidden = true; accueil(); Pt.toast(T("Serveur injoignable") + " : " + TR(e.message)); }
   }
   const lienSalon = code => location.origin + location.pathname + "?salon=" + code;
+  const lienSpect = code => location.origin + location.pathname + "?regarder=" + code;   // spectateurs : regardent en direct, sans bateau
+  async function partagerLien(url, txt) {
+    try { if (navigator.share) { await navigator.share({ title: "Régate ILCA", text: txt, url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(url); Pt.toast(T("Lien copié")); } catch (e) { Pt.toast(url); }
+  }
+  Pt.inviterSpect = () => { const N = ILCA.reseau; if (N && N.salon) partagerLien(lienSpect(N.salon.code), T("Regarde ma régate en direct")); };
   function salon(m) {
     const N = ILCA.reseau; if (!m) { accueil(); return; }
     const chef = m.createur === N.id, enCourse = m.phase === "course";
     $("salonTitre").textContent = m.prive ? T("Salon") + " " + m.code : T("Course rapide");
     let info = m.prive ? T("Code à donner à tes amis") + " : <b class='code'>" + m.code + "</b>" : "";
     if (!m.prive && m.compte != null) info = T("Départ dans") + " " + m.compte + " s · " + T("complétée par des bots");
-    if (enCourse) info += (info ? "<br>" : "") + T("Course en cours : tu pars à la prochaine.");
+    const moiSpect = !m.joueurs.some(p => p.id === N.id);
+    if (moiSpect) info = T("Tu regardes en spectateur : la course s'affiche au départ.");
+    else if (enCourse) info += (info ? "<br>" : "") + T("Course en cours : tu pars à la prochaine.");
+    if (m.spect) info += "<br>" + m.spect + " " + T("spectateur" + (m.spect > 1 ? "s" : ""));
     else if (m.prive && !chef) info += "<br>" + T("Le créateur du salon lance la course.");
     $("salonInfo").innerHTML = info;
     const L = ILCA.lieux[m.cfg.lieu];
     $("salonAide").textContent = (L ? nomLieu(L) : "") + " · " + (m.cfg.vent === "impose" ? m.cfg.force + " " + T("nds") : T("vent du lieu")) + (m.prive && !m.cfg.equipes ? " · " + m.cfg.bots + " " + T("bots") : "") + (m.prive && m.cfg.equipes ? " · " + T("Team race " + m.cfg.equipes + " contre " + m.cfg.equipes) : "") + (m.cfg.jeu ? " · " + T({ elim: "Élimination", survie: "Survie", libre: "Balade libre", chat: "Chat et souris" }[m.cfg.jeu] || "") : "") + (m.prive && m.cfg.manchesEau > 1 ? " · " + m.cfg.manchesEau + " " + T("Manches").toLowerCase() : "") + (m.prive ? " · " + lienSalon(m.code) : "");
     // invitation : QR code + partage (feuille de partage de l'iPhone, sinon copie du lien)
-    $("salonInvite").hidden = !m.prive || enCourse;
+    $("salonInvite").hidden = !m.prive || enCourse || moiSpect;
+    $("bInviterSpect").onclick = () => partagerLien(lienSpect(m.code), T("Regarde ma régate en direct"));
     if (m.prive && $("salonQR").dataset.code !== m.code) {
       try { const q = qrcode(0, "M"); q.addData(lienSalon(m.code)); q.make(); $("salonQR").src = q.createDataURL(4, 0); $("salonQR").dataset.code = m.code; } catch (e) { console.error(e); }
     }
@@ -795,7 +806,7 @@
       } else if (p.jury) { const sp = document.createElement("small"); sp.textContent = T("Jury"); d.appendChild(sp); }
       ul.appendChild(d);
     }
-    $("bSalonLancer").hidden = !(m.prive && chef && !enCourse);
+    $("bSalonLancer").hidden = !(m.prive && chef && !enCourse) || moiSpect;
     $("charg").hidden = true; montrer("m_salon");
   }
   if (ILCA.reseau) {
@@ -807,6 +818,7 @@
       await new Promise(r => setTimeout(r, 30));
       try { Pt.construire(cfg, null); } catch (e) { console.error(e); $("charg").hidden = true; Pt.toast("Erreur : " + e.message); return; }
       $("charg").hidden = true; jouer();
+      if (m.spect) Pt.bandeau(T("Tu regardes la course en direct. « Regarder » change de bateau, la bulle envoie une réaction."), "info");
       if (m.jury) Pt.bandeau(T("Tu es le jury : pouce à gauche = volant, manette des gaz et trim à droite. Vise un bateau et montre le drapeau rouge (360°) ou vert (pas de pénalité)."), "info");
     });
     N.sur("erreur", m => { $("charg").hidden = true; if (!$("m_code").hidden || /code|Salon/.test(m.txt)) { montrer("m_code"); $("codeErreur").textContent = TR(m.txt); } else Pt.toast(TR(m.txt)); });
@@ -826,6 +838,12 @@
     $("f_codeNom").addEventListener("keydown", e => { if (e.key === "Enter") $("bCodeOk").click(); });
     $("f_code").addEventListener("keydown", e => { if (e.key === "Enter") $("bCodeOk").click(); });
     // lien direct ?salon=ABCD
+    const cSpect = new URLSearchParams(location.search).get("regarder");   // lien spectateur : on entre tout de suite, même sans pseudo
+    if (cSpect && N.disponible()) setTimeout(() => {
+      history.replaceState(null, "", location.pathname);
+      if (!ST.profil.pseudoChoisi && ST.profil.nom === "Moi") ST.profil.nom = T("Spectateur") + " " + Math.floor(100 + Math.random() * 900);
+      multi(() => N.envoyer({ t: "rejoindre", code: cSpect.toUpperCase(), spect: true }));
+    }, 400);
     const cLien = new URLSearchParams(location.search).get("salon");
     if (cLien && N.disponible()) setTimeout(() => {
       $("f_code").value = cLien.toUpperCase();

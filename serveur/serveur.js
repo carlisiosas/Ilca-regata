@@ -66,13 +66,14 @@ function nouveauSalon(prive, cfg) {
 function infoSalon(s) {
   return { t: "salon", code: s.code, prive: s.prive, createur: s.createur, phase: s.phase, cfg: s.cfg,
     compte: s.tLancement ? Math.max(0, Math.ceil((s.tLancement - Date.now()) / 1000)) : null,
-    joueurs: [...s.membres.values()].map(m => ({ id: m.id, pseudo: m.pseudo, numero: m.numero, nation: m.nation, jury: m.jury, connecte: !!m.ws, equipe: m.equipeChoix || null, elo: eloDe(m.pseudo) })) };
+    spect: [...s.membres.values()].filter(m => m.spect).length,   // spectateurs venus par le lien « regarder »
+    joueurs: [...s.membres.values()].filter(m => !m.spect).map(m => ({ id: m.id, pseudo: m.pseudo, numero: m.numero, nation: m.nation, jury: m.jury, connecte: !!m.ws, equipe: m.equipeChoix || null, elo: eloDe(m.pseudo) })) };
 }
-function entrer(s, m) {
+function entrer(s, m, spect) {
   if (m.salon && m.salon !== s) sortir(m);
-  m.salon = s; s.membres.set(m.id, m); m.jury = false; s.tVide = null;
-  if (!s.createur || !s.membres.has(s.createur)) s.createur = m.id;
-  if (!s.prive && s.phase === "attente" && !s.tLancement) s.tLancement = Date.now() + ATTENTE_RAPIDE * 1000;
+  m.salon = s; s.membres.set(m.id, m); m.jury = false; m.spect = !!spect; s.tVide = null;
+  if (!spect && (!s.createur || !s.membres.has(s.createur) || s.membres.get(s.createur).spect)) s.createur = m.id;
+  if (!spect && !s.prive && s.phase === "attente" && !s.tLancement) s.tLancement = Date.now() + ATTENTE_RAPIDE * 1000;
   diffuser(s, infoSalon(s));
   if (s.partie) envoyerDepart(s, m);   // arrive pendant la course : il regarde (et court au prochain départ)
 }
@@ -81,7 +82,7 @@ function sortir(m) {
   s.membres.delete(m.id); m.salon = null;
   const b = s.partie && s.partie.bateaux.get(m.id);
   if (b && b.P.statut === "course") { b.P.statut = "DNF"; b.s.v = 0; }
-  if (s.createur === m.id) s.createur = s.membres.size ? s.membres.keys().next().value : null;
+  if (s.createur === m.id) { const c = [...s.membres.values()].find(x => !x.spect); s.createur = c ? c.id : null; }
   if (!s.membres.size) s.tVide = Date.now();
   diffuser(s, infoSalon(s));
 }
@@ -92,7 +93,7 @@ function lancer(s) {
   const graine = (Math.random() * 1e9) | 0, rnd = mulberry(graine * 7 + 3);
   const sansRegime = !lieu.regimes && !lieu.journees, impose = cfg.vent === "impose" || sansRegime;
   const vent = ILCA.vent.creer(lieu, { heure: cfg.heure, graine, journee: cfg.journee, forceImposee: impose ? cfg.force : null, dirImposee: impose ? cfg.dir : null });
-  let coureurs = [...s.membres.values()].filter(m => !m.jury);
+  let coureurs = [...s.membres.values()].filter(m => !m.jury && !m.spect);
   // à deux par bateau (Charles) : les joueurs vont par paires dans l'ordre d'arrivée ; le premier barre, le second est équipier
   // (nombre impair : le dernier navigue seul, postes fusionnés)
   const equipiers = {}, duoNoms = {};
@@ -161,7 +162,7 @@ function lancer(s) {
 }
 function envoyerDepart(s, m) {
   const p = s.partie;
-  envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, parcours: p.C.histoParcours || [], toi: m.id, jury: m.jury, equipes: p.equipes || 0, equipierDe: (p.equipiers || {})[m.id] || null, roles: m.roles || null, actions: m.actions || null, chat: p.chat ? etatChat(p) : null });
+  envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, parcours: p.C.histoParcours || [], toi: m.id, jury: m.jury, spect: !!m.spect, equipes: p.equipes || 0, equipierDe: (p.equipiers || {})[m.id] || null, roles: m.roles || null, actions: m.actions || null, chat: p.chat ? etatChat(p) : null });
   if (s.sono) envoyer(m, Object.assign({ t: "sono" }, s.sono, { age: (Date.now() - s.sono.t0) / 1000 }));
 }
 
@@ -383,7 +384,7 @@ function finPartie(s) {
   s.serie = null;
   s.phase = "fini"; log("arrivée", s.code);
   diffuser(s, infoSalon(s));
-  if (!s.prive) setTimeout(() => { if (salons.get(s.code) === s && s.phase === "fini") { s.phase = "attente"; s.partie = null; s.tLancement = s.membres.size ? Date.now() + ATTENTE_RAPIDE * 1000 : null; diffuser(s, infoSalon(s)); } }, 30000);
+  if (!s.prive) setTimeout(() => { if (salons.get(s.code) === s && s.phase === "fini") { s.phase = "attente"; s.partie = null; s.tLancement = [...s.membres.values()].some(x => !x.spect) ? Date.now() + ATTENTE_RAPIDE * 1000 : null; diffuser(s, infoSalon(s)); } }, 30000);
 }
 
 // ---------------------------------------------------------------- messages des joueurs
@@ -391,14 +392,14 @@ function recevoir(m, msg) {
   const s = m.salon, p = s && s.partie;
   switch (msg.t) {
     case "creer": { const n = nouveauSalon(true, msg.cfg); entrer(n, m); n.createur = m.id; diffuser(n, infoSalon(n)); break; }
-    case "rejoindre": { const n = salons.get(String(msg.code || "").toUpperCase().trim()); if (!n || !n.prive) envoyer(m, { t: "erreur", txt: "Salon introuvable : vérifie le code." }); else entrer(n, m); break; }
+    case "rejoindre": { const n = salons.get(String(msg.code || "").toUpperCase().trim()); if (!n || (!n.prive && !msg.spect)) envoyer(m, { t: "erreur", txt: "Salon introuvable : vérifie le code." }); else entrer(n, m, !!msg.spect); break; }   // spect : regarder en direct par lien (aussi les courses rapides)
     case "rapide": {
       let n = [...salons.values()].find(x => !x.prive && x.phase === "attente" && x.membres.size < TAILLE_RAPIDE);
       if (!n) n = nouveauSalon(false, Object.assign({}, CFG_DEFAUT, { lieu: ["marseille", "garda", "quiberon", "hyeres", "le-havre"][Math.floor(Math.random() * 5)] }));
       entrer(n, m); break;
     }
     case "cfg": if (s && s.createur === m.id && s.phase !== "course") { s.cfg = nettoyerCfg(Object.assign({}, s.cfg, msg.cfg)); diffuser(s, infoSalon(s)); } break;
-    case "jury": if (s && s.phase !== "course" && (s.createur === m.id || msg.id === m.id || msg.id == null)) { const c = s.membres.get(msg.id || m.id); if (c) { c.jury = !!msg.on; diffuser(s, infoSalon(s)); } } break;
+    case "jury": if (s && s.phase !== "course" && (s.createur === m.id || msg.id === m.id || msg.id == null)) { const c = s.membres.get(msg.id || m.id); if (c && !c.spect) { c.jury = !!msg.on; diffuser(s, infoSalon(s)); } } break;
     case "lancer": if (s && s.createur === m.id && s.phase !== "course") { if (s.phase !== "entracte") s.serie = null; lancer(s); } break;
     case "relancer": if (s && s.prive && s.createur === m.id && (s.phase === "fini" || s.phase === "entracte")) { if (s.phase !== "entracte") s.serie = null; lancer(s); } break;
     case "etat": {
@@ -450,8 +451,8 @@ function recevoir(m, msg) {
     case "verdict": if (p && m.jury) { const pr = p.protets.find(q => q.n === msg.n); if (pr) rendreVerdict(s, pr, !!msg.sanction, msg.sanction ? "360° imposé par le jury." : "Pas de sanction (jury)."); } break;
     case "equipe": if (s && s.prive && s.phase !== "course" && (msg.e === "A" || msg.e === "B" || msg.e == null)) { m.equipeChoix = msg.e || null; diffuser(s, infoSalon(s)); } break;
     case "emote": {   // roue d'emotes : relayée à tout le salon (1 par seconde au plus)
-      const K = ["tribord", "eau", "lofe", "protest", "merci", "bravo", "facile", "oups"], now = Date.now();
-      if (s && K.includes(msg.k) && now - (m.tEmote || 0) > 900) { m.tEmote = now; diffuser(s, { t: "emote", id: m.id, k: msg.k }); }
+      const K = m.spect ? ["allez", "bravo", "waouh", "ouille", "haha", "trop", "virer", "bouee"] : ["tribord", "eau", "lofe", "protest", "merci", "bravo", "facile", "oups"], now = Date.now();
+      if (s && K.includes(msg.k) && now - (m.tEmote || 0) > 900) { m.tEmote = now; diffuser(s, { t: "emote", id: m.id, k: msg.k, spect: m.spect ? m.pseudo : undefined }); }
       break;
     }
     case "talkie": {   // message vocal de 5 s au plus : à tout le salon, ou seulement à son équipe en team race / équipage

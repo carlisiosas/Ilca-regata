@@ -100,13 +100,13 @@ ILCA.polaires["iQFoil-dep"] = {
 (function () {
   const base = ILCA.polaires["ILCA 6"], r2 = x => Math.round(x * 100) / 100;
   ILCA.polaires["470"] = {
-    voile: 12.7, marinRef: 175.5, equipage: { poids: 130, bras: 1.35 }, tws: base.tws.slice(), twa: base.twa.slice(),
+    voile: 12.7, marinRef: 175.5, equipage: { poids: 130, bras: 1.35 }, spi: { twa: 105, sans: 0.8 }, tws: base.tws.slice(), twa: base.twa.slice(),   // spi.sans : sans spi au portant, -20 %
     v: base.v.map((row, i) => row.map((v, j) => r2(v * (base.twa[j] <= 52 ? 1.15 : 1.35) * (1 + 0.05 * Math.max(0, (10 - base.tws[i]) / 4)))))
   };
   const tws = [6, 8, 10, 12, 14, 16, 20, 25], twa = [0, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 120, 135, 150, 165, 180];
   const vol12 = [0, 0, 8, 12.5, 15, 16, 18, 20.5, 22.5, 24, 25, 25.5, 25.5, 24.5, 21, 15, 11];
   const dep12 = [0, 0, 4.5, 6.5, 7.5, 8, 9, 10, 11, 11.5, 12, 12, 11.5, 10.5, 9, 7.5, 6.5];
   const fV = [0.55, 0.72, 0.88, 1, 1.06, 1.1, 1.12, 1.1], fD = [0.6, 0.75, 0.88, 1, 1.06, 1.1, 1.15, 1.15];
-  ILCA.polaires["Nacra 17"] = { voile: 20, marinRef: 345, equipage: { poids: 130, bras: 2.65 }, foil: true, tws, twa, v: fV.map(f => vol12.map(v => r2(v * f))) };
+  ILCA.polaires["Nacra 17"] = { voile: 20, marinRef: 345, equipage: { poids: 130, bras: 2.65 }, spi: { twa: 100, sans: 0.85 }, foil: true, tws, twa, v: fV.map(f => vol12.map(v => r2(v * f))) };
   ILCA.polaires["Nacra 17-dep"] = { voile: 20, marinRef: 345, tws, twa, v: fD.map(f => dep12.map(v => r2(v * f))) };
 })();

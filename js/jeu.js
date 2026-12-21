@@ -60,7 +60,8 @@
     const dDep = j.C ? 40 : 220;
     let x0 = c0.x - u.x * dDep, z0 = c0.z - u.z * dDep;
     if (j.C && j.C.mk.C) { const mc = j.C.mk.C, pp = j.C.p; x0 = mc.x - u.x * 11 - pp.x * 7; z0 = mc.z - u.z * 11 - pp.z * 7; if (!estEau(x0, z0)) { x0 = c0.x - u.x * dDep; z0 = c0.z - u.z * dDep; } }
-    const maPlace = net && (net.flotte.find(f => f.id === net.toi) || {}).place;
+    const monId = net ? net.equipierDe || net.toi : null;   // équipier : on est à bord du bateau de son barreur
+    const maPlace = net && (net.flotte.find(f => f.id === monId) || {}).place;
     if (maPlace) { x0 = maPlace.x; z0 = maPlace.z; }
     const B = S.nouveauBateau({ serie, x: x0, z: z0, cap: maPlace ? maPlace.cap : wdir - 45, v: 2.2 });
     B.id = "moi"; B.rappelMax = 1; B.ecoute = 0.9;
@@ -121,11 +122,11 @@
     j.adversaires = ids;
     // multijoueur : les autres bateaux (joueurs et bots du serveur), positions reçues du réseau
     if (net) net.flotte.forEach((f, i) => {
-      if (f.id === net.toi) return;
+      if (f.id === net.toi || f.id === net.equipierDe) return;
       const s = S.nouveauBateau({ serie, x: f.place.x, z: f.place.z, cap: f.place.cap, v: 1.5 }); s.id = f.id; s.rappelMax = 1;
       const e = { s, id: f.id, nom: f.pseudo, numero: f.numero, nation: f.nation, gilet: f.gilet, distant: true, bot: f.bot, equipe: f.equipe };
       if (j.C) { e.P = ILCA.course.inscrire(j.C, f.id, f.pseudo); s.fiche = e.P; }
-      e.V = R.ajouterBateau(Object.assign({ serie, numero: f.numero, nation: f.nation, gilet: f.gilet, id: i + 1 }, ST.drapeau(f.nation)));
+      e.V = R.ajouterBateau(Object.assign({ serie, numero: f.numero, nation: f.nation, gilet: f.gilet, gilet2: f.gilet2, id: i + 1 }, ST.drapeau(f.nation)));
       j.flotte.push(e);
     });
     if (net && net.equipes) {   // team race en multi
@@ -136,8 +137,20 @@
     else if (net && net.cfg && net.cfg.jeu === "chat") initChatMulti(j, net);
     if (j.mode === "survie" || (net && net.cfg && net.cfg.jeu === "survie")) initSurvie(j, net ? net.o.centre : c0);
     j.equipeDe = id => { const e = id === "moi" ? j.moi : j.parId && j.parId[id]; return e && e.equipe; };
-    j.idServeur = id => id === "moi" && net ? net.toi : id;
-    j.idLocal = id => net && id === net.toi ? "moi" : id;
+    j.idServeur = id => id === "moi" && net ? net.equipierDe || net.toi : id;
+    j.idLocal = id => net && (id === net.toi || id === net.equipierDe) ? "moi" : id;
+    // à deux par bateau : j.equipier = id du barreur (on est équipier) ; j.duo = on barre avec un équipier (spi manuel)
+    if (net) {
+      j.equipier = net.equipierDe || null;
+      const fM = net.flotte.find(f => f.id === (net.equipierDe || net.toi)) || {};
+      j.duo = !!fM.equipage && !j.equipier;
+      if (fM.equipage && !j.equipier) R.setProfil(Object.assign(ST.visuelJoueur(), { gilet2: fM.gilet2 }));
+      if (j.equipier) R.setProfil(Object.assign(ST.visuelJoueur(), ST.drapeau(fM.nation), { numero: fM.numero, nation: fM.nation, gilet: fM.gilet, gilet2: ST.profil.gilet }));   // à bord du bateau du barreur
+      j.moi.s.spiManuel = !!fM.equipage;
+      document.body.classList.toggle("equipier", !!j.equipier);
+      $("bSpi").hidden = !(j.equipier && ILCA.polaires[serie] && ILCA.polaires[serie].spi);
+      if (fM.equipage) bandeau(j.equipier ? T("Tu es équipier : pompe, surf et spi (le barreur pilote)") : T("Tu barres, ton équipier envoie le spi et pompe"), "info");
+    } else { document.body.classList.remove("equipier"); $("bSpi").hidden = true; }
     j.parId = {}; j.flotte.forEach(e => j.parId[e.id] = e);
     j.etats = j.flotte.filter(e => !(j.jury && e.joueur)).map(e => e.s);   // le jury ne court pas : pas de voilier à lui sur l'eau
     // fantôme (contre-la-montre)
@@ -442,6 +455,7 @@
   $("bTours").addEventListener("pointerdown", e => { e.preventDefault(); tours(); });
   $("bPompe").addEventListener("pointerdown", e => { e.preventDefault(); pompeDemande = true; });
   $("bSurf").addEventListener("pointerdown", e => { e.preventDefault(); surfDemande = true; });
+  $("bSpi").addEventListener("pointerdown", e => { e.preventDefault(); if (!J || !J.equipier) return; J.spiE = !J.spiE; ILCA.reseau.envoyer({ t: "equipier", k: "spi", v: J.spiE }); $("bSpi").classList.toggle("on", J.spiE); });
   // VMG (Charles, comme Virtual Regatta) : le bateau tient tout seul le meilleur angle de VMG (près ou portant selon l'allure),
   // il suit les bascules et les risées ; il reste actif après un virement ; toucher la barre l'arrête
   function vmgOff() { if (J && J.vmg) { J.vmg = false; $("bVmg").classList.remove("on"); } }
@@ -1179,10 +1193,10 @@
   function majReseau(j, dt) {
     const N = ILCA.reseau, B = j.moi.s;
     tEnvoi += dt;
-    if (tEnvoi >= 0.1 && !j.jury) {
+    if (tEnvoi >= 0.1 && !j.jury && !j.equipier) {
       tEnvoi = 0;
       N.envoyer({ t: "etat", s: { x: +B.x.toFixed(2), z: +B.z.toFixed(2), cap: +B.cap.toFixed(4), v: +B.v.toFixed(2), vx: +(B.vx || 0).toFixed(2), vz: +(B.vz || 0).toFixed(2), TWA: +(B.TWA || 0).toFixed(1), AWA: +(B.AWA || 0).toFixed(1),
-        coteBome: B.coteBome, th: +(B.th || 0).toFixed(3), ecoute: +(B.ecoute || 0).toFixed(2), barre: +(B.barre || 0).toFixed(2), surf: +(B.surf || 0).toFixed(2), vol: +(B.vol || 0).toFixed(2), chavire: !!B.chavire, vire: B.tVirement != null ? +(B.t - B.tVirement).toFixed(2) : -1 } });
+        coteBome: B.coteBome, th: +(B.th || 0).toFixed(3), ecoute: +(B.ecoute || 0).toFixed(2), barre: +(B.barre || 0).toFixed(2), surf: +(B.surf || 0).toFixed(2), vol: +(B.vol || 0).toFixed(2), spi: B.spi ? 1 : 0, chavire: !!B.chavire, vire: B.tVirement != null ? +(B.t - B.tVirement).toFixed(2) : -1 } });
     }
     // horloge du comité : on suit celle du serveur (petits rattrapages, pas de saut)
     if (N.cT != null && j.C) { const cible = N.cT + (performance.now() / 1000 - N.tCT) + (N.rtt || 0.1) / 2, e = cible - j.C.t; if (Math.abs(e) > 2) j.C.t = cible; else if (Math.abs(e) > 0.05) j.C.t += e * Math.min(1, dt * 2); }
@@ -1225,6 +1239,8 @@
     N.sur("hail", m => { if (ok()) hailIn(TR(m.txt)); });
     N.sur("emote", m => { if (ok() && m.id !== N.id) bulle(J.idLocal(m.id), m.k); });
     N.sur("talkie", m => { if (ok() && m.id !== N.id) talkieRecu(m); });
+    // à deux : l'équipier pompe, surfe et envoie/affale le spi sur notre bateau
+    N.sur("equipier", m => { if (!ok() || !J.duo) return; if (m.k === "pompe") pompeDemande = true; else if (m.k === "surf") surfDemande = true; else if (m.k === "spi") { J.moi.s.spiHisse = !!m.v; toast(T(m.v ? "Spi envoyé" : "Spi affalé")); } });
     N.sur("chat", m => { if (ok() && J.chat) appliquerChat(J, m); });
     N.sur("parcours", m => {
       if (!ok() || !J.C) return;
@@ -1896,6 +1912,13 @@
     B.barre += (cible - B.barre) * Math.min(1, dt * 12);
     const px = B.x, pz = B.z;
     // écoute automatique selon l'allure ; bouton Choquer (ou flèche bas) tenu = voile en grand
+    if (j.equipier) {   // équipier : le bateau est celui du barreur (reçu du réseau) ; nos commandes partent chez lui
+      if (pompeDemande) ILCA.reseau.envoyer({ t: "equipier", k: "pompe" });
+      if (surfDemande) ILCA.reseau.envoyer({ t: "equipier", k: "surf" });
+      pompeDemande = false; surfDemande = false;
+      ILCA.reseau.interpoler(j.equipier, B);
+      if (C && P) ILCA.course.majBateau(C, P, B, dt);
+    } else {
     const rq = j.multi ? chefRemorque(j) : null;
     if (rq) { ILCA.semirigide.remorquer(B, rq.chef, dt, rq.arr, (ILCA.semirigideData.remorque || {}).corde || 8); if (!j.vuRemorque) { j.vuRemorque = true; bandeau(T("Le jury te remorque"), "info"); } }
     else { if (j.vuRemorque) { j.vuRemorque = false; B.remorque = false; bandeau(T("Remorque larguée"), "info"); }
@@ -1906,6 +1929,7 @@
     if (C && P) ILCA.course.majBateau(C, P, B, dt);
     if (!estEau(B.x + Math.sin(B.cap) * 2, B.z - Math.cos(B.cap) * 2)) { B.x = px; B.z = pz; B.v = 0; if (!j.echoue) { j.echoue = true; toast(T("Échoué ! Abats ou vire pour repartir")); vibrer(200); } }
     else j.echoue = false;
+    }
     }
     // IA (60 Hz)
     j.demi = !j.demi;

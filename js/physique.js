@@ -442,7 +442,11 @@
     // trop bordé (penon sous le vent qui décroche), même au portant : ça freine un peu, jamais beaucoup
     if (!B.chavire && !croise && inc > haut) Prel = Math.max(Prel, dMin * 0.92 * Math.pow(fGite, P.expGite != null ? P.expGite : 0.5));
     B.puissance = Prel;
-    const vPol = (Pol.foil ? polaireFoil(B, TWA, vent.force, dt, inp) : polaire(B.serie, TWA, vent.force)) * KN;
+    // spi / gennaker (470, Nacra 17) : seul, il est envoyé tout seul au portant ; à deux, c'est l'équipier qui l'envoie
+    if (Pol.spi) B.spi = B.spiManuel ? !!B.spiHisse : !B.chavire && Math.abs(TWA) > (Pol.spi.twa || 105);
+    const twaSpi = Pol.spi ? Pol.spi.twa || 105 : 0;   // à deux : pas de spi au portant = plus lent ; spi trop près du vent = il freine
+    const fSpi = Pol.spi && B.spiManuel ? (Math.abs(TWA) > twaSpi && !B.spi ? Pol.spi.sans : B.spi && Math.abs(TWA) < twaSpi - 25 ? 0.9 : 1) : 1;
+    const vPol = (Pol.foil ? polaireFoil(B, TWA, vent.force, dt, inp) : polaire(B.serie, TWA, vent.force)) * KN * fSpi;
     B.vPol = vPol / KN;
     const leger = clamp((14 - vent.force) / 8, 0, 1);
     const fPoids = 1 - P.effetPoidsPetitTemps * (W - Pol.marinRef) * leger;

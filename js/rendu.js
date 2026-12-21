@@ -1944,7 +1944,7 @@
     }
     GV.sg.attributes.position.needsUpdate = true; GV.sg.computeVertexNormals();
     // spi (470) / gennaker (Nacra) au portant ; foc sinon (le foc reste établi sous spi sur le 470)
-    const aT = Math.abs(s.TWA || 0), spiOn = !ch && aT > (D.cata ? 100 : 105) && (s.TWS || 10) > 3;
+    const aT = Math.abs(s.TWA || 0), spiOn = s.spi != null ? !!s.spi && !ch : !ch && aT > (D.cata ? 100 : 105) && (s.TWS || 10) > 3;
     B.spiV = (B.spiV || 0) + ((spiOn ? 1 : 0) - (B.spiV || 0)) * Math.min(1, dt * 1.5);
     const sv = B.spiV;
     const tack = new T.Vector3(0, yP + 0.05, D.foc.tack), head = new T.Vector3(0, B.yH, zM - 0.05);
@@ -2679,6 +2679,7 @@
     const m = R.bateau.voile.material; if (m.map) m.map.dispose(); m.map = R.bateau.texFn ? R.bateau.texFn(Object.assign({}, R.bateau.o, o)) : R.bateau.planche ? texVoilePlanche(o) : texVoile(o); m.needsUpdate = true;
     R.bateau.o = Object.assign(R.bateau.o || {}, o);
     if (o.gilet != null && R.bateau.matGilet) R.bateau.matGilet.color.set(o.gilet);
+    if (o.gilet2 != null && R.bateau.matGilet2) R.bateau.matGilet2.color.set(o.gilet2);
   };
 
   // =================================================================

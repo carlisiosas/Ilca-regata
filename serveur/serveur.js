@@ -27,7 +27,7 @@ const DELAI_JURY = 2.5;            // s entre une réclamation et le verdict du 
 const DECO_DNF = 60;               // s : joueur déconnecté plus longtemps → abandon (bateau arrêté en attendant)
 const VERSION = 2;                 // version du protocole (le jeu et le serveur doivent avoir la même)
 
-const CFG_DEFAUT = { lieu: "marseille", heure: 15, journee: null, vent: "lieu", force: 12, dir: 250, parcours: "trapeze", tours: 1, longueur: 250, procedure: 3, serie: "ILCA 6", bots: 4, niveau: "club", manchesEau: 1, pauseManches: 120, equipes: 0, jeu: "" };
+const CFG_DEFAUT = { lieu: "marseille", heure: 15, journee: null, vent: "lieu", force: 12, dir: 250, parcours: "trapeze", tours: 1, longueur: 250, procedure: 3, serie: "ILCA 6", bots: 4, niveau: "club", manchesEau: 1, pauseManches: 120, equipes: 0, jeu: "", duo: false };
 const salons = new Map();          // code → salon
 const parJeton = new Map();        // jeton → membre (reconnexion)
 let nId = 1;
@@ -38,6 +38,7 @@ function envoyer(m, msg) { if (m && m.ws && m.ws.readyState === 1) { try { m.ws.
 function diffuser(salon, msg) { const s = JSON.stringify(msg); for (const m of salon.membres.values()) if (m.ws && m.ws.readyState === 1) { try { m.ws.send(s); } catch (e) {} } }
 function code4() { const A = "ABCDEFGHJKMNPQRSTUVWXYZ"; let c; do { c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(""); } while (salons.has(c)); return c; }
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const SERIES_DUO = ["470", "Nacra 17"];
 function nettoyerCfg(c) {
   const o = Object.assign({}, CFG_DEFAUT);
   if (c && typeof c === "object") for (const k in CFG_DEFAUT) if (c[k] != null) o[k] = c[k];
@@ -48,6 +49,7 @@ function nettoyerCfg(c) {
   o.jeu = ["elim", "survie", "libre", "chat"].includes(o.jeu) ? o.jeu : "";   // formats drôles en multi : élimination, survie, balade libre, chat et souris
   if (o.jeu) o.manchesEau = 1;
   o.serie = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17"].includes(o.serie) ? o.serie : "ILCA 6";   // salon = même bateau pour tous
+  o.duo = !!o.duo && SERIES_DUO.includes(o.serie);   // à deux par bateau (barreur + équipier)
   o.manchesEau = Math.max(1, Math.min(5, o.manchesEau | 0)); o.pauseManches = Math.max(60, Math.min(300, +o.pauseManches || 120));
   return o;
 }
@@ -88,7 +90,16 @@ function lancer(s) {
   const graine = (Math.random() * 1e9) | 0, rnd = mulberry(graine * 7 + 3);
   const sansRegime = !lieu.regimes && !lieu.journees, impose = cfg.vent === "impose" || sansRegime;
   const vent = ILCA.vent.creer(lieu, { heure: cfg.heure, graine, journee: cfg.journee, forceImposee: impose ? cfg.force : null, dirImposee: impose ? cfg.dir : null });
-  const coureurs = [...s.membres.values()].filter(m => !m.jury);
+  let coureurs = [...s.membres.values()].filter(m => !m.jury);
+  // à deux par bateau (Charles) : les joueurs vont par paires dans l'ordre d'arrivée ; le premier barre, le second est équipier
+  // (nombre impair : le dernier navigue seul, postes fusionnés)
+  const equipiers = {}, duoNoms = {};
+  for (const m of s.membres.values()) { m.equipierDe = null; m.duoCle = null; }
+  if (cfg.duo) {
+    const barreurs = [];
+    coureurs.forEach((m, i) => { if (i % 2 === 1) { const b = coureurs[i - 1]; equipiers[m.id] = b.id; m.equipierDe = b.id; m.duoCle = b.duoCle = "d" + b.id; duoNoms[b.id] = { pseudo2: m.pseudo, gilet2: m.gilet }; } else barreurs.push(m); });
+    coureurs = barreurs;
+  }
   // team race : deux équipes de n (choix de chacun s'il y a de la place, sinon équilibré), complétées par des bots
   const nEq = s.prive && cfg.equipes ? Math.max(cfg.equipes, Math.ceil(coureurs.length / 2)) : 0;
   for (const m of s.membres.values()) m.equipe = null;
@@ -120,7 +131,7 @@ function lancer(s) {
     p.bateaux.set(id, b); p.flotte.push(Object.assign({ id, bot, place: pl }, meta));
   };
   const CE = ILCA.couleursEquipes || { A: { gilet: "#1d58b0" }, B: { gilet: "#d8342b" } };
-  coureurs.forEach((m, i) => ajouter(m.id, Object.assign({ pseudo: m.pseudo, numero: m.numero, nation: m.nation, gilet: m.equipe ? CE[m.equipe].gilet : m.gilet }, m.equipe ? { equipe: m.equipe } : {}), false, i));
+  coureurs.forEach((m, i) => ajouter(m.id, Object.assign({ pseudo: m.pseudo + (duoNoms[m.id] ? " / " + duoNoms[m.id].pseudo2 : ""), numero: m.numero, nation: m.nation, gilet: m.equipe ? CE[m.equipe].gilet : m.gilet }, m.equipe ? { equipe: m.equipe } : {}, duoNoms[m.id] ? { equipage: true, gilet2: duoNoms[m.id].gilet2 } : {}), false, i));
   // les bots gardent leur nom et leur numéro d'une manche à l'autre d'une même régate
   const metasBots = (s.serie && s.serie.bots) || [];
   for (let k = 0; k < nBots; k++) {
@@ -128,7 +139,7 @@ function lancer(s) {
     metasBots[k] = meta;
     ajouter("bot" + (k + 1), nEq ? Object.assign({}, meta, { equipe: eqBots[k], gilet: CE[eqBots[k]].gilet }) : meta, true, coureurs.length + k);
   }
-  p.metasBots = metasBots;
+  p.metasBots = metasBots; p.equipiers = equipiers;
   p.etats = [...p.bateaux.values()].map(b => b.s); p.equipes = nEq;
   if (C.libre) butsLibres(p);
   if (cfg.jeu === "survie") initSurvie(p);
@@ -140,7 +151,7 @@ function lancer(s) {
 }
 function envoyerDepart(s, m) {
   const p = s.partie;
-  envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, parcours: p.C.histoParcours || [], toi: m.id, jury: m.jury, equipes: p.equipes || 0, chat: p.chat ? etatChat(p) : null });
+  envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, parcours: p.C.histoParcours || [], toi: m.id, jury: m.jury, equipes: p.equipes || 0, equipierDe: (p.equipiers || {})[m.id] || null, chat: p.chat ? etatChat(p) : null });
   if (s.sono) envoyer(m, Object.assign({ t: "sono" }, s.sono, { age: (Date.now() - s.sono.t0) / 1000 }));
 }
 
@@ -184,7 +195,7 @@ function pasPartie(s) {
       ILCA.course.majBateau(C, P, sb, dt);
     }
     sb.fini = P.statut !== "course";
-    while (P.evts.length) { const e = P.evts.shift(); if (!b.bot && e.txt) envoyer(s.membres.get(b.id), { t: "evt", k: e.k, txt: e.txt, moi: true }); }
+    while (P.evts.length) { const e = P.evts.shift(); if (!b.bot && e.txt) { const msgE = { t: "evt", k: e.k, txt: e.txt, moi: true }; envoyer(s.membres.get(b.id), msgE); for (const cId in (p.equipiers || {})) if (p.equipiers[cId] === b.id) envoyer(s.membres.get(cId), msgE); } }
   }
   // arbitrage : incidents, réclamations, jury (humain s'il y en a un de connecté, sinon automatique)
   if (p.surv) majSurvie(s);
@@ -192,7 +203,7 @@ function pasPartie(s) {
   if (C.etat !== "procedure" && !C.libre) for (const inc of ILCA.regles.majArbitre(p.A, p.etats, C, b0.dir, p.t)) traiterIncident(s, inc);
   majJury(s);
   p.t += dt; p.n++;
-  if (p.n % 2 === 0) diffuser(s, { t: "etats", cT: r2(C.t), b: p.etats.map(e => [e.id, r2(e.x), r2(e.z), r3(e.cap), r2(e.v), r3(e.th || 0), e.coteBome || 1, r2(e.ecoute || 0), r2(e.barre || 0), e.chavire ? 1 : 0, r2(e.surf || 0), r2(e.vx || 0), r2(e.vz || 0), r1(e.TWA || 0), r1(e.AWA || 0), r2(e.vol || 0)]),
+  if (p.n % 2 === 0) diffuser(s, { t: "etats", cT: r2(C.t), b: p.etats.map(e => [e.id, r2(e.x), r2(e.z), r3(e.cap), r2(e.v), r3(e.th || 0), e.coteBome || 1, r2(e.ecoute || 0), r2(e.barre || 0), e.chavire ? 1 : 0, r2(e.surf || 0), r2(e.vx || 0), r2(e.vz || 0), r1(e.TWA || 0), r1(e.AWA || 0), r2(e.vol || 0), e.spi ? 1 : 0]),
     j: [...s.membres.values()].filter(m => m.jury && m.semi && m.ws).map(m => [m.id].concat(m.semi)) });   // semi-rigides du jury
   if (p.n % 10 === 0) diffuser(s, { t: "fiches", f: [...p.bateaux.values()].map(b => [b.id, b.P.statut, b.P.i, b.P.penalite, b.P.arriveeT, b.P.ocs && !b.P.retourFait ? 1 : 0, b.P.dsq ? 1 : 0, r1(b.P.progres || 0)]), premierT: C.premierT });
   if (p.n % 40 === 0) diffuser(s, { t: "vent", e: vent.exporter() });
@@ -381,7 +392,7 @@ function recevoir(m, msg) {
     case "etat": {
       const b = p && p.bateaux.get(m.id); if (!b || !msg.s) break;
       const e = msg.s, sb = b.s;
-      for (const k of ["x", "z", "cap", "v", "vx", "vz", "TWA", "AWA", "coteBome", "th", "ecoute", "barre", "surf", "vol"]) if (typeof e[k] === "number" && isFinite(e[k])) sb[k] = e[k];
+      for (const k of ["x", "z", "cap", "v", "vx", "vz", "TWA", "AWA", "coteBome", "th", "ecoute", "barre", "surf", "vol", "spi"]) if (typeof e[k] === "number" && isFinite(e[k])) sb[k] = e[k];
       sb.chavire = !!e.chavire;
       sb.tVirement = typeof e.vire === "number" && e.vire >= 0 ? p.t - e.vire : null;
       break;
@@ -436,7 +447,12 @@ function recevoir(m, msg) {
       if (!s || typeof msg.a !== "string" || msg.a.length > 60000 || !/^data:audio\//.test(msg.a) || now - (m.tTalkie || 0) < 3000) break;
       m.tTalkie = now;
       const txt = JSON.stringify({ t: "talkie", id: m.id, a: msg.a });
-      for (const c of s.membres.values()) if (c !== m && c.ws && c.ws.readyState === 1 && (m.equipe == null || c.equipe === m.equipe || c.jury)) { try { c.ws.send(txt); } catch (e) {} }
+      for (const c of s.membres.values()) if (c !== m && c.ws && c.ws.readyState === 1 && (m.duoCle ? c.duoCle === m.duoCle || c.jury : m.equipe == null || c.equipe === m.equipe || c.jury)) { try { c.ws.send(txt); } catch (e) {} }
+      break;
+    }
+    case "equipier": {   // équipier → barreur : pompe, surf, spi (c'est le client du barreur qui fait avancer le bateau)
+      const hId = p && p.equipiers && p.equipiers[m.id], h = hId && s.membres.get(hId);
+      if (h && ["pompe", "surf", "spi"].includes(msg.k)) envoyer(h, { t: "equipier", k: msg.k, v: msg.v });
       break;
     }
     case "finirTest": if (process.env.ILCA_TEST && p && !p.fini) finPartie(s); break;   // tests automatiques seulement

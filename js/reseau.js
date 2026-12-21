@@ -77,7 +77,7 @@
     const k = b.t > a.t ? Math.max(0, Math.min(1.5, (t - a.t) / (b.t - a.t))) : 1, A = a.e, B = b.e;
     const L = (i) => A[i] + (B[i] - A[i]) * k;
     s.x = L(1); s.z = L(2); s.cap = A[3] + wrap(B[3] - A[3]) * k; s.v = L(4); s.th = L(5); s.coteBome = B[6]; s.ecoute = L(7); s.barre = L(8);
-    s.chavire = !!B[9]; s.surf = L(10); s.vx = L(11); s.vz = L(12); s.TWA = B[13]; s.AWA = B[14]; s.vol = B[15] != null ? L(15) : 0;
+    s.chavire = !!B[9]; s.surf = L(10); s.vx = L(11); s.vz = L(12); s.TWA = B[13]; s.AWA = B[14]; s.vol = B[15] != null ? L(15) : 0; s.spi = !!B[16];
     s.sog = Math.hypot(s.vx, s.vz);
     return true;
   };

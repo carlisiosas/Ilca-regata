@@ -7,7 +7,6 @@
   const $ = id => document.getElementById(id);
   const T = s => ILCA.t(s), TR = s => ILCA.tr(s);
   const { clamp, D2R, R2D } = S;
-  const POIDS_SERIE = { "ILCA 4": 55, "ILCA 6": 66, "ILCA 7": 80, "iQFoil": 75, "Formula Kite": 70, "470": 130, "Nacra 17": 130, "J70": 350, "J80": 420 };
   const vibrer = ms => { if (ILCA.haptique) ILCA.haptique(ms); else if (ST.options.vibrations && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
 
   let J = null;            // partie en cours
@@ -114,7 +113,7 @@
       if (!estEau(x, z)) { x = c0.x - u.x * bas; z = c0.z - u.z * bas; }
       const s = S.nouveauBateau({ serie, x, z, cap: wdir - 45 + (j.rnd() - 0.5) * 60, v: 1.8 });
       s.id = a.id; s.rappelMax = 1;
-      const e = { s, id: a.id, nom: a.nom, numero: a.numero, nation: a.nation, gilet: a.gilet, equipe: a.equipe, poids: POIDS_SERIE[serie] + (j.rnd() - 0.5) * 10 };
+      const e = { s, id: a.id, nom: a.nom, numero: a.numero, nation: a.nation, gilet: a.gilet, equipe: a.equipe, poids: ILCA.physique.poidsMarin };
       e.I = ILCA.ia.creer(s, a.niveau != null ? a.niveau : niv, j.rnd);
       if (a.niveau == null) a.niveau = e.I.niv;
       if (j.C) { e.P = ILCA.course.inscrire(j.C, a.id, a.nom); s.fiche = e.P; }
@@ -1985,7 +1984,7 @@
     const rq = j.multi ? chefRemorque(j) : null;
     if (rq) { ILCA.semirigide.remorquer(B, rq.chef, dt, rq.arr, (ILCA.semirigideData.remorque || {}).corde || 8); if (!j.vuRemorque) { j.vuRemorque = true; bandeau(T("Le jury te remorque"), "info"); } }
     else { if (j.vuRemorque) { j.vuRemorque = false; B.remorque = false; bandeau(T("Remorque larguée"), "info"); }
-    S.pas(B, dt, { assiste: true, choquer: choquerTenu || !!keys.ArrowDown || !!j.choquerEq, ecoute: 0, pompe: pompeDemande, surfer: surfDemande, manoeuvre: !!j.auto, empanner: !!(j.auto && j.auto.type === "empannage"), courant: vent.courant(B.x, B.z) }, w, j.mer, { poids: ST.profil.poids }); }
+    S.pas(B, dt, { assiste: true, choquer: choquerTenu || !!keys.ArrowDown || !!j.choquerEq, ecoute: 0, pompe: pompeDemande, surfer: surfDemande, manoeuvre: !!j.auto, empanner: !!(j.auto && j.auto.type === "empannage"), courant: vent.courant(B.x, B.z) }, w, j.mer, { poids: ILCA.physique.poidsMarin }); }
     pompeDemande = false; surfDemande = false;
     // vibrations (Charles) : l'étrave qui tape dans une vague, plus fort quand ça tape fort (B.choc : 0,1 à 0,2 au près dans la mer)
     { const ch = B.choc || 0; if (ch > 0.1 && !j.chocHaut && j.t - (j.tChocV == null ? -9 : j.tChocV) > 0.7) { vibrer(Math.round(18 + 250 * Math.min(0.12, ch - 0.1))); j.tChocV = j.t; } j.chocHaut = ch > 0.08; }

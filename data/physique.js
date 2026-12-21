@@ -179,6 +179,7 @@ ILCA.physique = {
   perteDeriveBasseAuPortant: 0.07, // perte au vent arrière avec la dérive complètement descendue [H]
 
   // --- Poids du marin ---
+  poidsMarin: 72,            // kg : même poids pour tous les marins et les bots en solitaire (Charles 21/12 : « tout le monde au même poids, 70-75 kg »)
   effetPoidsPetitTemps: 0.0035 // perte de vitesse par kg au-dessus du poids de référence, en petit temps [H]
 };
 

@@ -74,6 +74,20 @@
     }
   };
   // corne du comité : n coups
+  // roulette des boîtes : un tic à chaque case qui passe, un ding à l'arrivée (plus aigu si c'est rare)
+  S.tic = function (k) {
+    if (!S.actif || S.coupe || !S.ctx) return;
+    const c = S.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = "square"; o.frequency.value = 1500 + 400 * (k || 0); g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+    o.connect(g); g.connect(S.master); o.start(t); o.stop(t + 0.04);
+  };
+  S.ding = function (n) {
+    if (!S.actif || S.coupe || !S.ctx) return;
+    const c = S.ctx, t = c.currentTime;
+    [0, 1, 2].slice(0, 1 + (n || 0)).forEach((i, j) => { const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.value = [880, 1320, 1760][i];
+      g.gain.setValueAtTime(0.0001, t + j * 0.09); g.gain.exponentialRampToValueAtTime(0.12, t + j * 0.09 + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + j * 0.09 + 0.6);
+      o.connect(g); g.connect(S.master); o.start(t + j * 0.09); o.stop(t + j * 0.09 + 0.65); });
+  };
   S.corne = function (n) {
     if (!S.actif || S.coupe) return;
     const ctx = S.ctx;

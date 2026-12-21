@@ -407,25 +407,52 @@
     if (x.cat === "gilet") { ST.profil.gilet = x.v; ST.sauver(); }
     else { ST.skins.equip[x.cat] = x.rar === "d" ? null : x.id; ST.sauverSkins(); }
     ILCA.rendu.setProfil(ST.visuelJoueur());
+    if (ILCA.clubHouse$) ILCA.clubHouse$.envoyerVitrine();   // le club voit tout de suite le nouveau skin
   }
   Pt.equiperSkin = equiperSkin;
   function ouvrirBoite() {
     if (!(ST.skins.boites > 0)) return;
-    const bx = $("boite"); bx.className = ""; bx.hidden = false; $("boiteObj").hidden = true;
+    const bx = $("boite"); bx.className = ""; bx.hidden = false; $("boiteObj").hidden = true; $("roul").hidden = true;
     $("bBoiteOuvrir").hidden = false; $("bBoiteOuvrir").disabled = false; $("bBoiteEquiper").hidden = true;
     $("bBoiteOuvrir").textContent = T("Ouvrir") + (ST.skins.boites > 1 ? " (" + ST.skins.boites + ")" : "");
     $("m_boite").hidden = false;
   }
+  // roulette façon caisse (Charles 21/12, « un peu comme CSGO ») : l'objet est tiré d'abord, puis la bande défile et ralentit dessus
+  function caseRoulette(x) {
+    const CR = ILCA.couleursRarete || {}, K = SK(), tir = K.tirage, pool = K.liste.filter(q => q.rar !== "d" && q.rar !== "s");
+    const auHasard = () => { let r = Math.random() * 100, rar = "c"; for (const k of ["l", "e", "r", "c"]) { if (r < tir[k]) { rar = k; break; } r -= tir[k]; } const L = pool.filter(q => q.rar === rar); return L[Math.floor(Math.random() * L.length)] || pool[0]; };
+    const N = 44, GAGNE = 36, bande = $("roulBande"); bande.innerHTML = "";
+    const items = []; for (let i = 0; i < N; i++) items.push(i === GAGNE ? x : auHasard());
+    items.forEach((q, i) => { const d = document.createElement("div"); d.className = "rc"; d.style.setProperty("--rar", CR[q.rar] || "#888");
+      const p = document.createElement("span"); p.style.background = couleurSkin(q); d.appendChild(p); const n = document.createElement("div"); n.textContent = nomSkin(q); d.appendChild(n); bande.appendChild(d); });
+    const pas = 94, larg = $("boiteScene").clientWidth || 380, x0 = larg / 2 - 43 - pas * 2;
+    const xT = larg / 2 - (GAGNE * pas + 43) + (Math.random() - 0.5) * 60, dur = 5200, t0 = performance.now();
+    let derniere = -1;
+    bande.style.transform = "translate(" + x0 + "px,-50%)"; $("roul").hidden = false;
+    return new Promise(fin => {
+      const pasA = now => {
+        const u = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - u, 4), xx = x0 + (xT - x0) * e;
+        bande.style.transform = "translate(" + xx.toFixed(1) + "px,-50%)";
+        const c = Math.floor((larg / 2 - xx) / pas); if (c !== derniere) { derniere = c; if (ILCA.son && ILCA.son.tic) ILCA.son.tic(); if (navigator.vibrate && u > 0.6) try { navigator.vibrate(6); } catch (e2) {} }
+        if (u < 1) requestAnimationFrame(pasA);
+        else { bande.children[GAGNE].classList.add("gagne"); if (ILCA.son && ILCA.son.ding) ILCA.son.ding({ c: 0, r: 1, e: 2, l: 2, s: 2 }[x.rar] || 0); setTimeout(fin, 900); }
+      };
+      requestAnimationFrame(pasA);
+    });
+  }
   $("bBoiteOuvrir").onclick = () => {
     if ($("boite").hidden) ouvrirBoite();   // boîte suivante
     if (!(ST.skins.boites > 0)) return;
+    if (ILCA.son && ILCA.son.demarrer && !ILCA.son.actif) try { ILCA.son.demarrer(); } catch (e) {}
     const bx = $("boite"); $("bBoiteOuvrir").disabled = true; $("bBoiteEquiper").hidden = true;
     bx.className = "secoue";
     setTimeout(() => {
       const { x, nouveau } = tirerSkin(), CR = ILCA.couleursRarete || {};
-      bx.className = "ouvre"; if (navigator.vibrate) try { navigator.vibrate(x.rar === "l" ? [60, 40, 120] : 40); } catch (e) {}
-      setTimeout(() => {
-        bx.hidden = true; const o = $("boiteObj"); o.hidden = false; o.style.setProperty("--rar", CR[x.rar] || "#888");
+      bx.className = "ouvre";
+      setTimeout(() => { bx.hidden = true; caseRoulette(x).then(() => {
+        $("roul").hidden = true;
+        if (navigator.vibrate) try { navigator.vibrate(x.rar === "l" ? [60, 40, 120] : 40); } catch (e) {}
+        const o = $("boiteObj"); o.hidden = false; o.style.setProperty("--rar", CR[x.rar] || "#888");
         o.querySelector(".pastille").style.background = couleurSkin(x);
         $("boiteCat").textContent = nomCat(x.cat); $("boiteNom").textContent = nomSkin(x); $("boiteRar").textContent = nomRar(x.rar);
         $("boiteTxt").textContent = nouveau ? T("Nouveau dans ta collection") + " (" + ST.skins.owned.length + " / " + (SK().liste.length - 5) + ")" : T("Déjà dans ta collection");
@@ -433,8 +460,8 @@
         $("bBoiteOuvrir").disabled = false; $("bBoiteOuvrir").hidden = !(ST.skins.boites > 0);
         $("bBoiteOuvrir").textContent = T("Boîte suivante") + " (" + ST.skins.boites + ")";
         majBoutonBoite(); if (!$("m_profil").hidden) collection();
-      }, 450);
-    }, 900);
+      }); }, 350);
+    }, 500);
   };
   $("bBoiteFermer").onclick = () => { $("m_boite").hidden = true; majBoutonBoite(); };
   function majBoutonBoite() {
@@ -554,13 +581,12 @@
   function profil() {
     const p = ST.profil;
     $("f_club").value = p.club || "";
-    $("f_nom").value = p.nom; $("f_numero").value = p.numero; $("f_poids").value = p.poids; $("o_poids").textContent = p.poids + " kg"; $("f_serie").value = p.serie;
+    $("f_nom").value = p.nom; $("f_numero").value = p.numero; $("f_serie").value = p.serie;
     const sel = $("f_nation"); sel.innerHTML = "";
     Object.keys(ST.NATIONS).forEach(k => { const o = document.createElement("option"); o.value = o.textContent = k; sel.appendChild(o); });
     sel.value = p.nation;
     const pal = $("f_gilet"); pal.innerHTML = "";
     ST.GILETS.forEach(c => { const b = document.createElement("button"); b.style.background = c; b.classList.toggle("on", c === p.gilet); b.onclick = () => { p.gilet = c; pal.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); }; pal.appendChild(b); });
-    $("f_poids").oninput = e => { $("o_poids").textContent = e.target.value + " kg"; };
     $("profCompte").innerHTML = p.compte ? T("Ton code") + " : <b class='code'>" + p.compte.code + "</b> · " + T("avec ton pseudo, il te permet de retrouver ton profil sur un autre appareil.")
       : T("Profil invité : il reste sur cet appareil.") + " " + T("Choisis un code à 4 chiffres pour le retrouver sur un autre appareil.") + `<span class="row"><input id="profCode" inputmode="numeric" maxlength="4" pattern="[0-9]*" placeholder="1234" style="width:90px"> <button id="bProfCompte">${T("Créer mon compte")}</button></span>`;
     if (!p.compte) {
@@ -581,9 +607,9 @@
     const p = ST.profil;
     p.nom = $("f_nom").value.trim().slice(0, 16) || "Moi"; if (p.nom !== "Moi") p.pseudoChoisi = true;
     p.numero = ($("f_numero").value.replace(/\D/g, "") || "206").slice(0, 6);
-    p.nation = $("f_nation").value; p.poids = +$("f_poids").value; p.serie = $("f_serie").value;
+    p.nation = $("f_nation").value; p.serie = $("f_serie").value;
     p.club = $("f_club").value.replace(/[<>]/g, "").trim().slice(0, 24);
-    ST.sauver(); ILCA.rendu.setProfil(ST.visuelJoueur()); syncCompte();
+    ST.sauver(); ILCA.rendu.setProfil(ST.visuelJoueur()); syncCompte(); if (ILCA.clubHouse$) ILCA.clubHouse$.envoyerVitrine();
     if (menuPrec === "m_pause") montrer("m_pause"); else accueil();
   };
 

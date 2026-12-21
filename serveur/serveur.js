@@ -137,7 +137,7 @@ function lancer(s) {
     const sb = S.nouveauBateau({ serie: cfg.serie, x: pl.x, z: pl.z, cap: pl.cap + (bot ? (rnd() - 0.5) * 40 : 0), v: 2 });
     sb.id = id; sb.rappelMax = 1; sb.t = 0;
     const P = ILCA.course.inscrire(C, id, meta.pseudo); sb.fiche = P;
-    const b = { id, s: sb, P, bot, meta, poids: 66 + (rnd() - 0.5) * 10 };
+    const b = { id, s: sb, P, bot, meta, poids: ILCA.physique.poidsMarin || 72 };
     if (bot) b.I = ILCA.ia.creer(sb, Math.max(0, Math.min(1, niv + (rnd() - 0.5) * 2 * Q.dispersion)), rnd);
     p.bateaux.set(id, b); p.flotte.push(Object.assign({ id, bot, place: pl }, meta));
   };
@@ -650,10 +650,48 @@ function routeClassement(req, res, url) {
     sauverCL(); return fin(200, { records: L.slice(0, 10), rang: L.findIndex(r => r.nom.toLowerCase() === k) + 1, ameliore: true });
   });
 }
+// ---------- Club-house sur l'eau (Charles 21/12) : chaque joueur expose son bateau (série + skins) ----------
+// POST /club { nom, club, code?, vit: { serie, skin, gilet, numero, nation }, coupes: { o, a, b } } ; un pseudo avec compte doit donner son code.
+// GET /club?nom=<club> : les bateaux des membres du club ; GET /club?noms=a,b : ceux des copains (joueur sans club).
+const SERIES_OK = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17", "J70", "J80"];
+function vitrinePropre(v) {
+  v = v || {}; const o = {};
+  o.serie = SERIES_OK.includes(v.serie) ? v.serie : "ILCA 6";
+  o.skin = String(v.skin || "").split(",").filter(id => /^[a-z0-9-]{2,40}$/.test(id)).slice(0, 8).join(",");
+  if (typeof v.gilet === "string" && /^#[0-9a-f]{6}$/i.test(v.gilet)) o.gilet = v.gilet;
+  o.numero = String(v.numero || "").replace(/\D/g, "").slice(0, 6); o.nation = String(v.nation || "").replace(/[^A-Z]/g, "").slice(0, 3);
+  return o;
+}
+function routeClub(req, res, url) {
+  const fin = (code, o) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" }); res.end(JSON.stringify(o)); };
+  if (req.method === "OPTIONS") return fin(204, {});
+  const vue = f => ({ nom: f.nom, elo: f.n ? Math.round(f.elo) : null, n: f.n || 0, v: f.v || 0, club: f.club || "", vit: f.vit, coupes: f.coupes || null });
+  if (req.method === "GET") {
+    const q = new URL(url, "http://x").searchParams, club = nomClub(q.get("nom")).toLowerCase();
+    let L;
+    if (club) L = Object.values(CL.joueurs).filter(f => f.vit && (f.club || "").toLowerCase() === club);
+    else { const noms = String(q.get("noms") || "").split(",").map(n => nomPropre(n).toLowerCase()).filter(Boolean).slice(0, 40); L = noms.map(k => CL.joueurs[k]).filter(f => f && f.vit); }
+    L.sort((a, b) => (b.n ? b.elo : 0) - (a.n ? a.elo : 0) || (b.vu || 0) - (a.vu || 0));
+    return fin(200, { membres: L.slice(0, 16).map(vue), total: L.length });
+  }
+  if (req.method !== "POST") return fin(405, { erreur: "GET ou POST" });
+  let corps = "";
+  req.on("data", d => { corps += d; if (corps.length > 2048) req.destroy(); });
+  req.on("end", () => {
+    let o; try { o = JSON.parse(corps); } catch (e) { return fin(400, { erreur: "JSON" }); }
+    const nom = nomPropre(o.nom), k = nom.toLowerCase();
+    if (nom.length < 2) return fin(400, { erreur: "pseudo" });
+    const c = comptes[k]; if (c && c.h !== hashCode(k, o.code)) return fin(403, { erreur: "code" });   // pseudo protégé par un compte
+    const f = fiche(nom); f.club = nomClub(o.club); f.vit = vitrinePropre(o.vit); f.vu = Date.now();
+    const cp = o.coupes || {}; f.coupes = { o: Math.max(0, Math.min(999, cp.o | 0)), a: Math.max(0, Math.min(999, cp.a | 0)), b: Math.max(0, Math.min(999, cp.b | 0)) };
+    sauverCL(); return fin(200, { ok: true });
+  });
+}
 const serveurHttp = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || "/").split("?")[0]);
   if (p === "/compte") { routeCompte(req, res); return; }
   if (p === "/classement") { routeClassement(req, res, req.url || "/"); return; }
+  if (p === "/club") { routeClub(req, res, req.url || "/"); return; }
   if (p === "/etat") { res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }); res.end("Régate ILCA : serveur multijoueur en marche. Salons : " + salons.size + "\n"); return; }
   if (p === "/deezer") { chercherDeezer(req, res); return; }   // sono du jury : recherche de titres (extraits officiels de 30 s)
   if (p.endsWith("/")) p += "index.html";

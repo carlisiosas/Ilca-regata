@@ -648,22 +648,105 @@
     for (let v = 0; v < arr.length; v += 3) { const u = base[v] / w; arr[v + 2] = Math.sin(t * f - u * 6) * amp * u; }
     m.geometry.attributes.position.needsUpdate = true;
   }
+  // Bateau comité (Charles : comité animé) : vedette à coque pointue, timonerie, rambarde, mât de pavillons,
+  // trois personnes : le hisseur (envoie les pavillons qui montent à la drisse), le chronométreur qui vise la ligne
+  // aux jumelles, et celui qui donne les signaux sonores (bras levé à chaque changement de pavillons).
+  function personne(veste) {
+    const CP = ILCA.couleursParcours, g = new T.Group();
+    const mV = new T.MeshStandardMaterial({ color: veste, roughness: 0.7 }), mP = new T.MeshStandardMaterial({ color: CP.comitePantalon, roughness: 0.8 });
+    const mPeau = new T.MeshStandardMaterial({ color: CP.comitePeau, roughness: 0.7 }), mC = new T.MeshStandardMaterial({ color: CP.comiteCasquette, roughness: 0.6 });
+    const jambes = new T.Mesh(new T.CylinderGeometry(0.16, 0.13, 0.85, 8), mP); jambes.position.y = 0.43; g.add(jambes);
+    const tronc = new T.Mesh(new T.CylinderGeometry(0.2, 0.18, 0.62, 10), mV); tronc.position.y = 1.15; g.add(tronc);
+    const epaules = new T.Mesh(new T.SphereGeometry(0.2, 10, 6), mV); epaules.scale.set(1, 0.5, 0.85); epaules.position.y = 1.45; g.add(epaules);
+    const tete = new T.Mesh(new T.SphereGeometry(0.12, 12, 8), mPeau); tete.position.y = 1.64; g.add(tete);
+    const cas = new T.Mesh(new T.CylinderGeometry(0.125, 0.125, 0.07, 12), mC); cas.position.y = 1.72; g.add(cas);
+    const vis = new T.Mesh(new T.BoxGeometry(0.16, 0.015, 0.12), mC); vis.position.set(0, 1.7, -0.13); g.add(vis);
+    const bras = [-1, 1].map(sx => {
+      const pv = new T.Group(); pv.position.set(sx * 0.23, 1.42, 0);
+      const b = new T.Mesh(new T.CylinderGeometry(0.06, 0.05, 0.58, 6), mV); b.position.y = -0.29; pv.add(b);
+      const m = new T.Mesh(new T.SphereGeometry(0.055, 6, 5), mPeau); m.position.y = -0.6; pv.add(m);
+      pv.rotation.z = sx * 0.12; g.add(pv); return pv;
+    });
+    g.userData.bras = bras;
+    g.traverse(q => { if (q.isMesh) q.castShadow = true; });
+    return g;
+  }
   function bateauComite() {
     const g = new T.Group();
     const CP = ILCA.couleursParcours;
-    const coque = new T.Mesh(new T.BoxGeometry(2.8, 1.1, 8.5), new T.MeshStandardMaterial({ color: CP.comiteCoque, roughness: 0.4 }));
-    coque.position.y = 0.35; g.add(coque);
-    const proue = new T.Mesh(new T.ConeGeometry(1.4, 2.4, 4, 1), coque.material); proue.rotation.x = -Math.PI / 2; proue.rotation.y = Math.PI / 4; proue.scale.set(1, 1, 0.55); proue.position.set(0, 0.35, -5.4); g.add(proue);
-    const liston = new T.Mesh(new T.BoxGeometry(2.85, 0.15, 8.55), new T.MeshStandardMaterial({ color: CP.comiteListon })); liston.position.y = 0.85; g.add(liston);
-    const cab = new T.Mesh(new T.BoxGeometry(2.0, 1.2, 3.0), new T.MeshStandardMaterial({ color: CP.comiteCabine, roughness: 0.5 })); cab.position.set(0, 1.5, -0.5); g.add(cab);
-    const vitre = new T.Mesh(new T.BoxGeometry(2.02, 0.4, 3.02), new T.MeshStandardMaterial({ color: CP.comiteVitre, roughness: 0.2 })); vitre.position.set(0, 1.75, -0.5); g.add(vitre);
-    const mat = new T.Mesh(new T.CylinderGeometry(0.04, 0.05, 5, 8), R.wMat); mat.position.set(0, 3.6, 1.5); g.add(mat);
-    g.userData.drisse = []; 
-    for (let i = 0; i < 5; i++) { const f = pavillon("classe", 1.2, 0.8); f.position.set(0.05, 5.6 - i * 0.88, 1.5); f.visible = false; g.add(f); g.userData.drisse.push(f); }
-    const o = pavillon("orange", 0.9, 0.6); o.position.set(-1.3, 1.6, 3.6); g.add(o); g.userData.orange = o;
-    const mo = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 1.6, 6), R.wMat); mo.position.set(-1.3, 1.1, 3.6); g.add(mo);
+    // plan de coque (x = largeur, z = longueur, étrave vers -z)
+    const pl = [[1.4, 4.2], [1.5, 1.5], [1.38, -1.5], [1.0, -3.4], [0.45, -4.7], [0, -5.25]];
+    const sh = new T.Shape(); sh.moveTo(-1.4, 4.2); pl.forEach(([x, z]) => sh.lineTo(x, z)); pl.slice().reverse().slice(1).forEach(([x, z]) => sh.lineTo(-x, z)); sh.lineTo(-1.4, 4.2);
+    const mCoque = new T.MeshStandardMaterial({ color: CP.comiteCoque, roughness: 0.35 });
+    const gc = new T.ExtrudeGeometry(sh, { depth: 1.15, bevelEnabled: false }); gc.rotateX(Math.PI / 2);   // y de 0 à -1,15
+    const coque = new T.Mesh(gc, mCoque); coque.position.y = 0.95; coque.scale.set(1, 1, 1); g.add(coque);
+    const gl = new T.ExtrudeGeometry(sh, { depth: 0.14, bevelEnabled: false }); gl.rotateX(Math.PI / 2);
+    const liston = new T.Mesh(gl, new T.MeshStandardMaterial({ color: CP.comiteListon, roughness: 0.4 })); liston.position.y = 1.02; liston.scale.set(1.03, 1, 1.01); g.add(liston);
+    const gp = new T.ShapeGeometry(sh); gp.rotateX(Math.PI / 2);
+    const pont = new T.Mesh(gp, new T.MeshStandardMaterial({ color: CP.comitePont, roughness: 0.8, side: T.DoubleSide })); pont.position.y = 0.96; pont.scale.set(0.96, 1, 0.97); g.add(pont);
+    // timonerie : caisson, bandeau vitré tout autour, toit débordant, antenne et radar
+    const mCab = new T.MeshStandardMaterial({ color: CP.comiteCabine, roughness: 0.5 });
+    const cab = new T.Mesh(new T.BoxGeometry(2.0, 1.35, 2.7), mCab); cab.position.set(0, 1.65, -0.9); g.add(cab);
+    const vitre = new T.Mesh(new T.BoxGeometry(2.03, 0.5, 2.73), new T.MeshStandardMaterial({ color: CP.comiteVitre, roughness: 0.15, metalness: 0.3 })); vitre.position.set(0, 1.95, -0.9); g.add(vitre);
+    const toit = new T.Mesh(new T.BoxGeometry(2.3, 0.1, 3.1), mCoque); toit.position.set(0, 2.38, -0.85); g.add(toit);
+    const ant = new T.Mesh(new T.CylinderGeometry(0.015, 0.02, 2.2, 5), R.wMat); ant.position.set(0.8, 3.5, -0.2); ant.rotation.x = 0.15; g.add(ant);
+    const radar = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.12, 14), mCoque); radar.position.set(-0.5, 2.5, -1.3); g.add(radar);
+    // rambarde : chandeliers + filière (lignes)
+    const mR = new T.LineBasicMaterial({ color: CP.comiteRambarde }), pts = [];
+    const bord = [[1.33, 3.9], [1.42, 1.5], [1.3, -1.5], [0.92, -3.3], [0.4, -4.5]];
+    for (const sx of [-1, 1]) for (let i = 0; i < bord.length - 1; i++) {
+      const [x0, z0] = bord[i], [x1, z1] = bord[i + 1];
+      pts.push(new T.Vector3(sx * x0, 1.75, z0), new T.Vector3(sx * x1, 1.75, z1), new T.Vector3(sx * x0, 0.96, z0), new T.Vector3(sx * x0, 1.75, z0));
+    }
+    pts.push(new T.Vector3(-1.33, 1.75, 3.9), new T.Vector3(-0.5, 1.75, 4.1), new T.Vector3(0.5, 1.75, 4.1), new T.Vector3(1.33, 1.75, 3.9));
+    g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), mR));
+    // mât de pavillons et vergue
+    const mat = new T.Mesh(new T.CylinderGeometry(0.045, 0.06, 5.4, 8), R.wMat); mat.position.set(0, 3.65, 1.5); g.add(mat);
+    const verg = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 1.6, 6), R.wMat); verg.rotation.z = Math.PI / 2; verg.position.set(0, 5.9, 1.5); g.add(verg);
+    g.userData.drisse = [];
+    for (let i = 0; i < 5; i++) {
+      const f = pavillon("classe", 1.2, 0.8); f.userData.yHaut = 5.6 - i * 0.88; f.position.set(0.05, f.userData.yHaut, 1.5); f.visible = false; g.add(f); g.userData.drisse.push(f);
+    }
+    const o = pavillon("orange", 0.9, 0.6); o.position.set(-1.25, 2.3, 3.7); g.add(o); g.userData.orange = o;
+    const mo = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 1.6, 6), R.wMat); mo.position.set(-1.25, 1.8, 3.7); g.add(mo);
+    // l'équipage
+    const V = CP.comiteVestes || ["#D63A2A", "#1D3F73", "#F2B705"];
+    const hisseur = personne(V[0]); hisseur.position.set(0.55, 0.96, 1.9); hisseur.rotation.y = 0.94; g.add(hisseur);
+    const chrono = personne(V[1]); chrono.position.set(0.7, 0.96, 3.3); g.add(chrono);
+    const sono = personne(V[2]); sono.position.set(-0.6, 0.96, 0.75); sono.rotation.y = Math.PI; g.add(sono);
+    g.userData.equipage = { hisseur, chrono, sono };
     g.traverse(q => { if (q.isMesh) q.castShadow = true; });
     return g;
+  }
+  // Animation du comité : pavillons qui montent ou descendent à la drisse, bras du hisseur, jumelles, signal
+  function animerComite(b, liste, t) {
+    const E = b.userData.equipage, cle = liste.join(",");
+    if (b.userData.cleP !== cle) { if (b.userData.cleP != null) b.userData.tChange = t; b.userData.cleP = cle; }
+    const dtc = b.userData.tChange != null ? t - b.userData.tChange : 99;
+    b.userData.drisse.forEach((f, i) => {
+      let k = liste[i]; if (k === "classe") k = R.classe || "classe6";
+      const ud = f.userData;
+      if (k && (ud.k !== k || ud.sens === -1)) {   // nouveau pavillon : il part du pont et monte (1,2 s)
+        if (ud.k !== k) f.material.map = texPav(k);
+        ud.k = k; ud.t0 = b.userData.tChange != null ? t : -99; ud.sens = 1;
+      } else if (!k && ud.k) { if (ud.sens !== -1) { ud.sens = -1; ud.t0 = t; } }
+      const u = S.clamp((t - (ud.t0 || -99)) / 1.2, 0, 1), e = u * u * (3 - 2 * u);
+      if (ud.sens === -1) { f.position.y = ud.yHaut - (ud.yHaut - 1.4) * e; if (u >= 1) { ud.k = null; f.visible = false; } else f.visible = true; }
+      else if (ud.k) { f.visible = true; f.position.y = 1.4 + (ud.yHaut - 1.4) * e; }
+    });
+    if (!E) return;
+    // hisseur : tire sur la drisse pendant 1,5 s après un changement
+    const tire = dtc < 1.6 ? Math.abs(Math.sin(dtc * 7)) : 0;
+    E.hisseur.userData.bras[0].rotation.x = 2.6 - tire * 0.9; E.hisseur.userData.bras[1].rotation.x = 2.2 + tire * 0.7;
+    // chronométreur : jumelles levées 4 s sur 10, regard sur la ligne
+    const jum = ((t + 3) % 10) < 4 ? 1 : 0, cj = E.chrono.userData;
+    cj.j = (cj.j || 0) + (jum - (cj.j || 0)) * 0.08;
+    cj.bras[0].rotation.x = cj.j * 2.3; cj.bras[1].rotation.x = cj.j * 2.3; cj.bras[0].rotation.z = -0.12 - cj.j * 0.35; cj.bras[1].rotation.z = 0.12 + cj.j * 0.35;
+    E.chrono.rotation.y = (cj.vise != null ? cj.vise : 0) + Math.sin(t * 0.3) * 0.15;
+    // signal : bras levé (corne) au changement, sinon petit balancement
+    const lev = dtc < 2.5 ? 1 : 0, sd = E.sono.userData; sd.l = (sd.l || 0) + (lev - (sd.l || 0)) * 0.15;
+    sd.bras[1].rotation.x = sd.l * 2.9; sd.bras[0].rotation.x = Math.sin(t * 0.8) * 0.1;
+    E.sono.position.x = -0.6 + Math.sin(t * 0.21) * 0.08;
   }
   // Bouées gonflables (Charles : grosses, colorées, visibles de loin même dans les vagues)
   function boueeParcours(type, id) {
@@ -715,7 +798,12 @@
       const bat = m.type === "comite" || m.type === "arrivee";
       const o = bat ? bateauComite() : boueeParcours(m.type, id);
       o.position.set(m.x, 0, m.z);
-      if (bat) o.rotation.y = Math.atan2(C.u.x, C.u.z);   // étrave face au vent
+      if (bat) {
+        o.rotation.y = Math.atan2(C.u.x, C.u.z);   // étrave face au vent
+        // le chronométreur regarde l'autre bout de la ligne (viseur, ou la bouée d'arrivée)
+        const vis = m.type === "comite" ? C.mk.V : C.mk.A2, E = o.userData.equipage;
+        if (vis && E) { const dx = vis.x - m.x, dz = vis.z - m.z; E.chrono.userData.vise = Math.atan2(-dx, -dz) - o.rotation.y; }
+      }
       o.userData.x = m.x; o.userData.z = m.z; o.userData.id = id; o.userData.type = m.type;
       G.add(o); R.bouees.push(o);
       if (!bat) { const a = new T.Mesh(new T.RingGeometry(0.75, 2.1, 40, 1), new T.MeshBasicMaterial({ map: texAnneauEcume(), transparent: true, depthWrite: false, opacity: 0.4, color: ILCA.couleursParcours.ecumeBouee || 0xffffff }));
@@ -766,7 +854,7 @@
       fl.forEach(f => { if (f) { f.rotation.y = rot; onduler(f, t, 6 + w.force * 0.3, 0.03 + 0.006 * w.force); } });
       if (b.userData.drisse) {
         const liste = b.userData.type === "arrivee" ? (C.etat !== "procedure" ? ["bleu"] : []) : C.pavillons.filter(k => k !== "bleu" || C.etat === "fini");
-        b.userData.drisse.forEach((f, i) => { let k = liste[i]; if (k === "classe") k = R.classe || "classe6"; f.visible = !!k; if (k && f.material.map !== texPav(k)) f.material.map = texPav(k); });
+        animerComite(b, liste, t);
       }
     }
     const cb = ILCA.course.cible(C, P), leg = C.legs[P.i], sb = opts.bateau || { x: 0, z: 0 };
@@ -1761,8 +1849,10 @@
     x.fillStyle = CJ.pavillonJury; x.fillRect(0, 0, 128, 80); x.fillStyle = CJ.texteJury; x.font = "bold 40px Arial"; x.textAlign = "center"; x.fillText("JURY", 64, 54);
     const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return (texJury.t = t);
   }
-  function construireSemi() {
-    const CJ = ILCA.couleursJury, root = new T.Group(); root.rotation.order = "YXZ";
+  // o (bateaux à moteur qui passent, Charles) : { couleurs, sansJury, cabine, echelle }
+  function construireSemi(o) {
+    o = o || {};
+    const CJ = Object.assign({}, ILCA.couleursJury, o.couleurs || {}), root = new T.Group(); root.rotation.order = "YXZ";
     const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.55 });
     const coqueM = new T.MeshStandardMaterial({ color: CJ.coque, roughness: 0.3 }), boudinM = new T.MeshStandardMaterial({ color: CJ.boudin, roughness: 0.75 });
     const pontM = M(CJ.pont), consM = new T.MeshStandardMaterial({ color: CJ.console, roughness: 0.35 }), motM = new T.MeshStandardMaterial({ color: CJ.moteur, roughness: 0.35, metalness: 0.2 });
@@ -1808,7 +1898,12 @@
       return g;
     };
     const pilote = perso(CJ.pilote); pilote.position.set(-0.1, 0.5, 0.72); root.add(pilote);
-    const juge = perso(CJ.juge); juge.position.set(0.25, 0.5, -0.75); root.add(juge);
+    const juge = perso(CJ.juge); juge.position.set(0.25, 0.5, -0.75); if (!o.sansJury) root.add(juge);
+    if (o.cabine) {   // vedette / bateau de pêche : timonerie sur la console
+      const cab = new T.Mesh(new T.BoxGeometry(1.5, 1.1, 1.6), M(CJ.cabine || CJ.console)); cab.position.set(0, 1.25, 0.1); root.add(cab);
+      const vit = new T.Mesh(new T.BoxGeometry(1.52, 0.4, 1.62), new T.MeshStandardMaterial({ color: CJ.vitre, roughness: 0.15 })); vit.position.set(0, 1.5, 0.1); root.add(vit);
+      const toit = new T.Mesh(new T.BoxGeometry(1.7, 0.08, 1.9), M(CJ.coque)); toit.position.set(0, 1.84, 0.15); root.add(toit);
+    }
     const bras = new T.Group(); bras.position.set(0.2, 1.3, 0); juge.add(bras);
     const brasM = new T.Mesh(new T.CylinderGeometry(0.045, 0.04, 0.6, 6), M(CJ.juge)); brasM.position.y = 0.3; bras.add(brasM);
     const hampe = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.9, 5), R.wMat); hampe.position.y = 0.8; bras.add(hampe);
@@ -1818,7 +1913,9 @@
     const mat = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 1.6, 6), R.wMat); mat.position.set(0, 1.5, 2.55); root.add(mat);
     const geo = new T.PlaneGeometry(0.75, 0.47, 6, 1); geo.translate(0.375, 0, 0);
     const pj = new T.Mesh(geo, new T.MeshBasicMaterial({ map: texJury(), side: T.DoubleSide })); pj.userData.base = geo.attributes.position.array.slice(); pj.userData.w = 0.75;
-    pj.position.set(0, 2.05, 2.55); root.add(pj);
+    pj.position.set(0, 2.05, 2.55); if (!o.sansJury) root.add(pj);
+    if (o.sansJury) root.remove(mat);
+    if (o.echelle) root.scale.setScalar(o.echelle);
     root.traverse(q => { if (q.isMesh && q.castShadow !== true && !q.material.transparent) q.castShadow = true; });
     R.scene.add(root);
     const S = { root, M: { torse: pilote }, bobY: 0, volant, manette, moteurs, helices, bras, drapR, drapV, pj, semi: true, rotH: 0, tDrap: -9, coulDrap: 0, tGerbe: 0 };
@@ -1830,7 +1927,7 @@
     const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: col, side: T.DoubleSide })); m.userData.base = g.attributes.position.array.slice(); m.userData.w = 0.6; m.visible = false; return m;
   }
   R.semis = [];
-  R.ajouterSemi = function () { const V = construireSemi(); R.semis.push(V); return V; };
+  R.ajouterSemi = function (o) { const V = construireSemi(o); R.semis.push(V); return V; };
   R.retirerSemi = function (V) { R.scene.remove(V.root); R.semis = R.semis.filter(x => x !== V); };
   R.viderSemis = function () { [...R.semis].forEach(R.retirerSemi); };
   // drapeau levé par le juge : 1 = rouge, 2 = vert (quelques secondes)

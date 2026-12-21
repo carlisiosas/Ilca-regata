@@ -111,7 +111,9 @@
     repere: "#E4570B",       // anneau et flèche au-dessus de la prochaine marque
     ligneDepart: "#FFFFFF",
     ligneArrivee: "#6FB6FF",
-    comiteCoque: "#F2F2F0", comiteListon: "#1D3F73", comiteCabine: "#DFE5EA", comiteVitre: "#223344"
+    comiteCoque: "#F2F2F0", comiteListon: "#1D3F73", comiteCabine: "#DFE5EA", comiteVitre: "#223344",
+    comitePont: "#C9CDC8", comiteRambarde: "#B8C0C6",
+    comiteVestes: ["#D63A2A", "#1D3F73", "#F2B705"], comitePeau: "#E0B48F", comitePantalon: "#2B2F36", comiteCasquette: "#F4F4F4"
   };
 
   // Semi-rigide du jury

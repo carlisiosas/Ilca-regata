@@ -180,6 +180,26 @@ ILCA.physique = {
 };
 
 // Volumes des sons d'eau (0 = coupé). Charles 20/12 : le son de l'eau était horrible → doux et bas.
+// Bateaux à moteur qui passent (Charles : rares, types selon le spot ; leur sillage secoue le bateau, sans le ralentir)
+ILCA.decorMoteurs = {
+  intervalle: 210,          // s : temps moyen entre deux passages (un seul à la fois)
+  premier: [40, 120],       // s : premier passage possible après le début
+  ecart: [70, 240],         // m : distance de passage au joueur (jamais plus près)
+  longueur: 1500,           // m : longueur de la traversée
+  clapot: { force: 0.32, coups: 3, ecart: 0.7, portee: 140 },   // secousses au passage du sillage (choc 0..1), portée max (m)
+  types: {
+    semi: { gaz: 0.45, echelle: 1, sansJury: true, couleurs: { coque: "#F2F2F0", boudin: "#2B2F36", pilote: "#2B2F36" } },
+    vedette: { gaz: 0.34, echelle: 1.45, sansJury: true, cabine: true, couleurs: { coque: "#F4F4F2", boudin: "#1D3F73", pilote: "#C8102E", cabine: "#E8ECEF" } },
+    peche: { gaz: 0.27, echelle: 1.7, sansJury: true, cabine: true, couleurs: { coque: "#B3261E", boudin: "#1E2A38", pilote: "#F2B705", cabine: "#F1EFEA", pont: "#3A4048" } },
+    pilote: { gaz: 0.42, echelle: 1.5, sansJury: true, cabine: true, couleurs: { coque: "#1E2A38", boudin: "#E3262F", pilote: "#F2B705", cabine: "#F2F2F0" } }
+  },
+  // par spot (sinon "semi")
+  parLieu: {
+    "le-havre": ["pilote", "vedette", "peche"], garda: ["semi", "vedette"], marseille: ["semi", "vedette", "peche"], quiberon: ["peche", "semi", "vedette"],
+    hyeres: ["semi", "vedette"], carnac: ["peche", "semi"], "la-rochelle": ["vedette", "peche", "semi"], brest: ["peche", "pilote", "vedette"],
+    palma: ["semi", "vedette"], kiel: ["vedette", "pilote", "semi"], weymouth: ["semi", "peche", "vedette"]
+  }
+};
 ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35, port: 0.5, vhf: 0.25 };   // port : ambiance des menus (clapot, drisses, mouettes)
 // Modes drôles (Charles 20/12) :
 // chat et souris : la souris gagne si elle tient `duree` s ; le chat attrape à moins de `rayonPrise` m ;

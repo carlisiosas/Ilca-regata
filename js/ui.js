@@ -510,7 +510,7 @@
   const profilServeur = p => ({ numero: p.numero, nation: p.nation, gilet: p.gilet, poids: p.poids, serie: p.serie });
   function syncCompte() {   // après un changement de profil : on l'envoie au serveur (sans bloquer)
     const p = ST.profil; if (!p.compte || !urlCompte()) return;
-    appelCompte({ a: "maj", code: p.compte.code, nom: p.nom, profil: profilServeur(p) }).then(r => { p.compte.nom = r.nom; ST.sauver(); }).catch(e => Pt.toast(e.message));
+    appelCompte({ a: "maj", ancien: p.compte.nom, code: p.compte.code, nom: p.nom, profil: profilServeur(p) }).then(r => { p.compte.nom = r.nom; ST.sauver(); }).catch(e => Pt.toast(e.message));
   }
   function premierLancement() {
     const p = ST.profil;
@@ -518,28 +518,30 @@
     let mode = "nouveau";
     const vue = v => { $("bvChoix").hidden = v !== "choix"; $("bvForm").hidden = v !== "form"; $("bvFin").hidden = v !== "fin"; };
     vue("choix"); montrer("m_bienv");
-    const form = m => { mode = m; $("bvMsg").textContent = ""; $("bvNom").value = ""; $("bvCode").value = ""; $("bvCode").hidden = m !== "compte"; $("bvNom").placeholder = T("Ton pseudo"); $("bvCode").placeholder = T("Code secret"); vue("form"); setTimeout(() => $("bvNom").focus(), 50); };
+    const form = m => { mode = m; $("bvMsg").textContent = ""; $("bvNom").value = ""; $("bvCode").value = ""; $("bvCode").hidden = false; $("bvNom").placeholder = T("Ton pseudo"); $("bvCode").placeholder = T(m === "compte" ? "Ton code à 4 chiffres" : "Choisis un code à 4 chiffres (facultatif)"); vue("form"); setTimeout(() => $("bvNom").focus(), 50); };
     $("bvNouveau").onclick = () => form("nouveau");
     $("bvCompte").onclick = () => form("compte");
     $("bvRetour").onclick = () => vue("choix");
     const fini = () => { accueil(); };
     $("bvFinOk").onclick = fini;
     $("bvOk").onclick = async () => {
-      const nom = $("bvNom").value.trim().slice(0, 16), code = $("bvCode").value.trim().toUpperCase();
+      const nom = $("bvNom").value.trim().slice(0, 16), code = $("bvCode").value.trim();
       if (nom.length < 2) { $("bvMsg").textContent = T("Choisis ton pseudo."); $("bvNom").focus(); return; }
       $("bvOk").disabled = true; $("bvMsg").textContent = "";
       try {
         if (mode === "compte") {
-          if (code.length < 6) { $("bvMsg").textContent = T("Le code a 6 caractères."); return; }
+          if (!/^\d{4}$/.test(code)) { $("bvMsg").textContent = T("Le code a 4 chiffres."); return; }
           const r = await appelCompte({ a: "ouvrir", nom, code });
           Object.assign(p, r.profil || {}, { nom: r.nom, pseudoChoisi: true, compte: { nom: r.nom, code } }); ST.sauver(); vitrine(); fini();
         } else {
+          if (code && !/^\d{4}$/.test(code)) { $("bvMsg").textContent = T("Le code a 4 chiffres."); return; }
           p.nom = nom; p.pseudoChoisi = true; ST.sauver();
-          // compte créé sur le serveur s'il répond ; sinon on joue en invité, rien ne bloque
-          let r = null; try { r = await appelCompte({ a: "creer", nom, profil: profilServeur(p) }); } catch (e) {
+          // code choisi : compte créé sur le serveur s'il répond ; sans code (ou serveur absent) on joue en invité, rien ne bloque
+          let r = null; if (code) try { r = await appelCompte({ a: "creer", nom, code, profil: profilServeur(p) }); } catch (e) {
             if (/pris/.test(e.message)) { p.pseudoChoisi = false; p.nom = "Moi"; ST.sauver(); $("bvMsg").textContent = e.message; return; }
           }
-          if (r) { p.compte = { nom: r.nom, code: r.code }; ST.sauver(); $("bvCodeAff").textContent = r.code; vue("fin"); } else fini();
+          if (r) { p.compte = { nom: r.nom, code }; ST.sauver(); Pt.toast(T("Compte créé")); }
+          fini();
         }
       } catch (e) { $("bvMsg").textContent = e.message; }
       finally { $("bvOk").disabled = false; }
@@ -559,7 +561,17 @@
     const pal = $("f_gilet"); pal.innerHTML = "";
     ST.GILETS.forEach(c => { const b = document.createElement("button"); b.style.background = c; b.classList.toggle("on", c === p.gilet); b.onclick = () => { p.gilet = c; pal.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); }; pal.appendChild(b); });
     $("f_poids").oninput = e => { $("o_poids").textContent = e.target.value + " kg"; };
-    $("profCompte").innerHTML = p.compte ? T("Ton code secret") + " : <b class='code'>" + p.compte.code + "</b> · " + T("avec ton pseudo, il te permet de retrouver ton profil sur un autre appareil.") : T("Profil invité : il reste sur cet appareil.");
+    $("profCompte").innerHTML = p.compte ? T("Ton code") + " : <b class='code'>" + p.compte.code + "</b> · " + T("avec ton pseudo, il te permet de retrouver ton profil sur un autre appareil.")
+      : T("Profil invité : il reste sur cet appareil.") + " " + T("Choisis un code à 4 chiffres pour le retrouver sur un autre appareil.") + `<span class="row"><input id="profCode" inputmode="numeric" maxlength="4" pattern="[0-9]*" placeholder="1234" style="width:90px"> <button id="bProfCompte">${T("Créer mon compte")}</button></span>`;
+    if (!p.compte) {
+      $("profCode").addEventListener("keydown", e => e.stopPropagation());
+      $("bProfCompte").onclick = async () => {
+        const code = $("profCode").value.trim();
+        if (!/^\d{4}$/.test(code)) { Pt.toast(T("Le code a 4 chiffres.")); return; }
+        try { const r = await appelCompte({ a: "creer", nom: p.nom, code, profil: profilServeur(p) }); p.compte = { nom: r.nom, code }; ST.sauver(); Pt.toast(T("Compte créé")); profil(); }
+        catch (e) { Pt.toast(e.message); }
+      };
+    }
     const h = ST.historique.slice(0, 12);
     classementCopains(true); collection();
     $("histo").innerHTML = h.length ? "<table class='tl'>" + h.map(r => `<tr><td>${new Date(r.d).toLocaleDateString()}</td><td>${T(TITRES[r.mode] || r.mode)}</td><td>${(ILCA.lieux[r.lieu] || {}).nom || r.lieu}</td><td>${r.code || (r.place + " / " + r.n)}</td></tr>`).join("") + "</table>" : "<p class='small'>" + T("Aucune course pour l'instant.") + "</p>";

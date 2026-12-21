@@ -503,9 +503,9 @@ async function chercherDeezer(req, res) {
 // Fichier JSON dans le volume Railway (RAILWAY_VOLUME_MOUNT_PATH) s'il existe, sinon serveur/donnees (effacé à chaque mise à jour).
 const DOSSIER_DONNEES = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DONNEES || path.join(__dirname, "donnees");
 const FICHIER_COMPTES = path.join(DOSSIER_DONNEES, "comptes.json");
-let comptes = {};                  // hash du code → { nom, profil, cree, vu }
+let comptes = {};                  // pseudo en minuscules → { nom, h (hash pseudo + code), profil, cree, vu }
 try { comptes = JSON.parse(fs.readFileSync(FICHIER_COMPTES, "utf8")); } catch (e) {}
-const parNom = new Map(Object.entries(comptes).map(([h, c]) => [c.nom.toLowerCase(), h]));
+for (const k in comptes) if (!comptes[k].h) delete comptes[k];   // ancien format (code à 6 caractères donné par le serveur)
 let tSauveComptes = null;
 function sauverComptes() {
   if (tSauveComptes) return;
@@ -515,8 +515,12 @@ function sauverComptes() {
     catch (e) { log("comptes : sauvegarde impossible", e.message); }
   }, 500);
 }
-const hashCode = c => crypto.createHash("sha256").update("ilca:" + String(c).toUpperCase().trim()).digest("hex");
-function codeSecret() { const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let c; do { c = Array.from({ length: 6 }, () => A[crypto.randomInt(A.length)]).join(""); } while (comptes[hashCode(c)]); return c; }
+// code à 4 chiffres choisi par le joueur (Charles) : haché avec le pseudo, jamais gardé en clair
+const hashCode = (min, c) => crypto.createHash("sha256").update("ilca:" + min + ":" + String(c).trim()).digest("hex");
+const codeOk = c => /^\d{4}$/.test(String(c || "").trim());
+const ratesNom = new Map();        // pseudo → { n, t } : 10 mauvais codes par quart d'heure au plus (4 chiffres = 10 000 essais possibles)
+function bloque(min) { const r = ratesNom.get(min); return r && Date.now() - r.t < 15 * 60000 && r.n >= 10; }
+function rate(min) { const now = Date.now(), r = ratesNom.get(min) || { n: 0, t: now }; if (now - r.t > 15 * 60000) { r.n = 0; r.t = now; } r.n++; ratesNom.set(min, r); }
 function profilPropre(p) {
   p = p || {}; const o = {};
   if (typeof p.numero === "string") o.numero = p.numero.replace(/\D/g, "").slice(0, 6);
@@ -542,23 +546,23 @@ function routeCompte(req, res) {
     const nom = nomPropre(q.nom), min = nom.toLowerCase();
     if (q.a === "creer") {
       if (nom.length < 2) return fin(400, { erreur: "Pseudo trop court." });
-      if (parNom.has(min)) return fin(409, { erreur: "Ce pseudo est déjà pris." });
-      const code = codeSecret(), h = hashCode(code);
-      comptes[h] = { nom, profil: profilPropre(q.profil), cree: now, vu: now }; parNom.set(min, h); sauverComptes();
-      log("compte créé", nom); return fin(200, { nom, code });
+      if (!codeOk(q.code)) return fin(400, { erreur: "Le code a 4 chiffres." });
+      if (comptes[min]) return fin(409, { erreur: "Ce pseudo est déjà pris." });
+      comptes[min] = { nom, h: hashCode(min, q.code), profil: profilPropre(q.profil), cree: now, vu: now }; sauverComptes();
+      log("compte créé", nom); return fin(200, { nom });
     }
-    const h = hashCode(q.code || ""), c = comptes[h];
-    if (q.a === "ouvrir") {
-      if (!c || c.nom.toLowerCase() !== min) return fin(403, { erreur: "Pseudo ou code incorrect." });
-      c.vu = now; sauverComptes(); return fin(200, { nom: c.nom, profil: c.profil });
-    }
+    // ouvrir / maj : le compte est retrouvé par son pseudo (pour maj : le pseudo actuel du compte, « ancien »)
+    const cle = q.a === "maj" ? nomPropre(q.ancien || q.nom).toLowerCase() : min, c = comptes[cle];
+    if (bloque(cle)) return fin(429, { erreur: "Trop d'essais, réessaie dans une minute." });
+    if (!c || c.h !== hashCode(cle, q.code)) { rate(cle); return fin(403, { erreur: q.a === "maj" ? "Code incorrect." : "Pseudo ou code incorrect." }); }
+    if (q.a === "ouvrir") { c.vu = now; sauverComptes(); return fin(200, { nom: c.nom, profil: c.profil }); }
     if (q.a === "maj") {
-      if (!c) return fin(403, { erreur: "Code incorrect." });
-      if (nom && min !== c.nom.toLowerCase()) {   // changement de pseudo : il doit être libre
+      if (nom && min !== cle) {   // changement de pseudo : il doit être libre
         if (nom.length < 2) return fin(400, { erreur: "Pseudo trop court." });
-        if (parNom.has(min)) return fin(409, { erreur: "Ce pseudo est déjà pris." });
-        parNom.delete(c.nom.toLowerCase()); c.nom = nom; parNom.set(min, h);
+        if (comptes[min]) return fin(409, { erreur: "Ce pseudo est déjà pris." });
+        delete comptes[cle]; c.nom = nom; c.h = hashCode(min, q.code); comptes[min] = c;
       }
+      if (codeOk(q.nouveauCode)) c.h = hashCode(c.nom.toLowerCase(), q.nouveauCode);   // changer de code
       Object.assign(c.profil, profilPropre(q.profil)); c.vu = now; sauverComptes(); return fin(200, { nom: c.nom });
     }
     fin(400, { erreur: "action" });

@@ -465,5 +465,20 @@
     const res = {}; classement(C).forEach((P, i) => res[P.id] = { pts: i + 1 }); return res;
   }
 
-  ILCA.course = { creer, inscrire, maj, changerParcours, majBateau, cible, legNom, cote, croise, classement, points, mouiller, dansTriangle, scoreEquipes, pointsProvisoires };
+  // Course de zod (Charles 21/12) : le parcours de la régate devient un circuit de points de passage
+  // (ligne de départ, chaque bouée, chaque porte, ligne d'arrivée), rayon = demi-ligne ou demi-porte + marge.
+  function circuitZod(C) {
+    const Z = ILCA.courseZod || { rayonBouee: 30, marge: 12 }, mk = C.mk, out = [];
+    const milieu = (a, b, k) => { const A = mk[a], B = mk[b]; if (!A || !B) return null; return { x: (A.x + B.x) / 2, z: (A.z + B.z) / 2, r: Math.hypot(A.x - B.x, A.z - B.z) / 2 + Z.marge, k }; };
+    for (const L of C.legs || []) {
+      let q = null;
+      if (L.type === "depart") q = milieu("C", "V", "depart");
+      else if (L.type === "bouee" && mk[L.m]) q = { x: mk[L.m].x, z: mk[L.m].z, r: Z.rayonBouee, k: L.m };
+      else if (L.type === "porte") q = milieu(L.a, L.b, L.a + "/" + L.b);
+      else if (L.type === "arrivee") q = milieu(L.a, L.b, "arrivee");
+      if (q) out.push(q);
+    }
+    return out;
+  }
+  ILCA.course = { circuitZod, creer, inscrire, maj, changerParcours, majBateau, cible, legNom, cote, croise, classement, points, mouiller, dansTriangle, scoreEquipes, pointsProvisoires };
 })(typeof window !== "undefined" ? window : globalThis);

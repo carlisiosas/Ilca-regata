@@ -48,7 +48,7 @@ function nettoyerCfg(c) {
   o.bots = Math.max(0, Math.min(9, o.bots | 0)); o.procedure = Math.max(1, Math.min(5, +o.procedure || 3));
   o.longueur = Math.max(150, Math.min(1500, +o.longueur || 250)); o.tours = Math.max(1, Math.min(4, o.tours | 0));
   o.equipes = [0, 2, 3, 4].includes(o.equipes | 0) ? o.equipes | 0 : 0;
-  o.jeu = ["elim", "survie", "libre", "chat"].includes(o.jeu) ? o.jeu : "";   // formats drôles en multi : élimination, survie, balade libre, chat et souris
+  o.jeu = ["elim", "survie", "libre", "chat", "zod"].includes(o.jeu) ? o.jeu : "";   // formats drôles en multi : élimination, survie, balade libre, chat et souris
   if (o.jeu) o.manchesEau = 1;
   o.serie = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17", "J70", "J80"].includes(o.serie) ? o.serie : "ILCA 6";   // salon = même bateau pour tous
   o.duo = !!o.duo && !!EQUIPAGES[o.serie];   // en équipage (barreur + équipiers)
@@ -103,6 +103,9 @@ function lancer(s) {
   const graine = (Math.random() * 1e9) | 0, rnd = mulberry(graine * 7 + 3);
   const sansRegime = !lieu.regimes && !lieu.journees, impose = cfg.vent === "impose" || sansRegime;
   const vent = ILCA.vent.creer(lieu, { heure: cfg.heure, graine, journee: cfg.journee, forceImposee: impose ? cfg.force : null, dirImposee: impose ? cfg.dir : null });
+  // course de zod : tout le monde pilote son zod (garage), pas de voilier, pas de bot
+  const zodC = cfg.jeu === "zod";
+  if (zodC) for (const m of s.membres.values()) if (!m.spect) { m.jury = true; m.semi = null; }
   let coureurs = [...s.membres.values()].filter(m => !m.jury && !m.spect);
   // à deux par bateau (Charles) : les joueurs vont par paires dans l'ordre d'arrivée ; le premier barre, le second est équipier
   // (nombre impair : le dernier navigue seul, postes fusionnés)
@@ -131,8 +134,8 @@ function lancer(s) {
     for (const m of coureurs) if (!m.equipe) { m.equipe = cpt.A <= cpt.B ? "A" : "B"; cpt[m.equipe]++; }
     for (const k of ["A", "B"]) for (let i = cpt[k]; i < nEq; i++) eqBots.push(k);
   }
-  const nBots = nEq ? eqBots.length : s.prive ? cfg.bots : Math.max(0, TAILLE_RAPIDE - coureurs.length);
-  const o = ILCA.moteur.placerCourse(vent, vent.lieu || lieu, cfg, coureurs.length + nBots);
+  const nBots = zodC ? 0 : nEq ? eqBots.length : s.prive ? cfg.bots : Math.max(0, TAILLE_RAPIDE - coureurs.length);
+  const o = ILCA.moteur.placerCourse(vent, vent.lieu || lieu, cfg, Math.max(zodC ? 6 : 0, coureurs.length + nBots));
   const C = ILCA.course.creer(Object.assign({}, o));
   C.elim = cfg.jeu === "elim";
   C.libre = ["survie", "libre", "chat"].includes(cfg.jeu);   // pas de parcours : on navigue autour du centre
@@ -165,6 +168,7 @@ function lancer(s) {
   if (C.libre) butsLibres(p);
   if (cfg.jeu === "survie") initSurvie(p);
   if (cfg.jeu === "chat") initChat(p);
+  if (zodC) p.zod = { circuit: ILCA.course.circuitZod(C), res: new Map([...s.membres.values()].filter(m => m.jury).map(m => [m.id, { n: 0, tFin: null, pseudo: m.pseudo }])), tPremier: null };
   s.partie = p; s.phase = "course"; s.tLancement = null;
   log("départ", s.code, coureurs.length, "joueur(s) +", nBots, "bot(s),", cfg.lieu, "vent", vent.typeVent);
   diffuser(s, infoSalon(s));
@@ -221,6 +225,7 @@ function pasPartie(s) {
   // arbitrage : incidents, réclamations, jury (humain s'il y en a un de connecté, sinon automatique)
   if (p.surv) majSurvie(s);
   if (p.chat) majChat(s);
+  if (p.zod) majCourseZod(s);
   if (C.etat !== "procedure" && !C.libre) for (const inc of ILCA.regles.majArbitre(p.A, p.etats, C, b0.dir, p.t)) traiterIncident(s, inc);
   majJury(s);
   p.t += dt; p.n++;
@@ -228,7 +233,32 @@ function pasPartie(s) {
     j: [...s.membres.values()].filter(m => m.jury && m.semi && m.ws).map(m => [m.id].concat(m.semi)) });   // semi-rigides du jury
   if (p.n % 10 === 0) diffuser(s, { t: "fiches", f: [...p.bateaux.values()].map(b => [b.id, b.P.statut, b.P.i, b.P.penalite, b.P.arriveeT, b.P.ocs && !b.P.retourFait ? 1 : 0, b.P.dsq ? 1 : 0, r1(b.P.progres || 0)]), premierT: C.premierT });
   if (p.n % 40 === 0) diffuser(s, { t: "vent", e: vent.exporter() });
-  if (C.etat === "fini" && !p.fini) finPartie(s);
+  if (C.etat === "fini" && !p.fini && !p.zod) finPartie(s);
+}
+// Course de zod : le serveur suit les points de passage à partir des positions envoyées (message "semi"), à partir du coup de canon
+function majCourseZod(s) {
+  const p = s.partie, Z = p.zod, CZ = ILCA.courseZod || {}, N = Z.circuit.length;
+  if (p.fini || p.C.t < 0) { if (p.n % 10 === 0) diffuser(s, { t: "zods", r: zodsEtat(Z) }); return; }
+  for (const [id, r] of Z.res) {
+    const m = s.membres.get(id); if (r.tFin != null || !m || !m.semi) continue;
+    const q = Z.circuit[r.n]; if (!q) continue;
+    if (Math.hypot(m.semi[0] - q.x, m.semi[1] - q.z) < q.r) {
+      r.n++;
+      if (r.n >= N) { r.tFin = p.C.t; if (Z.tPremier == null) Z.tPremier = p.C.t; envoyer(m, { t: "evt", k: "info", txt: "Arrivée : " + r.tFin.toFixed(1) + " s", moi: true }); }
+    }
+  }
+  if (p.n % 10 === 0) diffuser(s, { t: "zods", r: zodsEtat(Z) });
+  const tous = [...Z.res.values()].every(r => r.tFin != null);
+  if (tous || (Z.tPremier != null && p.C.t - Z.tPremier > (CZ.delaiFin || 45)) || p.C.t > (CZ.dureeMax || 480)) finCourseZod(s);
+}
+function zodsEtat(Z) { return [...Z.res.entries()].map(([id, r]) => [id, r.n, r.tFin]); }
+function finCourseZod(s) {
+  const p = s.partie; p.fini = true;
+  const L = [...p.zod.res.entries()].map(([id, r]) => ({ id, nom: r.pseudo, n: r.n, tFin: r.tFin }))
+    .sort((a, b) => (a.tFin != null ? 0 : 1) - (b.tFin != null ? 0 : 1) || (a.tFin || 0) - (b.tFin || 0) || b.n - a.n);
+  diffuser(s, { t: "resultats", zod: true, lignes: L.map((l, i) => ({ id: l.id, nom: l.nom, statut: l.tFin != null ? "arrive" : "DNF", arriveeT: l.tFin, n: l.n, pts: { place: i + 1, pts: i + 1 } })), total: p.zod.circuit.length, jury: [], flotte: p.flotte });
+  s.serie = null; s.phase = "fini"; log("course de zod finie", s.code);
+  diffuser(s, infoSalon(s));
 }
 // Survie (Charles) : le vent monte de 1 nd toutes les 20 s ; dessaler ou sortir de la zone = éliminé ; le dernier debout gagne.
 // Réglages : ILCA.modesFun.survie (data/physique.js), mêmes que le solo.
@@ -479,7 +509,7 @@ function recevoir(m, msg) {
       if (h && (m.actions || []).includes(msg.k)) envoyer(h, { t: "equipier", k: msg.k, v: msg.v, de: m.id });
       break;
     }
-    case "finirTest": if (process.env.ILCA_TEST && p && !p.fini) finPartie(s); break;   // tests automatiques seulement
+    case "finirTest": if (process.env.ILCA_TEST && p && !p.fini) { if (p.zod) finCourseZod(s); else finPartie(s); } break;   // tests automatiques seulement
     case "testCourse": if (process.env.ILCA_TEST && p) { p.C.t = Math.max(p.C.t, 5); p.C.etat = "course"; if (msg.axe) { ILCA.physique.changementParcours.duree = 1; p.C.axeVent -= msg.axe; } for (const [id, i] of Object.entries(msg.i || {})) { const b = p.bateaux.get(id === "moi" ? m.id : id); if (b) b.P.i = i; }
       if (msg.pt != null) p.t = +msg.pt; for (const [id, xz] of Object.entries(msg.pos || {})) { const b = p.bateaux.get(id); if (b) { b.s.x = xz[0]; b.s.z = xz[1]; } } for (const id of msg.chav || []) { const b = p.bateaux.get(id); if (b) b.s.chavire = 1; } } break;
     case "quitter": sortir(m); envoyer(m, { t: "sorti" }); break;

@@ -79,8 +79,16 @@
       const mc = j.C ? j.C.mk.C : { x: x0, z: z0 }, pp = j.C ? j.C.p : { x: -u.z, z: u.x };
       let xs = mc.x - u.x * 40 - pp.x * 15, zs = mc.z - u.z * 40 - pp.z * 15;
       if (!estEau(xs, zs)) { xs = x0; zs = z0; }
+      if (j.cfg.jeu === "zod" && j.C && j.net) {   // course de zod : grille derrière la ligne, dans l'ordre du salon
+        const N = ILCA.reseau, ids = ((N && N.salon && N.salon.joueurs) || []).filter(x => x.jury).map(x => x.id), k = Math.max(0, ids.indexOf(j.net.toi));
+        const A = j.C.mk.C, B = j.C.mk.V, nL = j.C.nL, f = (k + 1) / (ids.length + 1);
+        xs = B.x + (A.x - B.x) * f - nL.x * 30; zs = B.z + (A.z - B.z) * f - nL.z * 30;
+        if (!estEau(xs, zs)) { xs = x0; zs = z0; }
+        j.zodCourse = { circuit: ILCA.course.circuitZod(j.C), r: {} };
+      }
       const zc = ILCA.semirigide.normaliserZod(ST.zod);   // mon zod du garage
-      j.semi = { Z: ILCA.semirigide.creer({ x: xs, z: zs, cap: wdir * D2R, zod: zc }), V: R.ajouterSemi({ zod: zc }) };
+      j.semi = { Z: ILCA.semirigide.creer({ x: xs, z: zs, cap: j.zodCourse ? Math.atan2(j.C.nL.x, -j.C.nL.z) : wdir * D2R, zod: zc }), V: R.ajouterSemi({ zod: zc }) };
+      document.body.classList.toggle("zodCourse", !!j.zodCourse);
       j.gazB = j.gazT = 0; j.cible = null; placerGaz(0, 0);
     }
     j.ralenti = null; j.tRalenti = -99; if ($("ralLab")) $("ralLab").hidden = true;
@@ -1319,9 +1327,20 @@
       else if (e && m.par !== N.id) hailIn(T("Jury") + " : " + T(rouge ? "drapeau rouge pour" : "drapeau vert pour") + " " + e.numero);
     });
     N.sur("resultats", m => { if (ok()) finMulti(m); });
+    N.sur("zods", m => {   // course de zod : passages de chacun (le serveur les compte d'après les positions)
+      if (!ok() || !J.zodCourse || !Array.isArray(m.r)) return;
+      const K = J.zodCourse, avant = (K.r[N.id] || [0])[0];
+      K.r = Object.fromEntries(m.r.map(x => [x[0], [x[1] | 0, x[2]]]));
+      const apres = (K.r[N.id] || [0])[0];
+      if (apres > avant) { ILCA.son.ding(apres >= K.circuit.length ? 2 : 0); vibrer(30); if (apres >= K.circuit.length) ILCA.son.corne(1); }
+    });
   })();
   function finMulti(m) {
     const j = J; if (j.fini) return; j.fini = true; j.accel = 1;
+    if (m.zod) {   // course de zod : résultats à part (pas de voiliers), une boîte pour chaque course
+      j.zodRes = m.lignes; j.zodTotal = m.total; gagnerBoite(); ILCA.son.corne(1);
+      setTimeout(() => { if (J === j) ILCA.ui.resultats(j); }, 2500); return;
+    }
     const C = j.C, pts = {};
     for (const l of m.lignes) {
       const id = j.idLocal(l.id), e = j.parId[id]; pts[id] = l.pts;
@@ -1791,7 +1810,18 @@
   // bateau visé : le plus proche devant le semi-rigide (ou celui choisi avec la pastille, 10 s)
   function candidatsJury() { const j = J; return j.flotte.filter(e => !e.joueur && e.P && e.P.statut === "course"); }
   function majCible() {
-    const j = J, Z = j.semi.Z, en = candidatsJury();
+    const j = J, Z = j.semi.Z;
+    if (j.zodCourse) {   // course de zod : prochain point de passage, distance, place
+      const K = j.zodCourse, N = ILCA.reseau, moi = K.r[N && N.id] || [0, null], q = K.circuit[moi[0]];
+      const nom = !q ? "" : q.k === "depart" ? T("Ligne de départ") : q.k === "arrivee" ? T("Arrivée") : (q.k.includes("/") ? T("Porte") : T("Bouée")) + " " + q.k.split("/")[0].replace(/[sp]$/, "");
+      const L = Object.values(K.r).sort((a, b) => (a[1] != null ? 0 : 1) - (b[1] != null ? 0 : 1) || (a[1] || 0) - (b[1] || 0) || b[0] - a[0]);
+      const place = L.indexOf(moi) + 1;
+      const txt = moi[1] != null ? T("Arrivé") + " · " + fmtT1(moi[1]) : (q ? nom + " · " + Math.round(Math.hypot(q.x - Z.x, q.z - Z.z)) + " m · " : "") + (moi[0]) + "/" + K.circuit.length + (place ? " · " + place + (place === 1 ? T("er") : T("e")) : "");
+      if ($("jCibleT").textContent !== txt) $("jCibleT").textContent = txt;
+      R.marquerCible(q && moi[1] == null ? { x: q.x, z: q.z } : null);
+      return;
+    }
+    const en = candidatsJury();
     if (!(j.cibleMan && j.t < j.cibleManT && en.some(e => e.id === j.cible))) {
       let best = null, bs = 1e9; const fx = Math.sin(Z.cap), fz = -Math.cos(Z.cap);
       for (const e of en) { const dx = e.s.x - Z.x, dz = e.s.z - Z.z, d = Math.hypot(dx, dz); if (d > 300) continue; const sc = d * (1.6 - 0.6 * (dx * fx + dz * fz) / (d || 1)); if (sc < bs) { bs = sc; best = e.id; } }
@@ -2196,7 +2226,7 @@
     if (j.jury && j.semi) {
       semis.push(j.semi);
       R.maj(j.semi.Z, tR, dtV, { aide: ST.options.mode === "aide", vue, mer: ST.options.mer, orbite: orb, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: null, joueur: j.semi.Z, visuelCible: j.semi.V, cacherJoueur: true, camEch: 1.6, autres, semis });
-      const e = j.cible && j.parId[j.cible]; R.marquerCible(e ? e.s : null);
+      if (!j.zodCourse) { const e = j.cible && j.parId[j.cible]; R.marquerCible(e ? e.s : null); }
       for (const ev of j.semi.Z.evts) { if (ev.k === "choc" && ev.f > 3) vibrer(Math.min(80, 15 + ev.f * 8)); if (ev.k === "touche") { vibrer(120); ILCA.son.contact(0.8); }
         if (ev.k === "retournement") { toast(T("Zod retourné !")); vibrer([250, 80, 250]); ILCA.son.contact(1); } if (ev.k === "remisEndroit") toast(T("Remis à l'endroit"));
         if (ev.k === "figure") { toast(nomFigure(ev.nP, ev.nR)); vibrer([30, 40, 60]); ILCA.son.ding(Math.min(3, Math.abs(ev.nP) + Math.abs(ev.nR))); }

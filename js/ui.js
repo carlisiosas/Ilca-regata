@@ -276,12 +276,12 @@
     // modes drôles (Charles) : chat et souris, élimination (le dernier à chaque bouée sort), survie (le vent monte)
     $("blocEquipes").hidden = mode !== "regate" && mode !== "multi";
     { const el = $("p_format"), opts = [...el.options];
-      opts.forEach(o => o.hidden = (mode !== "multi" && o.value === "libre") || (mode !== "regate" && o.value === "tour"));   // balade : multi seulement (en solo : Navigation libre) ; tour des spots : solo
+      opts.forEach(o => o.hidden = (mode !== "multi" && (o.value === "libre" || o.value === "zod")) || (mode !== "regate" && o.value === "tour"));   // course de zod : multi seulement   // balade : multi seulement (en solo : Navigation libre) ; tour des spots : solo
       if (!C.format || (opts.find(o => o.value === C.format) || {}).hidden) C.format = "flotte";
       const maj = () => {
         C.equipes = /^team/.test(C.format) ? +C.format.slice(4) : 0;
         $("p_flotte").closest("label").hidden = mode === "regate" && (C.equipes > 0 || C.format === "chat");
-        $("blocManches").hidden = (mode !== "regate" && mode !== "multi") || ["chat", "survie", "libre", "tour"].includes(C.format);
+        $("blocManches").hidden = (mode !== "regate" && mode !== "multi") || ["chat", "survie", "libre", "tour", "zod"].includes(C.format);
         // Tour des spots (championnat, une manche par spot) : choisi dans le format de la Compétition
         if (mode === "regate") { $("blocChamp").hidden = C.format !== "tour"; $("blocChampType").hidden = true; }
         ST.sauver();
@@ -299,7 +299,7 @@
   $("bPartir").onclick = () => {
     const cfg = Object.assign({}, C, { mode: modePrep, serie: C.serie || ST.profil.serie });
     if (modePrep === "regate" && (C.format === "chat" || C.format === "survie")) cfg.mode = C.format;
-    if (["regate", "multi"].includes(modePrep)) { cfg.jeu = ["elim", "survie", "chat", "libre"].includes(C.format) ? C.format : ""; if (cfg.jeu) cfg.manchesEau = 1; }
+    if (["regate", "multi"].includes(modePrep)) { cfg.jeu = ["elim", "survie", "chat", "libre", "zod"].includes(C.format) ? C.format : ""; if (cfg.jeu) cfg.manchesEau = 1; }
     if (modePrep === "multi") { multi(() => ILCA.reseau.envoyer({ t: "creer", cfg: Object.assign({}, cfg, { bots: Math.max(0, Math.min(9, C.botsMulti != null ? C.botsMulti : 3)) }) })); return; }
     const tourSpots = modePrep === "regate" && C.format === "tour";
     if (tourSpots) { C.champType = "tour"; Object.assign(cfg, { mode: "champ", format: "flotte", equipes: 0, manchesEau: 1, jeu: "" }); }
@@ -674,7 +674,13 @@
   function resultats(j) {
     const C = j.C, pts = j.resultat || {}, P = j.moi.P, r = pts.moi;
     let h = "";
-    if (j.surv) {   // Survie : ordre inverse des dessalages, vent et temps tenus
+    if (j.zodRes) {   // course de zod : temps de chacun, ou nombre de passages pour ceux qui ne sont pas arrivés
+      const R = j.zodRes, N = ILCA.reseau, moiL = R.find(x => x.id === (N && N.id));
+      $("resTitre").textContent = T("Course de zod");
+      if (moiL) h += `<p><b>${moiL.pts.place === 1 && R.length > 1 ? T("Tu gagnes la course de zod !") : T("Tu finis") + " " + moiL.pts.place + (moiL.pts.place === 1 ? T("er") : T("e")) + " / " + R.length}</b></p>`;
+      h += `<table class="tl"><tr><th>#</th><th>${T("Nom")}</th><th>${T("Temps")}</th><th>${T("Passages")}</th></tr>` +
+        R.map(x => `<tr class="${moiL && x.id === moiL.id ? "moi" : ""}"><td>${x.pts.place}</td><td>${Pt.esc ? Pt.esc(x.nom) : String(x.nom).replace(/[<>&]/g, "")}</td><td>${x.arriveeT != null ? Pt.fmtT1(x.arriveeT) : "DNF"}</td><td>${x.n} / ${j.zodTotal}</td></tr>`).join("") + "</table>";
+    } else if (j.surv) {   // Survie : ordre inverse des dessalages, vent et temps tenus
       const R = j.survRes || [], m = R.find(x => x.id === "moi"), nom = id => { const e = id === "moi" ? j.moi : j.parId[id]; return e ? e.nom : id; };
       $("resTitre").textContent = T("Survie");
       if (m) h += `<p><b>${m.place === 1 && R.length > 1 ? T("Tu gagnes la Survie !") : T("Tu finis") + " " + m.place + (m.place === 1 ? T("er") : T("e")) + " / " + R.length}</b>${m.force != null ? " · " + T("tenu jusqu'à") + " " + m.force + " " + T("nds") + (m.t != null ? " (" + Pt.fmtT1(m.t) + ")" : "") : ""}</p>`;

@@ -94,3 +94,8 @@ ILCA.garageZod = {
 
 // Son du zod : V10 biturbo (Charles 21/12). volume global, sifflet et souffle des turbos, retard des turbos (s), rupteur (tr/min)
 ILCA.sonV10 = { volume: 0.2, sifflet: 0.03, souffle: 0.05, retardTurbo: 0.6, rupteur: 8000 };
+
+// Course de zod en ligne (Charles 21/12) : format « Course de zod » du salon. On passe dans chaque point du parcours
+// (rayon en m autour d'une bouée, marge en plus de la demi-ligne ou demi-porte). Fin : tous arrivés, ou delaiFin s après
+// le premier, ou dureeMax s de course.
+ILCA.courseZod = { rayonBouee: 30, marge: 12, delaiFin: 45, dureeMax: 480 };

@@ -135,6 +135,11 @@ body.sansHud #spdBox,body.sansHud #portant,body.sansHud #classt,body.sansHud #te
 #band{top:calc(100px + var(--st));left:50%;transform:translateX(-50%);max-width:min(64vw,560px);border-radius:16px;padding:8px 14px;font-size:13px;font-weight:600;text-align:center;pointer-events:none;
  background:var(--bad);color:#fff;box-shadow:0 8px 24px var(--shadow);animation:pop .5s var(--spring)}
 #band.info{background:var(--glass2);color:var(--ink);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+#tvLab{bottom:calc(52px + var(--sb));left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;letter-spacing:.04em;padding:3px 10px;border-radius:10px;background:var(--glass2);color:var(--ink);pointer-events:none}
+#ralLab{top:calc(100px + var(--st));left:50%;transform:translateX(-50%);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;padding:4px 12px;border-radius:10px;background:var(--accent,#E4570B);color:#fff;pointer-events:none}
+#comment{bottom:calc(14px + var(--sb, 0px));left:50%;transform:translateX(-50%);max-width:min(62vw,520px);font-size:13px;font-weight:600;font-style:italic;text-align:center;padding:7px 14px;border-radius:14px;background:var(--glass2);color:var(--ink);pointer-events:none}
+#comment.on{animation:comIn .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes comIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 #toast{top:27%;left:50%;transform:translateX(-50%);font-size:20px;font-weight:700;padding:10px 20px;border-radius:24px;background:var(--glass2);color:var(--ink);
  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:0 10px 30px var(--shadow);opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
 #toast:empty{display:none}
@@ -503,6 +508,9 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <div class="hud" id="toast"></div>
   <div class="hud jeu" id="contactFx" hidden data-t="CONTACT">CONTACT</div>
   <div class="hud jeu" id="band" hidden></div>
+  <div class="hud jeu" id="tvLab" hidden></div>
+  <div class="hud jeu" id="ralLab" hidden></div>
+  <div class="hud jeu" id="comment" hidden></div>
   <div class="hud jeu" id="entracte" hidden><div id="entT"></div><div id="entC"></div><table id="entTab"></table></div>
   <div class="hud jeu" id="hailIn" hidden></div>
   <div class="hud v" id="rep" hidden>
@@ -525,7 +533,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.37</small></h1>
+      <h1>Régate ILCA<small>v1.38</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -623,6 +631,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <label class="c"><input type="checkbox" id="o_son"> <span data-t="Son">Son</span></label>
       <label class="c"><input type="checkbox" id="o_vib"> <span data-t="Vibrations (téléphone)">Vibrations (téléphone)</span></label>
       <label class="c"><input type="checkbox" id="o_classt"> <span data-t="Classement en direct">Classement en direct</span></label>
+      <label class="c"><input type="checkbox" id="o_comment"> <span data-t="Commentateur (voix et texte)">Commentateur (voix et texte)</span></label>
       <label class="c"><input type="checkbox" id="o_vhf"> <span data-t="Annonces VHF du comité (voix)">Annonces VHF du comité (voix)</span></label>
       <label class="c"><input type="checkbox" id="o_sansHud"> <span data-t="Sans affichage (compas et penons seulement)">Sans affichage (compas et penons seulement)</span></label>
       <label class="c"><input type="checkbox" id="o_calib"> <span data-t="Données de calibrage à l'écran">Données de calibrage à l'écran</span></label>
@@ -742,6 +751,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="data/qualite.js"></script>
 <script src="data/semirigide.js"></script>
 <script src="data/sono.js"></script>
+<script src="data/commentateur.js"></script>
 <script src="data/reseau.js"></script>
 <script src="data/relief-garda.js"></script>
 <script src="data/relief-le-havre.js"></script>

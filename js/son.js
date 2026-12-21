@@ -41,7 +41,7 @@
   };
   S.couper = function (c) { S.coupe = c; if (S.master) S.master.gain.value = c ? 0 : 0.9; };
   S.maj = function (b, t) {
-    if (!S.actif || S.coupe) return;
+    if (!S.actif || S.coupe || !isFinite(b.AWS) || !isFinite(b.v)) return;   // jamais d'exception ici : elle arrêterait la boucle du jeu
     const now = S.ctx.currentTime, k = 0.08;
     const aws = b.AWS;                       // nœuds
     S.ventG.gain.setTargetAtTime(Math.min(0.5, (aws / 22) ** 2 * 0.5), now, 0.15);
@@ -122,7 +122,14 @@
   S.vhf = function (txt, langue) {
     if (!S.actif || S.coupe || !txt || !window.speechSynthesis || (ILCA.stock && ILCA.stock.options.vhf === false)) return;
     if (S.vhfFile.length > 2) S.vhfFile.shift();
-    S.vhfFile.push({ txt, langue }); if (!S.vhfEnCours) vhfSuivant();
+    S.vhfFile.push({ txt, langue, radio: true }); if (!S.vhfEnCours) vhfSuivant();
+  };
+  // commentateur : même file que la VHF (une voix à la fois), sans grésillement ; abandonné si la file est pleine
+  S.commenter = function (txt, langue, v) {
+    if (!S.actif || S.coupe || !txt || !window.speechSynthesis || (ILCA.stock && ILCA.stock.options.commentateurVoix === false)) return false;
+    if (S.vhfFile.length > 1) return false;
+    S.vhfFile.push({ txt, langue, radio: false, pitch: v && v.pitch, rate: v && v.rate }); if (!S.vhfEnCours) vhfSuivant();
+    return true;
   };
   function crepitement(d) {
     const ctx = S.ctx, sr = ctx.sampleRate, len = Math.floor(sr * d), b = ctx.createBuffer(1, len, sr), x = b.getChannelData(0);
@@ -135,12 +142,12 @@
   function vhfSuivant() {
     const a = S.vhfFile.shift(); if (!a) { S.vhfEnCours = false; return; }
     S.vhfEnCours = true;
-    try { crepitement(0.22); } catch (e) {}
+    if (a.radio) try { crepitement(0.22); } catch (e) {}
     const u = new SpeechSynthesisUtterance(a.txt);
-    u.lang = a.langue === "en" ? "en-GB" : "fr-FR"; u.rate = 1.08; u.pitch = 0.85; u.volume = 1;
-    let fini = false; const fin = () => { if (fini) return; fini = true; try { crepitement(0.12); } catch (e) {} setTimeout(vhfSuivant, 400); };
+    u.lang = a.langue === "en" ? "en-GB" : "fr-FR"; u.rate = a.rate || 1.08; u.pitch = a.pitch || 0.85; u.volume = 1;
+    let fini = false; const fin = () => { if (fini) return; fini = true; if (a.radio) try { crepitement(0.12); } catch (e) {} setTimeout(vhfSuivant, 400); };
     u.onend = fin; u.onerror = fin; setTimeout(fin, 9000);
-    setTimeout(() => { try { speechSynthesis.speak(u); } catch (e) { fin(); } }, 230);
+    setTimeout(() => { try { speechSynthesis.speak(u); } catch (e) { fin(); } }, a.radio ? 230 : 0);
   }
 
   // applaudissements à l'arrivée (Charles) : claquements de mains synthétisés une fois, rejoués ; k = 0..1 (force)

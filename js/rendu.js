@@ -2054,7 +2054,8 @@
   const VUES = [
     { nom: "Derrière", d: 6.4, h: 1.75, look: 5, lh: 1.25 },
     { nom: "À bord", bord: true },
-    { nom: "Dessus (nord en haut)", top: 32 }
+    { nom: "Dessus (nord en haut)", top: 32 },
+    { nom: "Caméra TV", tv: true, d: 6.4, h: 1.75, look: 5, lh: 1.25 }   // plans choisis par jeu.js (realisateur), sinon comme « Derrière »
   ];
   R.VUES = VUES;
   let camYaw = null, camInit = false, nImg = 0;
@@ -2227,7 +2228,7 @@
     // vue carte : bouées, comité et bateau grossis pour rester visibles
     const ech = haut ? S.clamp(Vv.top * ((opts.orbite && opts.orbite.zoom) || 1) / 70, 1, 60) : 1;
     R.bateau.root.scale.setScalar(ech); R.flotte.forEach(V => V.root.scale.setScalar(ech));
-    R.majCourse(opts.course, t, Object.assign({ bateau: opts.joueur || s, echelle: ech, tws: s.TWS }, opts));
+    R.majCourse(opts.course, t, Object.assign({}, opts, { bateau: opts.tv && opts.tv.pos ? { x: opts.tv.pos.x, z: opts.tv.pos.z } : opts.joueur || s, echelle: ech, tws: s.TWS }));   // caméra TV : bouées grossies selon la distance à la caméra
     // caméra
     const V = VUES[opts.vue] || VUES[0];
     R.bateau.M.torse.visible = true; R.flotte.forEach(F => F.M.torse.visible = true);
@@ -2248,7 +2249,9 @@
     const cx = Math.sin(camYaw), cz = -Math.cos(camYaw), c = R.cam;
     let tp, tl, roll = 0;
     c.up.set(0, 1, 0);
-    if (V.top) { const z0 = (opts.orbite && opts.orbite.zoom) || 1; tp = new T.Vector3(s.x, V.top * z0, s.z + 0.01); tl = new T.Vector3(s.x, 0, s.z); c.up.set(0, 0, -1); }
+    const TVo = V.tv && opts.tv && opts.tv.pos ? opts.tv : null;
+    if (TVo) { tp = new T.Vector3(TVo.pos.x, TVo.pos.y + (TVo.plan === "eau" ? R.surface(TVo.pos.x, TVo.pos.z, t) : 0), TVo.pos.z); tl = new T.Vector3(TVo.look.x, TVo.look.y, TVo.look.z); }
+    else if (V.top) { const z0 = (opts.orbite && opts.orbite.zoom) || 1; tp = new T.Vector3(s.x, V.top * z0, s.z + 0.01); tl = new T.Vector3(s.x, 0, s.z); c.up.set(0, 0, -1); }
     else if (V.side) {
       const wind = V.side > 0 ? 0 : Math.PI, lx = Math.sin(wind), lz = -Math.cos(wind);
       tp = new T.Vector3(s.x - lx * 7, 3, s.z - lz * 7); tl = new T.Vector3(s.x + lx * 40, 0.5, s.z + lz * 40);
@@ -2281,15 +2284,16 @@
       if (R.secousse > 0.02) { const a = R.secousse * 0.09; tp.x += (Math.random() - 0.5) * a; tp.y += (Math.random() - 0.5) * a; tp.z += (Math.random() - 0.5) * a; tl.y += (Math.random() - 0.5) * a * 0.6; }
     }
     // champ de vision qui s'ouvre avec la vitesse (sauf vues de dessus)
-    const fovV = R.fovBase + (V.bord ? 12 : 0) + (V.top ? 0 : S.clamp((s.v * (s.fV || 1) / 0.514 - 2) / 7, 0, 1) * 11 + S.clamp((s.v * (s.fV || 1) / 0.514 - 9) / 6, 0, 1) * 7);
+    const fovV = TVo ? TVo.fov : R.fovBase + (V.bord ? 12 : 0) + (V.top ? 0 : S.clamp((s.v * (s.fV || 1) / 0.514 - 2) / 7, 0, 1) * 11 + S.clamp((s.v * (s.fV || 1) / 0.514 - 9) / 6, 0, 1) * 7);
     if (Math.abs(R.cam.fov - fovV) > 0.05) { R.cam.fov += (fovV - R.cam.fov) * Math.min(1, dt * 1.5); R.cam.updateProjectionMatrix(); }
-    if (!camInit || V.top || V.bord) { camPos.copy(tp); camLook.copy(tl); camInit = true; }
+    if (TVo && TVo.coupe && Math.abs(R.cam.fov - fovV) > 0.05) { R.cam.fov = fovV; R.cam.updateProjectionMatrix(); }
+    if (!camInit || V.top || V.bord || (TVo && TVo.coupe)) { camPos.copy(tp); camLook.copy(tl); camInit = true; }
     else { camPos.lerp(tp, Math.min(1, dt * 6)); camLook.lerp(tl, Math.min(1, dt * 8)); }
     // la caméra ne passe jamais sous une vague
     if (!V.top) { const ys = R.surface(camPos.x, camPos.z, t) + (V.bord ? 0.25 : 0.6); if (camPos.y < ys) camPos.y = ys; }
     c.position.copy(camPos);
     // petite vibration continue qui grandit avec la vitesse (comme une caméra fixée sur la coque)
-    if (!V.top && !V.side && dt > 0) {
+    if (!V.top && !V.side && !TVo && dt > 0) {
       const kn2 = s.v * (s.fV || 1) / 0.514, av = S.clamp((kn2 - 2) / 8, 0, 1) * 0.022 * (0.6 + 0.4 * S.clamp((s.TWS || 0) / 18, 0, 1));
       c.position.y += av * (Math.sin(t * 23.1) * 0.6 + Math.sin(t * 37.7 + 1.3) * 0.4);
       c.position.x += av * 0.5 * Math.sin(t * 29.3 + 0.7);

@@ -139,5 +139,5 @@
     x.beginPath(); x.moveTo(0, -22); x.lineTo(0, 22); x.moveTo(-9, 10); x.lineTo(0, 22); x.lineTo(9, 10); x.stroke(); x.restore();
   }
 
-  ILCA.replay = { creer, noter, ouvrir, fermer, image, etatFantome, actif: () => !!L };
+  ILCA.replay = { creer, noter, ouvrir, fermer, image, etatFantome, interpoler, actif: () => !!L };
 })();

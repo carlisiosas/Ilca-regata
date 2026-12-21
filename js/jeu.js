@@ -77,6 +77,9 @@
       j.semi = { Z: ILCA.semirigide.creer({ x: xs, z: zs, cap: wdir * D2R }), V: R.ajouterSemi() };
       j.gaz = 0; j.cible = null; placerGaz(0);
     }
+    j.ralenti = null; j.tRalenti = -99; if ($("ralLab")) $("ralLab").hidden = true;
+    j.com = j.mode === "vitrine" || j.mode.startsWith("entr") ? null : { tDernier: -99, etat: {}, legLeader: 1, leader: null, tLeader: -99, premierFait: false };
+    j.tv = null;
     // bateaux à moteur qui passent (décor, chacun les siens en multi)
     j.moteurs = j.mode === "vitrine" || j.jury ? null : [];
     j.tMoteur = j.t + (ILCA.decorMoteurs ? ILCA.decorMoteurs.premier[0] + Math.random() * (ILCA.decorMoteurs.premier[1] - ILCA.decorMoteurs.premier[0]) : 1e9);
@@ -1367,6 +1370,148 @@
   }
   // Jury IA : le semi-rigide reste derrière le joueur (un peu sur le côté), file vers un bateau fautif qui n'a pas fait
   // son 360°, montre le drapeau rouge avec un coup de sifflet : le 360° devient obligatoire (Charles)
+  // ---------------- Commentateur (Charles : voix + texte, ton drôle) ----------------
+  function phrase(cle, v) {
+    const CM = ILCA.commentateur, L = (ST.profil.langue === "en" ? CM.en : CM.fr)[cle];
+    if (!L || !L.length) return "";
+    return L[Math.floor(Math.random() * L.length)].replace(/\{(\w)\}/g, (_, k) => v && v[k] != null ? v[k] : "");
+  }
+  function commenter(cle, v, force) {
+    const j = J; if (!j || !j.com || ST.options.commentateur === false) return;
+    const CM = ILCA.commentateur;
+    if (!force && j.t - j.com.tDernier < CM.ecartMin) return;
+    const txt = phrase(cle, v); if (!txt) return;
+    j.com.tDernier = j.t;
+    const c = $("comment"); c.textContent = txt; c.hidden = false; c.classList.remove("on"); void c.offsetWidth; c.classList.add("on");
+    clearTimeout(commenter.h); commenter.h = setTimeout(() => { c.hidden = true; }, 5200);
+    ILCA.son.commenter(txt, ST.profil.langue === "en" ? "en" : "fr", CM.voix);
+  }
+  const nomCom = e => e ? (e.joueur ? (ST.profil.nom || "toi") : (e.nom || e.numero)) : "";
+  function majCommentaire() {
+    const j = J, C = j.C; if (!j.com || !C || C.libre) return;
+    const k = j.com, en = j.flotte.filter(e => e.P);
+    for (const e of en) {
+      const s = e.s, P = e.P, st = k.etat[e.id] || (k.etat[e.id] = { chav: false, pen: P.penalite || 0, statut: P.statut });
+      if (s.chavire && !st.chav && C.etat === "course" && P.statut === "course") commenter("chavire", { n: nomCom(e) });
+      st.chav = !!s.chavire;
+      if ((P.penalite || 0) > st.pen && C.etat === "course") commenter("penalite", { n: nomCom(e) });
+      st.pen = P.penalite || 0;
+      if (P.statut !== st.statut) {
+        if (P.statut === "ELIM") commenter("elim", { n: nomCom(e) });
+        if (P.statut === "arrive" && e.joueur && !k.premierFait) { /* gagné : annoncé par "premier" */ }
+        else if (P.statut === "arrive" && e.joueur) {
+          const cl = ILCA.course.classement(C), i = cl.findIndex(q => q.id === "moi") + 1, n = cl.length;
+          commenter(i === n && n > 2 ? "moiDernier" : "moiArrive", { p: i }, true);
+        }
+        st.statut = P.statut;
+      }
+    }
+    if (C.etat !== "course") return;
+    // premier arrivé
+    if (C.premierT != null && !k.premierFait) {
+      const pr = en.find(e => e.P.statut === "arrive" && Math.abs((e.P.arriveeT || 0) - C.premierT) < 0.01) || en.filter(e => e.P.statut === "arrive").sort((a, b) => a.P.arriveeT - b.P.arriveeT)[0];
+      if (pr) { k.premierFait = true; commenter("premier", { n: nomCom(pr) }, true); }
+    }
+    const cl = ILCA.course.classement(C).filter(q => q.statut === "course"), L = cl[0] && en.find(e => e.P === cl[0]);
+    if (!L) return;
+    // le premier enroule une bouée
+    if (L.P.i > k.legLeader && L.P.i >= 2) {
+      const leg = C.legs[L.P.i - 1];
+      if (leg && (leg.type === "bouee" || leg.type === "porte")) {
+        const m = leg.type === "bouee" ? C.mk[leg.m] : C.mk[leg.a], deux = cl[1] && en.find(e => e.P === cl[1]);
+        let ec = 99; if (deux && m) ec = Math.round(Math.hypot(deux.s.x - m.x, deux.s.z - m.z) / Math.max(1.5, deux.s.v || 0));
+        const nm = leg.type === "bouee" ? (m && m.nom) || leg.m : (ST.profil.langue === "en" ? "the gate" : "porte");
+        commenter(ec < 5 ? "boueeSerre" : "bouee", { n: nomCom(L), m: nm, e: ec });
+      }
+      k.legLeader = L.P.i;
+    }
+    // changement de leader
+    if (k.leader && L.id !== k.leader && L.P.i >= 2 && j.t - k.tLeader > ILCA.commentateur.changeLeader) { commenter("tete", { n: nomCom(L) }); k.tLeader = j.t; }
+    if (L.id !== k.leader) k.leader = L.id;
+  }
+
+  // ---------------- Caméra TV (Charles : un plan toutes les 8 s) ----------------
+  function realisateur(j, dt) {
+    const C = j.C, SP = ILCA.spectacle, tv = j.tv || (j.tv = { t0: -99, plan: null });
+    const enCourse = j.flotte.filter(e => e.P && e.P.statut === "course" && e.s);
+    const cand = enCourse.length ? enCourse : j.flotte.filter(e => e.s);
+    let coupe = false;
+    if (!tv.cible || !cand.includes(tv.cible) || j.t - tv.t0 > SP.tvPlan) {
+      coupe = true; tv.t0 = j.t;
+      // qui filmer : une bagarre, le premier, toi, ou quelqu'un au hasard
+      const cl = C ? ILCA.course.classement(C).filter(q => q.statut === "course") : [];
+      const leader = cl[0] && cand.find(e => e.P === cl[0]);
+      let bag = null;
+      for (let a = 0; a < cand.length && !bag; a++) for (let b = a + 1; b < cand.length; b++) if (Math.hypot(cand[a].s.x - cand[b].s.x, cand[a].s.z - cand[b].s.z) < 22) { bag = Math.random() < 0.5 ? cand[a] : cand[b]; break; }
+      const r = Math.random(), moi = cand.find(e => e.joueur);
+      tv.cible = (r < 0.35 && bag) || (r < 0.7 && leader) || (r < 0.88 && moi) || cand[Math.floor(Math.random() * cand.length)];
+      // quel plan
+      const s = tv.cible.s, P = tv.cible.P, cb = C && P ? ILCA.course.cible(C, P) : null, dM = cb ? Math.hypot(cb.x - s.x, cb.z - s.z) : 1e9;
+      let plans = C && C.etat === "procedure" ? ["ligne", "helico", "poursuite", "eau"] : dM < 170 ? ["bouee", "bouee", "helico", "travers"] : ["helico", "poursuite", "eau", "travers"];
+      plans = plans.filter(p => p !== tv.plan || plans.length === 1);
+      tv.plan = plans[Math.floor(Math.random() * plans.length)];
+      tv.sg = Math.random() < 0.5 ? -1 : 1; tv.ang = 2.0 + Math.random() * 0.8;
+      if (tv.plan === "bouee" && cb) {   // caméra posée derrière la bouée, un peu sur le côté, qui regarde arriver le bateau
+        const dx = cb.x - s.x, dz = cb.z - s.z, d = Math.hypot(dx, dz) || 1;
+        tv.fixe = { x: cb.x + dx / d * 24 - dz / d * 9 * tv.sg, z: cb.z + dz / d * 24 + dx / d * 9 * tv.sg, y: 3.2 };
+      } else if (tv.plan === "ligne" && C) {
+        const mc = C.mk.C, lx = C.mk.V.x - mc.x, lz = C.mk.V.z - mc.z, ll = Math.hypot(lx, lz) || 1;   // au bout du comité, côté ligne, au-dessus du pont
+        tv.fixe = { x: mc.x + lx / ll * 5 - C.u.x * 2, z: mc.z + lz / ll * 5 - C.u.z * 2, y: 5.2 };
+      } else tv.fixe = null;
+      if ((tv.plan === "bouee" || tv.plan === "ligne") && !tv.fixe) tv.plan = "helico";
+    }
+    const s = tv.cible.s, fx = Math.sin(s.cap), fz = -Math.cos(s.cap), sx = Math.cos(s.cap), sz = Math.sin(s.cap), g = tv.sg;
+    let pos, look = { x: s.x, y: 1.3, z: s.z }, fov = 50;
+    if (tv.plan === "helico") {
+      tv.ang += dt * 0.05; const a = s.cap + tv.ang * g;
+      pos = { x: s.x + Math.sin(a) * 42, y: 24, z: s.z - Math.cos(a) * 42 }; look.y = 0.8; fov = 34;
+    } else if (tv.plan === "poursuite") { pos = { x: s.x - fx * 11 + sx * g * 5, y: 2.6, z: s.z - fz * 11 + sz * g * 5 }; look = { x: s.x + fx * 4, y: 1.2, z: s.z + fz * 4 }; }
+    else if (tv.plan === "travers") { pos = { x: s.x + sx * g * 15 + fx * 3, y: 1.8, z: s.z + sz * g * 15 + fz * 3 }; look.y = 1.5; fov = 42; }
+    else if (tv.plan === "eau") { pos = { x: s.x + fx * 9 + sx * g * 3, y: 0.75, z: s.z + fz * 9 + sz * g * 3 }; look.y = 1.7; fov = 56; }
+    else { pos = tv.fixe; fov = 38; }
+    return { pos, look, fov, coupe, cible: tv.cible, plan: tv.plan };
+  }
+
+  // Ralenti à la bouée (Charles : automatique en caméra TV) : on revoit les dernières secondes au ralenti,
+  // caméra posée près de la bouée, pendant que la course continue. Seulement quand on ne court plus soi-même.
+  function guetterRalenti(j, tv) {
+    const C = j.C, RL = ILCA.spectacle.ralenti, e = tv.cible, P = e && e.P;
+    if (!P) return;
+    if (tv.iPrec == null || tv.ciblePrec !== e) { tv.iPrec = P.i; tv.ciblePrec = e; return; }
+    if (P.i > tv.iPrec && !j.ralenti && (j.moi.P ? j.moi.P.statut !== "course" : true) && j.t - (j.tRalenti || -99) > RL.ecart) {
+      const leg = C.legs[P.i - 1], idx = j.flotte.indexOf(e);
+      if (leg && (leg.type === "bouee" || leg.type === "porte") && idx >= 0 && j.rec && idx < j.rec.n) {
+        const m = leg.type === "bouee" ? C.mk[leg.m] : C.mk[leg.a], dx = e.s.x - m.x, dz = e.s.z - m.z, d = Math.hypot(dx, dz) || 1, sg = Math.random() < 0.5 ? -1 : 1;
+        j.ralenti = { tDeb: j.t + RL.delai, from: j.t - RL.avant, to: j.t + RL.apres, i: idx, nom: leg.type === "bouee" ? m.nom : "porte", premier: true,
+          m: { x: m.x, z: m.z }, cam: { x: m.x - dz / d * 17 * sg + dx / d * 4, y: 2.6, z: m.z + dx / d * 17 * sg + dz / d * 4 } };
+        j.tRalenti = j.t;
+      }
+    }
+    tv.iPrec = P.i;
+  }
+  function ralentiImage(j, dtR, vue, autresVrais) {
+    const rl = j.ralenti, imgs = j.rec && j.rec.images, RL = ILCA.spectacle.ralenti;
+    if (!rl || j.t < rl.tDeb) return false;
+    if (!imgs || imgs.length < 3) { j.ralenti = null; return false; }
+    if (rl.lt == null) rl.lt = Math.max(rl.from, imgs[0].t);
+    rl.lt += dtR * RL.vitesse;
+    if (rl.lt >= rl.to || rl.lt >= imgs[imgs.length - 1].t) { j.ralenti = null; $("ralLab").hidden = true; return false; }
+    let lo = 0, hi = imgs.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (imgs[m].t <= rl.lt) lo = m; else hi = m; }
+    const a = imgs[lo], b = imgs[hi], n = Math.min(j.flotte.length, j.rec.n);
+    rl.etats = rl.etats || [];
+    for (let i = 0; i < n; i++) rl.etats[i] = ILCA.replay.interpoler(a, b, rl.lt, i, j.flotte[i].s.reg, rl.etats[i]);
+    const Cx = rl.Cx || (rl.Cx = Object.create(j.C)); Cx.pavillons = a.pav; Cx.etat = a.etat; Cx.t = a.ct;
+    const sv = rl.etats[rl.i], autres = [];
+    for (let i = 0; i < n; i++) if (!j.flotte[i].joueur && j.flotte[i].V) autres.push({ V: j.flotte[i].V, s: rl.etats[i] });
+    R.maj(sv, rl.lt, dtR * RL.vitesse, { aide: false, vue, mer: ST.options.mer, course: Cx, fiche: { i: a.legs[rl.i] || 0 }, joueur: rl.etats[0], autres, visuelCible: rl.i === 0 ? null : j.flotte[rl.i].V, ventA: j.vent.a,
+      tv: { pos: rl.cam, look: { x: sv.x * 0.6 + rl.m.x * 0.4, y: 1.1, z: sv.z * 0.6 + rl.m.z * 0.4 }, fov: 34, coupe: rl.premier, plan: "bouee" } });
+    rl.premier = false;
+    const lab = $("ralLab"), t = T("Ralenti") + " · " + (rl.nom === "porte" ? T("porte") : T("bouée") + " " + rl.nom);
+    if (lab.textContent !== t) lab.textContent = t; lab.hidden = false;
+    return true;
+  }
+
   // Bateaux à moteur qui passent (Charles) : rares, un à la fois, à bonne distance du joueur, types selon le spot.
   // Leur sillage arrive quelques secondes après leur passage : quelques secousses (vibration, caméra), jamais de perte de vitesse.
   function lancerMoteur() {
@@ -1381,6 +1526,7 @@
       if (!ok) continue;
       const Z = ILCA.semirigide.creer({ x: x0, z: z0, cap: a }); Z.v = 6;
       j.moteurs.push({ Z, V: R.ajouterSemi(TY), type, TY, fin: { x: x1, z: z1 }, dir: { x: dx, z: dz }, n: { x: nx, z: nz }, sillageVu: false, tN: 0 });
+      if (Math.random() < 0.5) setTimeout(() => commenter("moteur"), 4000);
       return true;
     }
     return false;
@@ -1776,9 +1922,9 @@
       if (e.son) ILCA.son.corne(e.son);
       annonceVHF(e, C);
       if (e.k === "signal") { toast(txt); vibrer(60); }
-      else if (e.k === "depart") { vibrer(100); if (!P || (!P.auDessus && !P.iFaute && !P.ufd && !P.bfd)) toast(T("Partez !")); }
-      else if (e.k === "rappel") bandeau(txt, "info");
-      else if (e.k === "rappelGeneral") { bandeau(txt); toast(T("Rappel général")); if (j.mode === "entr-depart") j.stats.departMesure = false; }
+      else if (e.k === "depart") { vibrer(100); if (!P || (!P.auDessus && !P.iFaute && !P.ufd && !P.bfd)) toast(T("Partez !")); commenter("depart", {}, true); }
+      else if (e.k === "rappel") { bandeau(txt, "info"); const o = j.flotte.find(f => f.P && f.P.ocs && !f.P.retourFait); if (o) setTimeout(() => commenter("ocs", { n: nomCom(o) }, true), 3500); }
+      else if (e.k === "rappelGeneral") { bandeau(txt); toast(T("Rappel général")); commenter("rappelGeneral", {}, true); if (j.mode === "entr-depart") j.stats.departMesure = false; }
       else if (e.k === "ap" || e.k === "remouille") bandeau(txt, "info");
       else if (e.k === "parcours") { bandeau(txt, "info"); toast(T("Changement de parcours")); vibrer([80, 60, 80]); }
       else if (e.k === "premier") bandeau(txt, "info");
@@ -1900,8 +2046,15 @@
       const e = j.cible && j.parId[j.cible]; R.marquerCible(e ? e.s : null);
       for (const ev of j.semi.Z.evts) { if (ev.k === "choc" && ev.f > 3) vibrer(Math.min(80, 15 + ev.f * 8)); if (ev.k === "touche") { vibrer(120); ILCA.son.contact(0.8); } }
     } else {
-      R.maj(suivi ? suivi.s : B, tR, dtV, { aide: ST.options.mode === "aide", vue, mer: ST.options.mer, orbite: orb, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: j.moi.P, joueur: B, autres, semis });
+      const tv = R.VUES[vue] && R.VUES[vue].tv && j.C && !vit ? realisateur(j, dtV) : null;
+      if (tv && !j.C.libre && !j.pause) guetterRalenti(j, j.tv);
+      if (!tv && j.ralenti) { j.ralenti = null; $("ralLab").hidden = true; }
+      if (!(tv && !j.pause && ralentiImage(j, dtR, vue)))
+      R.maj(tv ? tv.cible.s : suivi ? suivi.s : B, tR, dtV, { aide: ST.options.mode === "aide", vue, mer: ST.options.mer, orbite: orb, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: tv && tv.cible.P ? tv.cible.P : j.moi.P, joueur: B, autres, semis, tv });
       if (R.cibleG) R.marquerCible(null);
+      const lab = $("tvLab");
+      if (tv) { const t = "TV · " + (tv.cible.joueur ? T("Toi") : (tv.cible.nation || "") + " " + tv.cible.numero + " " + (tv.cible.nom || "")); if (lab.textContent !== t) lab.textContent = t; lab.hidden = false; }
+      else if (!lab.hidden) lab.hidden = true;
     }
     // remorques (multijoueur) : semi-rigide → 1er bateau → 2e…
     majBulles();
@@ -1917,7 +2070,7 @@
     volumeSono(j);
     for (const q of semis) q.Z.evts.length = 0;
     tHud += dt; tCarte += dt;
-    if (tHud > 0.1) { tHud = 0; if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); if (j.chat) majChatHud(); if (j.surv) majSurvieHud(); majIdeal(); dessineCompas(B); } }
+    if (tHud > 0.1) { tHud = 0; if (j.com && !j.pause) majCommentaire(); if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); if (j.chat) majChatHud(); if (j.surv) majSurvieHud(); majIdeal(); dessineCompas(B); } }
     if (j.jury && j.semi) $("jVolSvg").style.transform = "rotate(" + (j.semi.Z.volant * 540).toFixed(1) + "deg)";   // comme un vrai volant : 1,5 tour de chaque côté
     if (tCarte > 0.25 && ST.options.carteVisible) { tCarte = 0; dessineCarte(); }
     // penons seulement au près : ailleurs la voile se règle seule, ils ne serviraient à rien (Charles)

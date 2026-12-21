@@ -830,7 +830,7 @@
   // Bouées gonflables (Charles : grosses, colorées, visibles de loin même dans les vagues)
   function boueeParcours(type, id) {
     const g = new T.Group(), CP = ILCA.couleursParcours;
-    const mat = col => new T.MeshStandardMaterial({ color: col, emissive: new T.Color(col), emissiveIntensity: 0.18, roughness: 0.5 });
+    const mat = col => new T.MeshStandardMaterial({ color: new T.Color(col).convertSRGBToLinear(), emissive: new T.Color(col).convertSRGBToLinear(), emissiveIntensity: 0.25, roughness: 0.5 });   // couleurs vraies (palette.js)
     if (type === "viseur") {
       const m = mat(CP.viseur);
       const c = new T.Mesh(new T.CylinderGeometry(0.55, 0.65, 1.3, 20), m); c.position.y = 0.45; g.add(c);
@@ -838,12 +838,21 @@
       const o = pavillon("orange", 0.8, 0.55); o.position.y = 3.2; g.add(o); g.userData.orange = o;
     } else {
       const porte = /^\d+[sp]$/.test(id || "");
-      const m = mat(porte ? CP.porte : CP.bouee), bande = mat(CP.boueeBande);
+      const BS = ILCA.boueesSpot || {}, st = Object.assign({}, BS.defaut, BS[R.lieuCle] || {});   // forme et couleur selon le spot (data/palette.js)
+      const m = mat(porte ? CP.porte : st.couleur || CP.bouee), bande = mat(CP.boueeBande);
+      if (st.forme === "tetra") {   // pyramide gonflable à 3 faces
+        const p = new T.Mesh(new T.ConeGeometry(1.35, 2.6, 3, 1), m); p.position.y = 1.15; g.add(p);
+        const b = new T.Mesh(new T.CylinderGeometry(0.72, 0.91, 0.36, 3, 1, true), bande); b.position.y = 0.9; g.add(b);   // bande blanche qui suit la pente
+      } else if (st.forme === "sphere") {   // bouée ronde
+        const p = new T.Mesh(new T.SphereGeometry(1.15, 28, 18), m); p.position.y = 0.95; g.add(p);
+        const b = new T.Mesh(new T.CylinderGeometry(1.14, 1.14, 0.3, 28, 1, true), bande); b.position.y = 1.2; g.add(b);
+      } else {
       // cylindre gonflé : corps + dôme arrondi + boudin en bas
       const c = new T.Mesh(new T.CylinderGeometry(1.0, 1.05, 2.0, 32), m); c.position.y = 1.0; g.add(c);
       const top = new T.Mesh(new T.SphereGeometry(1.0, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), m); top.position.y = 2.0; top.scale.y = 0.45; g.add(top);
       const tore = new T.Mesh(new T.TorusGeometry(1.05, 0.14, 10, 32), m); tore.rotation.x = Math.PI / 2; tore.position.y = 0.05; g.add(tore);
       const b = new T.Mesh(new T.CylinderGeometry(1.012, 1.02, 0.32, 32, 1, true), bande); b.position.y = 1.35; g.add(b);
+      }
     }
     g.traverse(q => { if (q.isMesh) q.castShadow = true; });
     // nuit : bouée lumineuse (feu à éclats au sommet, matière qui luit)
@@ -930,7 +939,7 @@
       else { b.rotation.x = ud.tx + Math.sin(t * 1.7 + bz) * 0.03; b.rotation.z = ud.tz + Math.sin(t * 1.3 + bx) * 0.04; }
       if (ud.mats) {   // nuit : la bouée luit et son feu fait un éclat toutes les N s
         const NB = (ILCA.nuit && ILCA.nuit.bouees) || {}, n = R.nuitN || 0, ph = ((t + (bx * 0.013 % 1) * NB.eclat) % (NB.eclat || 2)) / (NB.eclat || 2);
-        const ei = 0.18 + (NB.lueur || 0) * n; if (ud.ei !== ei) { ud.ei = ei; for (const m of ud.mats) m.emissiveIntensity = ei; }
+        const ei = 0.25 + (NB.lueur || 0) * n; if (ud.ei !== ei) { ud.ei = ei; for (const m of ud.mats) m.emissiveIntensity = ei; }
         if (ud.feu && ud.feu.visible) ud.feu.material.opacity = ph < 0.25 ? 1 : 0.12;
       }
       if (ud.anneau) { ud.anneau.position.set(bx, hC + 0.04, bz); ud.anneau.rotation.z = t * 0.15; ud.anneau.material.opacity = 0.18 + 0.4 * S.clamp(((opts.tws || 10) - 6) / 14, 0, 1); }
@@ -2922,6 +2931,111 @@
     R.qualiteGerbes = Q.gerbes; R.qualiteRisees = Q.risees;
     if (!Q.reflets) R.UA.uRefOn.value = 0;
   };
+  // =================================================================
+  // FAUNE (data/palette.js ILCA.faune) : mouettes qui tournent au-dessus de la flotte, dauphins qui sautent de temps en temps,
+  // barque de pêche au mouillage. Peu coûteux : 3 maillages instanciés pour les mouettes, un groupe par dauphin, une barque.
+  // =================================================================
+  const FA = { g: null, cfg: null, oiseaux: [], dauph: [], tDauph: 0, pech: null };
+  const mtmp = new T.Matrix4(), mtmp2 = new T.Matrix4(), qtmp = new T.Quaternion(), etmp = new T.Euler(0, 0, 0, "YXZ"), vtmp = new T.Vector3(), stmp = new T.Vector3(1, 1, 1);
+  function dauphinModele(C, ech) {
+    const g = new T.Group(), m = new T.MeshStandardMaterial({ color: C.dauphin, roughness: 0.35 }), mv = new T.MeshStandardMaterial({ color: C.ventre, roughness: 0.5 });
+    const corps = new T.Mesh(new T.SphereGeometry(0.32, 14, 10), m); corps.scale.set(1, 0.85, 3.6); g.add(corps);
+    const ventre = new T.Mesh(new T.SphereGeometry(0.3, 12, 8, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), mv); ventre.scale.set(0.95, 0.8, 3.3); g.add(ventre);
+    const bec = new T.Mesh(new T.ConeGeometry(0.09, 0.35, 8), m); bec.rotation.x = -Math.PI / 2; bec.position.set(0, -0.04, -1.25); g.add(bec);
+    const aileron = new T.Mesh(new T.ConeGeometry(0.16, 0.42, 3), m); aileron.scale.set(0.25, 1, 1.4); aileron.rotation.x = 0.5; aileron.position.set(0, 0.36, 0.1); g.add(aileron);
+    const queue = new T.Mesh(new T.BoxGeometry(0.75, 0.03, 0.22), m); queue.position.set(0, 0, 1.2); g.add(queue);
+    g.scale.setScalar(ech); g.visible = false; return g;
+  }
+  function barquePeche(C) {
+    const g = new T.Group(), coque = new T.MeshStandardMaterial({ color: C.barque, roughness: 0.5 }), bord = new T.MeshStandardMaterial({ color: C.barqueBord, roughness: 0.6 });
+    const sh = new T.Shape(), pl = [[0.95, 2.3], [1.05, 0.6], [0.9, -1.2], [0.45, -2.2], [0, -2.6]];
+    sh.moveTo(-0.95, 2.3); pl.forEach(([x, z]) => sh.lineTo(x, z)); pl.slice().reverse().slice(1).forEach(([x, z]) => sh.lineTo(-x, z)); sh.lineTo(-0.95, 2.3);
+    const gc = new T.ExtrudeGeometry(sh, { depth: 0.75, bevelEnabled: false }); gc.rotateX(Math.PI / 2);
+    const c = new T.Mesh(gc, coque); c.position.y = 0.55; g.add(c);
+    const gb = new T.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: false }); gb.rotateX(Math.PI / 2);
+    const b = new T.Mesh(gb, bord); b.position.y = 0.62; b.scale.set(1.02, 1, 1.01); g.add(b);
+    const cab = new T.Mesh(new T.BoxGeometry(1.1, 0.95, 1.0), bord); cab.position.set(0, 1.0, -0.7); g.add(cab);
+    const toit = new T.Mesh(new T.BoxGeometry(1.25, 0.08, 1.2), coque); toit.position.set(0, 1.5, -0.7); g.add(toit);
+    // pêcheur en ciré, canne qui plie, ligne
+    const cire = new T.MeshStandardMaterial({ color: C.ciré, roughness: 0.6 });
+    const corps = new T.Mesh(new T.CylinderGeometry(0.2, 0.24, 0.75, 10), cire); corps.position.set(0.25, 0.95, 1.2); g.add(corps);
+    const tete = new T.Mesh(new T.SphereGeometry(0.13, 10, 8), cire); tete.position.set(0.25, 1.45, 1.2); g.add(tete);
+    const canne = new T.Mesh(new T.CylinderGeometry(0.012, 0.02, 2.8, 5), new T.MeshStandardMaterial({ color: C.canne })); canne.position.set(1.05, 1.75, 1.75); canne.rotation.set(0.5, 0, -1.0); g.add(canne);
+    const ligne = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(2.25, 2.45, 2.4), new T.Vector3(2.45, 0.0, 2.6)]), new T.LineBasicMaterial({ color: 0xdddddd, transparent: true, opacity: 0.6 })); g.add(ligne);
+    g.traverse(q => { if (q.isMesh) q.castShadow = true; });
+    { const f = feu(((ILCA.nuit && ILCA.nuit.feux) || {}).poupe, 1.1); f.position.set(0, 1.75, -0.7); g.add(f); }   // nuit : feu de mouillage
+    return g;
+  }
+  R.FA = FA;   // tests
+  R.setFaune = function (cfg, posPecheur) {
+    if (FA.g) { R.scene.remove(FA.g); R.retirerFeux(FA.g); FA.g.traverse(q => { if (q.geometry) q.geometry.dispose(); if (q.material) q.material.dispose(); }); FA.g = null; }
+    const C = (ILCA.faune && ILCA.faune.couleurs) || {}; FA.cfg = cfg || {};
+    const g = new T.Group(); FA.g = g; R.scene.add(g);
+    // mouettes : corps + 2 ailes, instanciés
+    const n = FA.cfg.mouettes || 0; FA.oiseaux = [];
+    if (n) {
+      const mc = new T.MeshStandardMaterial({ color: C.mouette, roughness: 0.8 }), ma = new T.MeshStandardMaterial({ color: C.aile, roughness: 0.8, side: T.DoubleSide });
+      const gc = new T.SphereGeometry(0.11, 8, 6); gc.scale(1, 0.9, 3.2);
+      const ga = new T.PlaneGeometry(0.62, 0.2); ga.rotateX(-Math.PI / 2); ga.translate(0.31, 0, 0.02);   // aile droite (pivot à l'épaule) ; la gauche = miroir
+      FA.corps = new T.InstancedMesh(gc, mc, n); FA.aileD = new T.InstancedMesh(ga, ma, n); FA.aileG = new T.InstancedMesh(ga, ma, n);
+      for (const m of [FA.corps, FA.aileD, FA.aileG]) { m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); g.add(m); }
+      for (let i = 0; i < n; i++) FA.oiseaux.push({ a: Math.random() * 6.28, r: 25 + Math.random() * 45, h: 10 + Math.random() * 22, w: (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.1), ph: Math.random() * 10, cx: null, cz: null });
+    }
+    FA.dauph = [];
+    if (FA.cfg.dauphins) { const mar = FA.cfg.dauphins === "marsouin"; for (let i = 0; i < 3; i++) { const d = dauphinModele(C, mar ? 0.75 : 1.1); g.add(d); FA.dauph.push({ g: d, t0: -1 }); } FA.marsouin = mar; }
+    const e = FA.cfg.ecartDauphins || [70, 150]; FA.tDauph = e[0] * 0.4 + Math.random() * e[0] * 0.6;   // le premier passage arrive plus vite
+    FA.pech = null;
+    if (FA.cfg.pecheur && posPecheur) { const b = barquePeche(C); b.userData.x = posPecheur.x; b.userData.z = posPecheur.z; b.rotation.order = "YXZ"; b.userData.cap = Math.random() * 6.28; g.add(b); FA.pech = b; }
+  };
+  function majFaune(t, dt, s) {
+    if (!FA.g || !s) return;
+    const nuit = (R.nuitN || 0) > 0.5;
+    // mouettes : chacune tourne autour d'un centre qui suit lentement le bateau ; elles battent des ailes puis planent
+    if (FA.corps) {
+      const vis = !nuit; FA.corps.visible = FA.aileD.visible = FA.aileG.visible = vis;
+      if (vis) FA.oiseaux.forEach((o, i) => {
+        if (o.cx == null) { o.cx = s.x; o.cz = s.z; }
+        o.cx += (s.x - o.cx) * Math.min(1, dt * 0.05); o.cz += (s.z - o.cz) * Math.min(1, dt * 0.05);
+        o.a += o.w * dt;
+        const x = o.cx + Math.cos(o.a) * o.r, z = o.cz + Math.sin(o.a) * o.r, y = o.h + Math.sin(t * 0.3 + o.ph) * 2;
+        const cap = Math.atan2(-Math.sin(o.a) * o.w, Math.cos(o.a) * o.w);   // direction du vol (tangente)
+        const cyc = (t + o.ph) % 7, bat = cyc < 2.2 ? Math.sin(t * 13 + o.ph) * 0.55 : 0.08 + Math.sin(t * 2 + o.ph) * 0.04;
+        etmp.set(0, Math.atan2(-(-Math.sin(o.a) * o.w), -(Math.cos(o.a) * o.w)), -Math.sign(o.w) * 0.3); qtmp.setFromEuler(etmp);
+        mtmp.compose(vtmp.set(x, y, z), qtmp, stmp); FA.corps.setMatrixAt(i, mtmp);
+        mtmp2.makeRotationZ(bat); FA.aileD.setMatrixAt(i, mtmp.clone().multiply(mtmp2));
+        mtmp2.makeRotationZ(Math.PI - bat); FA.aileG.setMatrixAt(i, mtmp.clone().multiply(mtmp2).multiply(new T.Matrix4().makeScale(1, -1, 1)));
+        void cap;
+      });
+      if (vis) { FA.corps.instanceMatrix.needsUpdate = FA.aileD.instanceMatrix.needsUpdate = FA.aileG.instanceMatrix.needsUpdate = true; }
+    }
+    // dauphins : un banc de 2-3 passe à 40-90 m, 3 sauts chacun
+    if (FA.dauph.length) {
+      FA.tDauph -= dt;
+      if (FA.tDauph <= 0) {
+        const e = FA.cfg.ecartDauphins || [70, 150]; FA.tDauph = e[0] + Math.random() * (e[1] - e[0]);
+        const ang = Math.random() * 6.28, d = 40 + Math.random() * 50, dir = Math.random() * 6.28, nb = 2 + (Math.random() < 0.5 ? 1 : 0);
+        FA.dauph.forEach((D, i) => { D.on = i < nb; D.x0 = s.x + Math.cos(ang) * d + i * 3 * Math.cos(dir + 1.4); D.z0 = s.z + Math.sin(ang) * d + i * 3 * Math.sin(dir + 1.4); D.dir = dir; D.t0 = t + i * 0.45; });
+      }
+      for (const D of FA.dauph) {
+        if (!D.on || D.t0 < 0) { D.g.visible = false; continue; }
+        const u = t - D.t0, v = 6.5, per = 2.6, saut = FA.marsouin ? 1.0 : 1.25;
+        if (u < 0 || u > per * 3) { D.g.visible = false; if (u > per * 3) D.on = false; continue; }
+        const k = (u % per) / saut;   // 0..1 pendant le saut, au-delà sous l'eau
+        const x = D.x0 + Math.cos(D.dir) * v * u, z = D.z0 + Math.sin(D.dir) * v * u;
+        if (k > 1 || nuit) { D.g.visible = false; continue; }
+        const hMax = FA.marsouin ? 0.35 : 1.4, y = (R.surface ? R.surface(x, z, t) : 0) - 0.5 + (hMax + 0.5) * Math.sin(Math.PI * k);
+        D.g.visible = true; D.g.position.set(x, y, z);
+        D.g.rotation.set(Math.cos(Math.PI * k) * (FA.marsouin ? 0.5 : 0.9), -D.dir - Math.PI / 2, 0, "YXZ");
+      }
+    }
+    // barque : posée sur les vagues, évitée au vent
+    if (FA.pech) {
+      const b = FA.pech, x = b.userData.x, z = b.userData.z, h = R.surface ? R.surface(x, z, t) : 0;
+      b.position.set(x, h - 0.35, z);
+      const pX = R.surface ? (R.surface(x + 1.5, z, t) - R.surface(x - 1.5, z, t)) / 3 : 0, pZ = R.surface ? (R.surface(x, z + 2, t) - R.surface(x, z - 2, t)) / 4 : 0;
+      b.rotation.set(Math.atan(pZ) * 0.8, b.userData.cap + Math.sin(t * 0.05) * 0.3, -Math.atan(pX) * 0.8);
+    }
+  }
   R.maj = function (s, t, dt, opts) {
     nImg++;
     adapterResolution();
@@ -2939,6 +3053,7 @@
     const sj = opts.joueur || s, B = opts.visuelCible || R.bateau;
     R.bateau.root.visible = !opts.cacherJoueur;
     if (!opts.cacherJoueur) majBateau(R.bateau, sj, t, dt, false);
+    majFaune(t, dt, sj);
     const camP = R.cam.position;
     for (const a of (opts.autres || [])) {
       if (!a.V || !a.s) continue;

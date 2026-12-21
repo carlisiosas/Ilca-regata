@@ -24,6 +24,12 @@ ILCA.commentateur = {
     moiDernier: ["Dernier... mais tu as vu tout le monde passer, c'est déjà ça.", "Lanterne rouge ! Au moins personne ne t'a doublé à la fin."],
     elim: ["{n} est éliminé ! Au revoir, et merci d'être venu.", "{n} sort ! Dernier à la bouée, c'est la règle."],
     moteur: ["Un bateau à moteur passe. Attention au clapot !", "Tiens, de la visite. Accrochez-vous, ça va secouer."],
+    // bulletin météo du comité avant le départ (VHF) : {d} direction, {f} force, {r} rafales, {mer}, {tend}, puis une fin au hasard
+    bulletin: "Bulletin météo du comité. Vent du {d}, {f} nœuds, rafales à {r}. {mer}. Tendance : {tend}.",
+    bulletinMer: ["Mer plate, même les canards s'ennuient", "Mer peu agitée", "Mer agitée, accrochez les sandwichs", "Mer forte, bon courage aux estomacs"],
+    bulletinTend: { oscillant: "ça oscille, virez sur les refusantes", persistant: "le vent tourne doucement, choisissez votre côté", mixte: "un peu de tout, comme d'habitude" },
+    bulletinFin: ["Le comité décline toute responsabilité.", "Prévision fiable à cinquante pour cent, comme toujours.", "Crème solaire conseillée, protestations déconseillées.", "Le comité vous souhaite une bonne régate, et surtout à lui.", "Si ça bascule, ce n'est pas de notre faute."],
+    bulletinNuit: "Pleine lune ce soir, allumez vos feux.",
     regate: ["{n} remporte la régate ! Champagne pour tout le monde, enfin surtout pour lui.", "Et le grand vainqueur est {n} ! Les autres paient la tournée."]
   },
   en: {
@@ -42,6 +48,11 @@ ILCA.commentateur = {
     moiDernier: ["Last... but you had a great view of everyone.", "Last place! At least nobody passed you at the end."],
     elim: ["{n} is eliminated! Thanks for coming.", "{n} is out! Last at the mark, those are the rules."],
     moteur: ["A motorboat goes by. Watch the wash!", "Visitors. Hold on, it's going to be bumpy."],
+    bulletin: "Race committee weather. Wind from {d}, {f} knots, gusts {r}. {mer}. Trend: {tend}.",
+    bulletinMer: ["Flat sea, even the ducks are bored", "Slight sea", "Moderate sea, hold on to your sandwiches", "Rough sea, good luck to your stomach"],
+    bulletinTend: { oscillant: "oscillating, tack on the headers", persistant: "slowly veering, pick your side", mixte: "a bit of everything, as usual" },
+    bulletinFin: ["The committee accepts no liability.", "Forecast fifty percent reliable, as always.", "Sunscreen advised, protests discouraged.", "Good racing to all, especially to us.", "If it shifts, it's not our fault."],
+    bulletinNuit: "Full moon tonight, switch on your lights.",
     regate: ["{n} wins the regatta! Champagne for everyone, well, mostly for the winner.", "And the overall winner is {n}! The others buy the drinks."]
   }
 };

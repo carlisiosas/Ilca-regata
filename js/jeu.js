@@ -25,6 +25,7 @@
     if (lieuRendu !== cfg.lieu) { R.setLieu(lieu); lieuRendu = cfg.lieu; }
     const serie = cfg.serie || ST.profil.serie || "ILCA 6";
     R.setModele(serie);   // planche iQFoil ou ILCA pour le joueur
+    R.lieuCle = cfg.lieu;   // bouées selon le spot
     const heure = reel && reel.heure != null ? reel.heure : cfg.heure;
     const sansRegime = !lieu.regimes && !lieu.journees;
     const vent = ILCA.vent.creer(lieu, {
@@ -176,7 +177,32 @@
     $("bTalkie").hidden = !(cfg.mode === "multi" && window.MediaRecorder && navigator.mediaDevices);
     majQuick(); cBarre.place(0);
     fondCle = "";
+    // faune du spot (mouettes, dauphins, pêcheur au mouillage) et bulletin météo du comité
+    if (R.setFaune) R.setFaune(fauneDe(cfg.lieu, lieu), pecheurPos(j));
+    if (j.C && !j.C.libre && cfg.mode !== "vitrine" && !j.equipier) setTimeout(() => { if (J === j && !j.fini) bulletinMeteo(j); }, 1800);
     return j;
+  }
+  function fauneDe(cle, lieu) {
+    const F = ILCA.faune || {}; return Object.assign({}, F.defaut, (F.parType || {})[lieu.ambiance] || {}, (F.parLieu || {})[cle] || {});
+  }
+  // barque de pêche : au mouillage, à côté du parcours, sur l'eau
+  function pecheurPos(j) {
+    const c = j.C ? { x: (j.C.mk.C.x + j.C.mk.V.x) / 2, z: (j.C.mk.C.z + j.C.mk.V.z) / 2 } : j.centre || j.lieu.depart || { x: 0, z: 0 };
+    const u = j.C ? j.C.u : { x: 0, z: -1 };
+    for (const [k, sg] of [[380, 1], [380, -1], [520, 1], [250, -1]]) { const x = c.x - u.z * sg * k + u.x * 200, z = c.z + u.x * sg * k + u.z * 200; if (estEau(x, z)) return { x, z }; }
+    return null;
+  }
+  // bulletin météo drôle du comité, à la VHF, avant le départ (Charles série 12)
+  function bulletinMeteo(j) {
+    const en = ST.profil.langue === "en", Cm = ILCA.commentateur && ILCA.commentateur[en ? "en" : "fr"]; if (!Cm || !Cm.bulletin) return;
+    const b = j.vent.base(), f = Math.round(b.force), r = Math.round(b.force * (1 + 0.9 * ((b.rg && b.rg.rafales) || 0.15)));
+    const noms = en ? ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"] : ["nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"];
+    const d = noms[Math.round((((b.dir % 360) + 360) % 360) / 45) % 8];
+    const mer = Cm.bulletinMer[f < 8 ? 0 : f < 14 ? 1 : f < 21 ? 2 : 3], tend = (Cm.bulletinTend || {})[j.vent.typeVent] || "";
+    const fin = Cm.bulletinFin[Math.floor(Math.random() * Cm.bulletinFin.length)];
+    const txt = Cm.bulletin.replace("{d}", d).replace("{f}", f).replace("{r}", r).replace("{mer}", mer).replace("{tend}", tend) + " " + ((R.nuitN || 0) > 0.5 && Cm.bulletinNuit ? Cm.bulletinNuit + " " : "") + fin;
+    if (ILCA.son.vhf) ILCA.son.vhf(txt, en ? "en" : "fr");
+    if (ST.options.vhf !== false) bandeau(txt, "info");
   }
 
   function genererAdversaires(n, rnd) {

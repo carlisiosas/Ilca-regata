@@ -69,6 +69,26 @@
   ILCA.clubHouse = { fond: "#2A2420", mur: "#CFC3AE", lambris: "#5C3B22", plancher: "#7A5233", etagere: "#4A2F1B",
     lumiereHaut: "#FFE9C7", lumiereBas: "#3A2A1E", spot: "#FFF2DC", or: "#D9A93A", argent: "#C9CED3", bronze: "#A8693A", plaque: "#1F3A2E", plaqueTexte: "#E6C36A" };
 
+  // ---------- Faune selon le spot (Charles : mouettes, dauphins, pêcheur) ----------
+  // mouettes : nombre autour du bateau ; dauphins : "dauphin", "marsouin" (plus petit, roule à la surface) ou false ;
+  // ecartDauphins : secondes entre deux passages [min, max] ; pecheur : barque de pêche au mouillage près du parcours.
+  ILCA.faune = {
+    defaut: { mouettes: 6, dauphins: "dauphin", ecartDauphins: [70, 150], pecheur: true },
+    parType: { lacAlpin: { mouettes: 3, dauphins: false }, merDuNord: { dauphins: "marsouin" }, manche: { ecartDauphins: [110, 220] } },
+    parLieu: { "eau-libre": { mouettes: 0, dauphins: false, pecheur: false } },
+    couleurs: { mouette: "#F4F5F2", aile: "#A9B2B8", dauphin: "#5D6873", ventre: "#C9CED2", barque: "#2E5E8C", barqueBord: "#F1EEE6", ciré: "#F2C531", canne: "#2A2A2A" }
+  };
+  // ---------- Bouées selon le spot (Charles série 8) ----------
+  // forme : "cylindre" (gonflable classique), "tetra" (pyramide), "sphere" ; couleur : corps de la bouée
+  ILCA.boueesSpot = {
+    defaut: { forme: "cylindre", couleur: "#FF6A13" },
+    garda: { forme: "cylindre", couleur: "#F2C531" },
+    marseille: { forme: "tetra", couleur: "#FF6A13" }, hyeres: { forme: "tetra", couleur: "#FF6A13" }, palma: { forme: "tetra", couleur: "#E8452C" },
+    quiberon: { forme: "cylindre", couleur: "#FF6A13" }, carnac: { forme: "cylindre", couleur: "#FF6A13" }, "la-rochelle": { forme: "sphere", couleur: "#FF5A0A" },
+    "le-havre": { forme: "cylindre", couleur: "#FF6A13" }, brest: { forme: "sphere", couleur: "#F2C531" }, weymouth: { forme: "tetra", couleur: "#F2C531" },
+    kiel: { forme: "sphere", couleur: "#E8452C" }
+  };
+
   // ---------- Course de nuit (pleine lune) ----------
   // debut → plein : heures entre lesquelles on passe du crépuscule à la nuit noire.
   // teinte : multiplie le ciel et la mer (plus c'est bas, plus il fait sombre). cielH / cielZ : couleurs du ciel AVANT la teinte.

@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   const T = s => ILCA.t(s), TR = s => ILCA.tr(s);
   const { clamp, D2R, R2D } = S;
-  const POIDS_SERIE = { "ILCA 4": 55, "ILCA 6": 66, "ILCA 7": 80 };
+  const POIDS_SERIE = { "ILCA 4": 55, "ILCA 6": 66, "ILCA 7": 80, "iQFoil": 75 };
   const vibrer = ms => { if (ILCA.haptique) ILCA.haptique(ms); else if (ST.options.vibrations && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
 
   let J = null;            // partie en cours
@@ -24,6 +24,7 @@
     if (reel && reel.maree && base.maree) lieu.maree = Object.assign({}, base.maree, reel.maree, { courantMax: base.maree.courantMax * Math.min(2, reel.maree.marnage / base.maree.marnage) });
     if (lieuRendu !== cfg.lieu) { R.setLieu(lieu); lieuRendu = cfg.lieu; }
     const serie = cfg.serie || ST.profil.serie || "ILCA 6";
+    R.setModele(serie);   // planche iQFoil ou ILCA pour le joueur
     const heure = reel && reel.heure != null ? reel.heure : cfg.heure;
     const sansRegime = !lieu.regimes && !lieu.journees;
     const vent = ILCA.vent.creer(lieu, {
@@ -114,7 +115,7 @@
       e.I = ILCA.ia.creer(s, a.niveau != null ? a.niveau : niv, j.rnd);
       if (a.niveau == null) a.niveau = e.I.niv;
       if (j.C) { e.P = ILCA.course.inscrire(j.C, a.id, a.nom); s.fiche = e.P; }
-      e.V = R.ajouterBateau(Object.assign({ numero: a.numero, nation: a.nation, gilet: a.gilet, id: i + 1 }, ST.drapeau(a.nation)));
+      e.V = R.ajouterBateau(Object.assign({ serie, numero: a.numero, nation: a.nation, gilet: a.gilet, id: i + 1 }, ST.drapeau(a.nation)));
       j.flotte.push(e);
     });
     j.adversaires = ids;
@@ -124,7 +125,7 @@
       const s = S.nouveauBateau({ serie, x: f.place.x, z: f.place.z, cap: f.place.cap, v: 1.5 }); s.id = f.id; s.rappelMax = 1;
       const e = { s, id: f.id, nom: f.pseudo, numero: f.numero, nation: f.nation, gilet: f.gilet, distant: true, bot: f.bot, equipe: f.equipe };
       if (j.C) { e.P = ILCA.course.inscrire(j.C, f.id, f.pseudo); s.fiche = e.P; }
-      e.V = R.ajouterBateau(Object.assign({ numero: f.numero, nation: f.nation, gilet: f.gilet, id: i + 1 }, ST.drapeau(f.nation)));
+      e.V = R.ajouterBateau(Object.assign({ serie, numero: f.numero, nation: f.nation, gilet: f.gilet, id: i + 1 }, ST.drapeau(f.nation)));
       j.flotte.push(e);
     });
     if (net && net.equipes) {   // team race en multi
@@ -143,7 +144,7 @@
     j.cle = ST.cleParcours(Object.assign({}, cfg, { serie, longueur: j.C ? j.C.longueurReelle : cfg.longueur }));
     if (j.mode === "chrono") {
       const rec = ST.record(j.cle);
-      if (rec && rec.trace && rec.trace.length > 4) j.fantome = { trace: rec.trace, t: rec.t, V: R.ajouterBateau({ fantome: true, numero: "REC", nation: ST.profil.nation, gilet: 0xffffff, id: 99 }), s: null };
+      if (rec && rec.trace && rec.trace.length > 4) j.fantome = { trace: rec.trace, t: rec.t, V: R.ajouterBateau({ serie, fantome: true, numero: "REC", nation: ST.profil.nation, gilet: 0xffffff, id: 99 }), s: null };
     }
     j.rec = ILCA.replay.creer(j);
     j.tracePerso = [];
@@ -1181,7 +1182,7 @@
     if (tEnvoi >= 0.1 && !j.jury) {
       tEnvoi = 0;
       N.envoyer({ t: "etat", s: { x: +B.x.toFixed(2), z: +B.z.toFixed(2), cap: +B.cap.toFixed(4), v: +B.v.toFixed(2), vx: +(B.vx || 0).toFixed(2), vz: +(B.vz || 0).toFixed(2), TWA: +(B.TWA || 0).toFixed(1), AWA: +(B.AWA || 0).toFixed(1),
-        coteBome: B.coteBome, th: +(B.th || 0).toFixed(3), ecoute: +(B.ecoute || 0).toFixed(2), barre: +(B.barre || 0).toFixed(2), surf: +(B.surf || 0).toFixed(2), chavire: !!B.chavire, vire: B.tVirement != null ? +(B.t - B.tVirement).toFixed(2) : -1 } });
+        coteBome: B.coteBome, th: +(B.th || 0).toFixed(3), ecoute: +(B.ecoute || 0).toFixed(2), barre: +(B.barre || 0).toFixed(2), surf: +(B.surf || 0).toFixed(2), vol: +(B.vol || 0).toFixed(2), chavire: !!B.chavire, vire: B.tVirement != null ? +(B.t - B.tVirement).toFixed(2) : -1 } });
     }
     // horloge du comité : on suit celle du serveur (petits rattrapages, pas de saut)
     if (N.cT != null && j.C) { const cible = N.cT + (performance.now() / 1000 - N.tCT) + (N.rtt || 0.1) / 2, e = cible - j.C.t; if (Math.abs(e) > 2) j.C.t = cible; else if (Math.abs(e) > 0.05) j.C.t += e * Math.min(1, dt * 2); }
@@ -1393,7 +1394,7 @@
     const k = j.com, en = j.flotte.filter(e => e.P);
     for (const e of en) {
       const s = e.s, P = e.P, st = k.etat[e.id] || (k.etat[e.id] = { chav: false, pen: P.penalite || 0, statut: P.statut });
-      if (s.chavire && !st.chav && C.etat === "course" && P.statut === "course") commenter("chavire", { n: nomCom(e) });
+      if (s.chavire && !st.chav && C.etat === "course" && P.statut === "course") commenter(j.serie !== "iQFoil" ? "chavire" : s.pourquoiChute === "catapulte" ? "catapulte" : "chute", { n: nomCom(e) }, s.pourquoiChute === "catapulte");
       st.chav = !!s.chavire;
       if ((P.penalite || 0) > st.pen && C.etat === "course") commenter("penalite", { n: nomCom(e) });
       st.pen = P.penalite || 0;
@@ -1994,8 +1995,13 @@
         B.rollJuge = false;
         if (j.auto && j.auto.appui != null) timingRoll(B.t - j.auto.appui <= (ILCA.physique.rollFenetre || 0.35) ? 1 : -1);
       }
-      if (e === "chavirage") { j.auto = null; j.toursAuto = false; $("cap").hidden = false; vibrer([200, 100, 200]); }
-      if (e === "pompe" && C && P && C.etat === "course" && !C.pavO && P.statut === "course") {
+      if (e === "chavirage") { j.auto = null; j.toursAuto = false; if (!B.planche) $("cap").hidden = false; vibrer([200, 100, 200]); }
+      // iQFoil : décollage, retour dans l'eau, catapulte (la chute repart seule au bout de 5 s)
+      if (e === "decollage") { toast(T("En vol !")); vibrer(40); }
+      if (e === "amerrissage") vibrer(60);
+      if (e === "catapulte") { toast(T("Catapulte !")); vibrer([300, 80, 300]); }
+      if (e === "chavirage" && B.planche && B.pourquoiChute !== "catapulte") toast(T("À l'eau !"));
+      if (e === "pompe" && C && P && C.etat === "course" && !C.pavO && P.statut === "course" && j.serie !== "iQFoil") {   // planche : pomper est permis
         const r = ILCA.regles.jury42(P, B, C.pavO, j.rnd);
         if (r) { bandeau(TR(r.txt)); ILCA.son.corne(1); vibrer(200); if (j.multi) ILCA.reseau.envoyer({ t: "penalite42" }); }
       }

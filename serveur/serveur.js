@@ -47,6 +47,7 @@ function nettoyerCfg(c) {
   o.equipes = [0, 2, 3, 4].includes(o.equipes | 0) ? o.equipes | 0 : 0;
   o.jeu = ["elim", "survie", "libre", "chat"].includes(o.jeu) ? o.jeu : "";   // formats drôles en multi : élimination, survie, balade libre, chat et souris
   if (o.jeu) o.manchesEau = 1;
+  o.serie = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil"].includes(o.serie) ? o.serie : "ILCA 6";   // salon = même bateau pour tous
   o.manchesEau = Math.max(1, Math.min(5, o.manchesEau | 0)); o.pauseManches = Math.max(60, Math.min(300, +o.pauseManches || 120));
   return o;
 }
@@ -191,7 +192,7 @@ function pasPartie(s) {
   if (C.etat !== "procedure" && !C.libre) for (const inc of ILCA.regles.majArbitre(p.A, p.etats, C, b0.dir, p.t)) traiterIncident(s, inc);
   majJury(s);
   p.t += dt; p.n++;
-  if (p.n % 2 === 0) diffuser(s, { t: "etats", cT: r2(C.t), b: p.etats.map(e => [e.id, r2(e.x), r2(e.z), r3(e.cap), r2(e.v), r3(e.th || 0), e.coteBome || 1, r2(e.ecoute || 0), r2(e.barre || 0), e.chavire ? 1 : 0, r2(e.surf || 0), r2(e.vx || 0), r2(e.vz || 0), r1(e.TWA || 0), r1(e.AWA || 0)]),
+  if (p.n % 2 === 0) diffuser(s, { t: "etats", cT: r2(C.t), b: p.etats.map(e => [e.id, r2(e.x), r2(e.z), r3(e.cap), r2(e.v), r3(e.th || 0), e.coteBome || 1, r2(e.ecoute || 0), r2(e.barre || 0), e.chavire ? 1 : 0, r2(e.surf || 0), r2(e.vx || 0), r2(e.vz || 0), r1(e.TWA || 0), r1(e.AWA || 0), r2(e.vol || 0)]),
     j: [...s.membres.values()].filter(m => m.jury && m.semi && m.ws).map(m => [m.id].concat(m.semi)) });   // semi-rigides du jury
   if (p.n % 10 === 0) diffuser(s, { t: "fiches", f: [...p.bateaux.values()].map(b => [b.id, b.P.statut, b.P.i, b.P.penalite, b.P.arriveeT, b.P.ocs && !b.P.retourFait ? 1 : 0, b.P.dsq ? 1 : 0, r1(b.P.progres || 0)]), premierT: C.premierT });
   if (p.n % 40 === 0) diffuser(s, { t: "vent", e: vent.exporter() });
@@ -380,7 +381,7 @@ function recevoir(m, msg) {
     case "etat": {
       const b = p && p.bateaux.get(m.id); if (!b || !msg.s) break;
       const e = msg.s, sb = b.s;
-      for (const k of ["x", "z", "cap", "v", "vx", "vz", "TWA", "AWA", "coteBome", "th", "ecoute", "barre", "surf"]) if (typeof e[k] === "number" && isFinite(e[k])) sb[k] = e[k];
+      for (const k of ["x", "z", "cap", "v", "vx", "vz", "TWA", "AWA", "coteBome", "th", "ecoute", "barre", "surf", "vol"]) if (typeof e[k] === "number" && isFinite(e[k])) sb[k] = e[k];
       sb.chavire = !!e.chavire;
       sb.tVirement = typeof e.vire === "number" && e.vire >= 0 ? p.t - e.vire : null;
       break;
@@ -493,7 +494,7 @@ function profilPropre(p) {
   if (typeof p.nation === "string") o.nation = p.nation.slice(0, 3);
   if (typeof p.gilet === "string" && /^#[0-9a-f]{6}$/i.test(p.gilet)) o.gilet = p.gilet;
   if (isFinite(p.poids)) o.poids = Math.max(40, Math.min(95, Math.round(+p.poids)));
-  if (["ILCA 4", "ILCA 6", "ILCA 7"].includes(p.serie)) o.serie = p.serie;
+  if (["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil"].includes(p.serie)) o.serie = p.serie;
   return o;
 }
 const nomPropre = n => String(n || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);

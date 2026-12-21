@@ -180,6 +180,23 @@ ILCA.physique = {
 };
 
 // Volumes des sons d'eau (0 = coupé). Charles 20/12 : le son de l'eau était horrible → doux et bas.
+// iQFoil (Charles) : mêmes commandes que l'ILCA, hauteur de vol automatique ; pomper pour décoller sous ~10 nds ; chute = 5 s
+ILCA.iqfoil = {
+  decollageAuto: 10.5,     // nds de vent : au-dessus, la planche décolle seule dès qu'elle a de la vitesse (sinon, pomper)
+  ventMin: 6,              // nds : en dessous, impossible de voler, même en pompant
+  envolParPompe: 0.3,      // un coup de pompe remplit 30 % de la jauge d'envol
+  envolBaisse: 0.18,       // la jauge se vide (par s) si on arrête de pomper
+  envolAuto: 1.5,          // s pour décoller seul (vent ≥ decollageAuto, entre 50 et 160° du vent)
+  montee: 2.0,             // s pour passer de « posé » à « en vol » (accélération)
+  descente: 0.7,           // s pour retomber sur l'eau
+  decroche: 7,             // nds de vitesse : en dessous, le foil décroche
+  chute: 5,                // s à l'eau après une chute (Charles)
+  empannageVolMin: 12,     // nds de vent : au-dessus, un empannage chronométré reste en vol
+  chuteEmpannage: 0.1,     // risque de chute à l'empannage dans la brise (≥ 16 nds), doublé sans le bouton
+  catapulteVent: 20,       // nds : au-dessus, catapulte possible au portant en vol
+  catapulteTaux: 0.006     // par s, au portant en vol, × (vent - catapulteVent) / 5
+};
+
 // Bateaux à moteur qui passent (Charles : rares, types selon le spot ; leur sillage secoue le bateau, sans le ralentir)
 ILCA.decorMoteurs = {
   intervalle: 210,          // s : temps moyen entre deux passages (un seul à la fois)
@@ -200,7 +217,7 @@ ILCA.decorMoteurs = {
     palma: ["semi", "vedette"], kiel: ["vedette", "pilote", "semi"], weymouth: ["semi", "peche", "vedette"]
   }
 };
-ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35, port: 0.5, vhf: 0.25, fanfare: 0.16 };   // port : ambiance des menus (clapot, drisses, mouettes)
+ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35, port: 0.5, vhf: 0.25, fanfare: 0.16, foil: 0.05 };   // port : ambiance des menus (clapot, drisses, mouettes)
 // Modes drôles (Charles 20/12) :
 // chat et souris : la souris gagne si elle tient `duree` s ; le chat attrape à moins de `rayonPrise` m ;
 //   on reste dans un cercle de `zone` m autour du départ ; les souris ont `avance` s d'avance ; puis on inverse les rôles.

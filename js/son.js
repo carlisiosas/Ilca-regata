@@ -55,6 +55,19 @@
     const flap = Math.pow(0.5 + 0.5 * Math.sin(t * 2 * Math.PI * (6 + aws * 0.25)), 3);
     S.fasG.gain.setTargetAtTime(fas * flap * 0.45, now, 0.02);
     if (S.surfG) { S.surfG.gain.setTargetAtTime(Math.min(1, b.surf || 0) * Math.min(1, v / 18) * (VS.surf != null ? VS.surf : 0.12), now, 0.12); S.surfF.frequency.setTargetAtTime(450 + v * 40, now, 0.2); }
+    // iQFoil : sifflement du foil (aigu qui monte avec la vitesse), l'eau sur la coque disparaît en vol
+    const vol = b.planche ? Math.max(0, Math.min(1, b.vol || 0)) : 0;
+    if (vol > 0 && !S.foilO) {
+      S.foilO = S.ctx.createOscillator(); S.foilO.type = "triangle"; S.foilG = S.ctx.createGain(); S.foilG.gain.value = 0;
+      const bp = S.ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 6; bp.frequency.value = 900;
+      S.foilO.connect(bp); bp.connect(S.foilG); S.foilG.connect(S.master); S.foilO.start(); S.foilBP = bp;
+    }
+    if (S.foilO) {
+      const fq = 380 + v * 22 + 8 * Math.sin(t * 3.1);
+      S.foilO.frequency.setTargetAtTime(fq, now, 0.2); S.foilBP.frequency.setTargetAtTime(fq * 1.5, now, 0.2);
+      S.foilG.gain.setTargetAtTime(vol * Math.min(1, v / 14) * (VS.foil != null ? VS.foil : 0.05), now, 0.15);
+      if (vol > 0) S.eauG.gain.setTargetAtTime(Math.min(1, (v / 7) ** 2) * (VS.eau != null ? VS.eau : 0.07) * ond * (1 - 0.85 * vol), now, k);
+    }
     if (b.choc > 0.35 && t - S.dernierChoc > 0.35) {
       S.dernierChoc = t;
       const g = S.chocG.gain; g.cancelScheduledValues(now); g.setValueAtTime(Math.min(1, b.choc) * (VS.choc != null ? VS.choc : 0.35), now); g.exponentialRampToValueAtTime(0.0001, now + 0.25);

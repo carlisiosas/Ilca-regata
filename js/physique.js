@@ -193,7 +193,7 @@
   function nouveauBateau(o) {
     o = o || {};
     return {
-      serie: o.serie || "ILCA 6",
+      serie: o.serie || "ILCA 6", planche: !!((ILCA.polaires[o.serie || "ILCA 6"] || {}).foil),
       x: o.x || 0, z: o.z || 0, cap: (o.cap != null ? o.cap : -43) * D2R,
       v: o.v != null ? o.v : 2.3,    // vitesse surface (dans l'eau), m/s
       vx: 0, vz: 0, sog: 0, omega: 0,
@@ -206,6 +206,50 @@
       t: 0, nCalc: 0, meilleure: 1, evts: [],
       TWA: 0, AWA: 0, AWS: 0, TWS: 0, incidence: 0, puissance: 1, vPol: 0, derive: 0, forme: null
     };
+  }
+
+  // ---------- iQFoil (Charles) ----------
+  // B.volOn : la planche vole (ou décolle) ; B.vol 0..1 : part du vol (vitesse entre polaire posée et polaire en vol) ;
+  // B.envol 0..1 : jauge d'envol (pompage, ou tout seul dans la brise). Hauteur de vol automatique.
+  function polaireFoil(B, TWA, tws, dt, inp) {
+    const Q = ILCA.iqfoil, a = Math.abs(TWA), KNv = B.v / KN;
+    const vF = polaire("iQFoil", TWA, tws), vD = polaire("iQFoil-dep", TWA, tws);
+    const peut = !B.chavire && tws >= Q.ventMin && a >= 45 && a <= 168;
+    if (!B.volOn) {
+      if (peut && tws >= Q.decollageAuto && a >= 50 && a <= 160 && KNv > vD * 0.75) B.envol = (B.envol || 0) + dt / Q.envolAuto;
+      B.envol = Math.max(0, (B.envol || 0) - Q.envolBaisse * dt * (tws >= Q.decollageAuto ? 0 : 1));
+      if (peut && B.envol >= 1) { B.volOn = true; B.envol = 0; B.evts.push("decollage"); }
+    } else {
+      // le foil décroche si on ralentit trop (trop près du vent, Choquer) ou si on sort de la plage de vol
+      if (!peut) B.volOn = false;
+      else if (B.vol >= 1 && (B.tVol = (B.tVol || 0) + dt) > 3 && KNv < Math.min(Q.decroche, 0.6 * vF)) { B.tDecroche = (B.tDecroche || 0) + dt; if (B.tDecroche > 0.8) B.volOn = false; }
+      else B.tDecroche = 0;
+      if (B.vol < 1) B.tVol = 0;
+      if (!B.volOn) { B.evts.push("amerrissage"); B.envol = 0; }
+      // catapulte au portant dans la brise
+      if (B.volOn && B.vol > 0.95 && tws > Q.catapulteVent && a > 140 && Math.random() < dt * Q.catapulteTaux * (tws - Q.catapulteVent) / 5) chutePlanche(B, "catapulte");
+    }
+    B.vol = clamp((B.vol || 0) + (B.volOn ? dt / Q.montee : -dt / Q.descente), 0, 1);
+    return lerp(vD, vF, B.vol * B.vol * (3 - 2 * B.vol));
+  }
+  function empannagePlanche(B, tws, inp) {
+    const Q = ILCA.iqfoil;
+    if (!B.volOn) return;
+    const chrono = !!inp.manoeuvre;
+    if (tws >= 16 && Math.random() < Q.chuteEmpannage * (chrono ? 1 : 2)) { chutePlanche(B, "empannage"); return; }
+    if (!(chrono && tws >= Q.empannageVolMin && Math.random() < 0.85)) { B.volOn = false; B.evts.push("amerrissage"); }
+  }
+  function chutePlanche(B, pourquoi) {
+    if (B.chavire) return;
+    B.chavire = B.coteBome || 1; B.tChute = 0; B.volOn = false; B.envol = 0; B.pourquoiChute = pourquoi;
+    B.evts.push("chavirage"); if (pourquoi === "catapulte") B.evts.push("catapulte");
+  }
+  function majChutePlanche(B, dt) {
+    B.thd = 0;
+    if (!B.chavire) { B.th = 0; return; }
+    B.tChute = (B.tChute || 0) + dt; B.th = B.chavire * 1.3 * Math.min(1, B.tChute * 3);
+    B.v *= Math.exp(-dt * 2.5); B.omega = 0;
+    if (B.tChute >= ILCA.iqfoil.chute) { B.chavire = 0; B.th = 0; B.vol = 0; B.v = Math.max(B.v, 0.4); B.tRedresse = B.t; B.redresse = 0; B.evts.push("redresse"); }
   }
 
   // inp = { ecoute: -1|0|1 }   vent = { dir, force }   mer = liste d'ondes   marin = { poids }
@@ -294,8 +338,8 @@
     const btlT = (TWA >= 0 ? 1 : -1) === B.coteBome ? 180 - Math.abs(TWA) : -(180 - Math.abs(TWA));
     const limBtl = inp.empanner ? (P.empannageVolontaire || 4) : (P.byTheLeeMax || 38) - (P.byTheLeeRoulis || 0) * clamp(Math.abs(B.thd) * 2.5, 0, 1);
     if (!B.chavire && coteVent === B.coteBome) {
-      if (absA < 100) { B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd; B.evts.push("virement"); B.tVirement = B.t; B.vAvantVirement = B.vEntree || B.v; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
-      else if (btlT > limBtl || (inp.empanner && absA < 176)) { B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd + 0.9; B.evts.push("empannage"); B.tEmpannage = B.t; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
+      if (absA < 100) { if (Pol.foil) B.volOn = false; B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd; B.evts.push("virement"); B.tVirement = B.t; B.vAvantVirement = B.vEntree || B.v; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
+      else if (btlT > limBtl || (inp.empanner && absA < 176)) { if (Pol.foil) empannagePlanche(B, vent.force, inp); B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd + 0.9; B.evts.push("empannage"); B.tEmpannage = B.t; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
     }
     const awaS = B.coteBome === -coteVent ? absA : 360 - absA;
     // au surf, le bateau accélère : le vent apparent remonte vers l'avant, il faut border (Charles)
@@ -343,7 +387,14 @@
     const Ms = W * g * B.bras * Math.cos(B.th);
 
     // --- roulis (la coque suit aussi la pente de la vague) ---
-    if (!B.chavire) {
+    if (Pol.foil) {   // iQFoil : pas de gîte ni de dessalage de dériveur ; une chute dure 5 s
+      majChutePlanche(B, dt);
+      if (B.chavire) {   // à l'eau, il remet la planche au travers pour repartir (waterstart)
+        const errR = wrap180(((twd + (B.coteBome || 1) * 80 * D2R) - B.cap) * R2D);
+        B.cap += clamp(errR, -30 * dt, 30 * dt) * D2R;
+      }
+    }
+    else if (!B.chavire) {
       const thEau = -B.coteBome * B.penteLat * P.roulisVague;
       // roulis rythmique au vent arrière dans la brise : écoute très choquée et hale-bas mou = la voile vrille
       // et le bateau se met à rouler de plus en plus. Border un peu ou reprendre du hale-bas le calme.
@@ -390,7 +441,7 @@
     // trop bordé (penon sous le vent qui décroche), même au portant : ça freine un peu, jamais beaucoup
     if (!B.chavire && !croise && inc > haut) Prel = Math.max(Prel, dMin * 0.92 * Math.pow(fGite, P.expGite != null ? P.expGite : 0.5));
     B.puissance = Prel;
-    const vPol = polaire(B.serie, TWA, vent.force) * KN;
+    const vPol = (Pol.foil ? polaireFoil(B, TWA, vent.force, dt, inp) : polaire(B.serie, TWA, vent.force)) * KN;
     B.vPol = vPol / KN;
     const leger = clamp((14 - vent.force) / 8, 0, 1);
     const fPoids = 1 - P.effetPoidsPetitTemps * (W - Pol.marinRef) * leger;
@@ -463,6 +514,7 @@
       if (B.v < vMaxP) B.v = Math.min(vMaxP, B.v + (P.pompageGain * (0.35 + 0.65 * surf) * (0.4 + 0.6 * dw2)) * kPetit * kE);
       B.pompeK = Math.min(P.pompageBoostMax || 0.35, (B.pompeK || 0) + (P.pompageBoost || 0.08) * (0.4 + 0.6 * dw2) * kPetit * kE);
       B.energie = Math.max(0, B.energie - P.pompageEffort);
+      if (Pol.foil && !B.volOn) B.envol = (B.envol || 0) + ILCA.iqfoil.envolParPompe * (0.5 + 0.5 * kE);   // pomper pour décoller
       B.evts.push("pompe");
     }
     // COUP DE SURF (Charles 20/12 21h23) : au portant, le marin prend l'écoute, donne un grand coup de pompe et s'avance

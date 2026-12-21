@@ -879,7 +879,7 @@
     const CP = ILCA.couleursParcours;
     R.ligneDep = ligneEau(C.mk.C, C.mk.V, CP.ligneDepart); G.add(R.ligneDep.g);
     R.ligneArr = C.mk.A && C.mk.A2 ? ligneEau(C.mk.A, C.mk.A2, CP.ligneArrivee) : null; if (R.ligneArr) G.add(R.ligneArr.g);
-    R.classe = "classe" + (C.o.serie ? String(C.o.serie).replace(/\D/g, "") : "6");
+    R.classe = C.o.serie === "iQFoil" ? "classeiQ" : "classe" + (C.o.serie ? String(C.o.serie).replace(/\D/g, "") : "6");
     // laylines
     R.laylines = [0, 1].map(() => { const l = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineDashedMaterial({ color: 0xffe14a, dashSize: 6, gapSize: 4, transparent: true, opacity: 0.85 })); G.add(l); return l; });
     // repères au-dessus de la prochaine marque (deux pour une porte)
@@ -1448,6 +1448,204 @@
     return B;
   }
 
+  // =================================================================
+  // iQFOIL (Charles) : planche 2,20 m, foil (mât 95 cm, aile avant, stabilisateur), gréement 9 m² (mât, wishbone),
+  // véliplanchiste debout, pieds dans les straps, accroché au harnais. Même interface que construireBateau
+  // (root, bobY, pitchS, o, voile, matGilet, M.torse) pour la caméra, le profil et la flotte.
+  // =================================================================
+  function texVoilePlanche(o) {
+    o = o || {};
+    const CP = ILCA.couleursPlanche, W = 512, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d");
+    x.fillStyle = CP.voile; x.fillRect(0, 0, W, H);
+    // lattes (barres horizontales fines), fenêtre transparente, bande de bordure, logo et numéro
+    x.fillStyle = "rgba(40,45,50,.35)"; for (let i = 1; i < 7; i++) x.fillRect(20, H * i / 7.2, W - 20, 5);
+    x.fillStyle = CP.voileFenetre; x.globalAlpha = 0.6; x.fillRect(40, H * 0.62, W * 0.55, H * 0.2); x.globalAlpha = 1;
+    x.fillStyle = CP.voileBande; x.fillRect(0, 0, 26, H);
+    x.save(); x.translate(W * 0.55, H * 0.3); x.scale(1, 0.7); x.font = "bold 90px system-ui,Arial,sans-serif"; x.textAlign = "center";
+    x.fillStyle = CP.voileLogo; x.fillText("iQ", -60, 0); x.fillStyle = CP.voileBande; x.fillText("FOIL", 80, 0); x.restore();
+    const nat = String(o.nation || "FRA").slice(0, 3).toUpperCase(), num = String(o.numero || "206").slice(0, 6);
+    x.fillStyle = CP.voileBande; x.font = "bold 84px system-ui,Arial,sans-serif"; x.textAlign = "center";
+    x.save(); x.scale(1, 0.7); x.fillText(nat + " " + num, W * 0.52, H * 0.48 / 0.7); x.restore();
+    const dr = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hz = o.drapeauHoriz;
+    dr.forEach((cc, i) => { x.fillStyle = cc; if (hz) x.fillRect(W * 0.38, H * 0.52 + i * 40 / dr.length, 130, 40 / dr.length + 0.5); else x.fillRect(W * 0.38 + i * 130 / dr.length, H * 0.52, 130 / dr.length + 0.5, 40); });
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
+  }
+  function construirePlanche(scene, o) {
+    o = o || {};
+    const CP = ILCA.couleursPlanche;
+    const root = new T.Group(); root.rotation.order = "YXZ";
+    const B = { root, bobY: 0, pitchS: 0, o, planche: true, rollW: 0 };
+    const pl = new T.Group(); root.add(pl); B.pl = pl;   // la planche monte sur son foil (pl.position.y)
+    const blanc = new T.MeshPhysicalMaterial({ color: CP.coque, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 });
+    const padM = new T.MeshStandardMaterial({ color: CP.pad, roughness: 0.85 });
+    const carb = new T.MeshStandardMaterial({ color: CP.foil, roughness: 0.35, metalness: 0.2 });
+    const matM = new T.MeshStandardMaterial({ color: CP.mat, roughness: 0.4 });
+    const wishM = new T.MeshStandardMaterial({ color: CP.wish, roughness: 0.6 });
+    // coque : plan arrondi devant, tableau large et carré (iQFoil 95 : 2,20 × 0,95), épaisseur 14 cm
+    const Lp = 2.2, half = Lp / 2, NL = 28, larg = s => 0.475 * Math.pow(Math.sin(Math.min(1, s * 1.35 + 0.02) * Math.PI / 2), 0.55);
+    const sh = new T.Shape();
+    for (let i = 0; i <= NL; i++) { const s = i / NL, z = -half + s * Lp; i ? sh.lineTo(larg(s), z) : sh.moveTo(larg(s), z); }
+    for (let i = NL; i >= 0; i--) { const s = i / NL; sh.lineTo(-larg(s), -half + s * Lp); }
+    const gc = new T.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.03, bevelSegments: 3, curveSegments: 4 });
+    gc.rotateX(Math.PI / 2); gc.translate(0, 0.125, 0);   // dessus du pont à y ≈ 0,15
+    const coque = new T.Mesh(gc, blanc); coque.castShadow = true; coque.receiveShadow = true; pl.add(coque);
+    // pad de pont (EVA) sur l'arrière, straps
+    const pad = new T.Mesh(new T.BoxGeometry(0.78, 0.012, 1.25), padM); pad.position.set(0, 0.156, 0.4); pad.receiveShadow = true; pl.add(pad);
+    const sangleM = new T.MeshStandardMaterial({ color: CP.sangle, roughness: 0.8 });
+    for (const [sx, z] of [[-0.24, 0.18], [0.24, 0.18], [-0.27, 0.78], [0.27, 0.78], [0, 0.62]]) {
+      const st = new T.Mesh(new T.TorusGeometry(0.075, 0.018, 6, 12, Math.PI), sangleM); st.position.set(sx, 0.16, z); st.rotation.y = Math.PI / 2; pl.add(st);
+    }
+    // foil : mât sous la planche, fuselage, aile avant, stabilisateur
+    const zF = 0.55, hM = 0.95;
+    const mf = new T.Mesh(new T.BoxGeometry(0.018, hM, 0.13), carb); mf.position.set(0, 0.03 - hM / 2, zF); mf.castShadow = true; pl.add(mf);
+    const fus = new T.Mesh(new T.CylinderGeometry(0.022, 0.016, 1.05, 8), carb); fus.rotation.x = Math.PI / 2; fus.position.set(0, 0.03 - hM, zF - 0.15); pl.add(fus);
+    const aileG = new T.Shape(); aileG.moveTo(-0.42, 0); aileG.quadraticCurveTo(-0.2, -0.14, 0, -0.16); aileG.quadraticCurveTo(0.2, -0.14, 0.42, 0); aileG.quadraticCurveTo(0, 0.04, -0.42, 0);
+    const aile = new T.Mesh(new T.ExtrudeGeometry(aileG, { depth: 0.014, bevelEnabled: false }), carb); aile.rotation.x = -Math.PI / 2; aile.position.set(0, 0.03 - hM, zF - 0.6); pl.add(aile);
+    const stab = new T.Mesh(new T.ExtrudeGeometry(aileG, { depth: 0.01, bevelEnabled: false }), carb); stab.scale.set(0.5, 0.55, 1); stab.rotation.x = -Math.PI / 2; stab.position.set(0, 0.03 - hM, zF + 0.4); pl.add(stab);
+    B.foil = [mf, fus, aile, stab];
+    // gréement : pied de mât sur le rail (pivot), inclinaison (gLean) puis rotation autour du mât (gRot)
+    const zPied = -0.12, gLean = new T.Group(); gLean.position.set(0, 0.17, zPied); gLean.rotation.order = "ZXY"; pl.add(gLean);
+    const gRot = new T.Group(); gLean.add(gRot); B.gLean = gLean; B.gRot = gRot;
+    const yW = 1.42, Lw = 2.05, hMat = 4.9;
+    const mat = new T.Mesh(new T.CylinderGeometry(0.016, 0.026, hMat, 10), matM); mat.position.y = hMat / 2; mat.castShadow = true; gRot.add(mat);
+    const rallonge = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.18, 10), wishM); rallonge.position.y = 0.06; gRot.add(rallonge);
+    const wishC = sg => new T.CatmullRomCurve3([new T.Vector3(0, yW, -0.04), new T.Vector3(sg * 0.2, yW, 0.35), new T.Vector3(sg * 0.24, yW - 0.02, 1.0), new T.Vector3(sg * 0.14, yW - 0.04, 1.7), new T.Vector3(0, yW - 0.05, Lw)]);
+    for (const sg of [-1, 1]) { const w = new T.Mesh(new T.TubeGeometry(wishC(sg), 24, 0.017, 6, false), wishM); w.castShadow = true; gRot.add(w); }
+    B.yW = yW; B.Lw = Lw; B.hMat = hMat;
+    // voile : guindant sur le mât, point d'amure en bas, point d'écoute au bout du wishbone, têtière en haut
+    const NU = 10, NV = 18, sg = new T.BufferGeometry(), sp = new Float32Array((NU + 1) * (NV + 1) * 3), suv = [], si = [];
+    for (let v = 0; v <= NV; v++) for (let u = 0; u <= NU; u++) suv.push(u / NU, v / NV);
+    for (let v = 0; v < NV; v++) for (let u = 0; u < NU; u++) { const a = v * (NU + 1) + u, b = a + NU + 1; si.push(a, a + 1, b, a + 1, b + 1, b); }
+    sg.setAttribute("position", new T.BufferAttribute(sp, 3)); sg.setAttribute("uv", new T.Float32BufferAttribute(suv, 2)); sg.setIndex(si);
+    sg.boundingSphere = new T.Sphere(new T.Vector3(0, 2.4, 0.8), 3.4);
+    const voile = new T.Mesh(sg, new T.MeshStandardMaterial({ color: 0xffffff, map: texVoilePlanche(o), roughness: 0.6, side: T.DoubleSide, transparent: true, opacity: 0.96, emissive: 0x1a1a1a }));
+    voile.castShadow = true; gRot.add(voile);
+    Object.assign(B, { voile, sg, sp, NU, NV });
+    // véliplanchiste : torse (gilet, tête, casque) + membres posés à chaque image
+    const peau = new T.MeshStandardMaterial({ color: 0xc99674, roughness: 0.65 });
+    const gilet = new T.MeshStandardMaterial({ color: o.gilet || 0x1d58b0, roughness: 0.72 });
+    const neo = new T.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.55 });
+    const harnM = new T.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.6 });
+    const M = {}; M.torse = new T.Group(); M.torse.rotation.order = "YXZ"; pl.add(M.torse);
+    const add = (m, x, y, z) => { m.position.set(x, y, z); M.torse.add(m); return m; };
+    add(new T.Mesh(new T.CylinderGeometry(0.15, 0.14, 0.26, 12), harnM), 0, 0.12, 0).scale.z = 0.75;   // harnais-culotte
+    add(new T.Mesh(new T.CylinderGeometry(0.19, 0.16, 0.34, 12), gilet), 0, 0.4, 0).scale.z = 0.72;
+    add(new T.Mesh(new T.CylinderGeometry(0.065, 0.065, 0.38, 8), gilet), 0, 0.56, 0).rotation.z = Math.PI / 2;
+    add(new T.Mesh(new T.SphereGeometry(0.15, 10, 8), neo), 0, 0, 0).scale.set(1.05, 0.7, 0.9);
+    add(new T.Mesh(new T.CylinderGeometry(0.05, 0.056, 0.1, 8), neo), 0, 0.65, 0);
+    add(new T.Mesh(new T.SphereGeometry(0.105, 14, 10), peau), 0, 0.77, 0);
+    add(new T.Mesh(new T.SphereGeometry(0.115, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), new T.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.4 })), 0, 0.79, 0);   // casque (obligatoire en iQFoil)
+    add(new T.Mesh(new T.BoxGeometry(0.17, 0.036, 0.03), new T.MeshStandardMaterial({ color: 0x0b0d10, metalness: 0.6, roughness: 0.15 })), 0, 0.77, -0.095);
+    add(new T.Mesh(new T.BoxGeometry(0.06, 0.04, 0.05), harnM), 0, 0.08, -0.15);   // crochet de harnais
+    const seg = (r0, r1, mat) => { const m = new T.Mesh(unitCyl(r0, r1, 8), mat); m.castShadow = true; pl.add(m); return m; };
+    const boule = (r, mat) => { const m = new T.Mesh(new T.SphereGeometry(r, 8, 6), mat); m.castShadow = true; pl.add(m); return m; };
+    M.cuisse = [seg(0.08, 0.062, neo), seg(0.08, 0.062, neo)]; M.tibia = [seg(0.056, 0.044, neo), seg(0.056, 0.044, neo)];
+    M.genou = [boule(0.06, neo), boule(0.06, neo)]; M.pied = [0, 1].map(() => { const m = new T.Mesh(new T.BoxGeometry(0.1, 0.08, 0.26), neo); pl.add(m); return m; });
+    M.bras = [seg(0.048, 0.04, neo), seg(0.048, 0.04, neo)]; M.avbr = [seg(0.04, 0.033, neo), seg(0.04, 0.033, neo)];
+    M.main = [boule(0.04, peau), boule(0.04, peau)];
+    M.bouts = [0, 1].map(() => { const m = new T.Mesh(unitCyl(0.006), new T.MeshStandardMaterial({ color: CP.harnais, roughness: 0.9 })); pl.add(m); return m; });
+    M.torse.traverse(q => { if (q.isMesh) q.castShadow = true; });
+    B.M = M; B.matGilet = gilet;
+    if (o.fantome) root.traverse(q => {
+      if (!q.isMesh) return;
+      q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
+    });
+    scene.add(root);
+    return B;
+  }
+  // genou / coude : deux segments de longueurs l1, l2 entre a et b, plié vers « pole »
+  function plier(a, b, l1, l2, pole, out) {
+    const d = tmpV[10].subVectors(b, a), L = Math.min(d.length(), l1 + l2 - 1e-3), dn = d.clone().normalize();
+    const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    const p = tmpV[11].copy(pole).addScaledVector(dn, -pole.dot(dn)).normalize();
+    return out.copy(a).addScaledVector(dn, x).addScaledVector(p, h);
+  }
+  function majPlanche(B, s, t, dt, loin) {
+    const fx = Math.sin(s.cap), fz = -Math.cos(s.cap), surf = loin ? R.hauteur : R.surface;
+    const yAv = surf(s.x + fx * 1.0, s.z + fz * 1.0, t), yAr = surf(s.x - fx * 1.0, s.z - fz * 1.0, t);
+    const vol = S.clamp(s.vol != null ? s.vol : (s.v > 6 && !s.chavire ? 1 : 0), 0, 1), lisse = vol * vol * (3 - 2 * vol);
+    B.vol = vol;
+    // en vol, le foil lisse les vagues (la planche suit la houle de loin, pas le clapot)
+    B.bobY += ((yAv + yAr) / 2 - B.bobY) * Math.min(1, dt * (12 - 10 * lisse));
+    B.pitchS += ((1 - lisse) * Math.atan2(yAv - yAr, 2.0) + lisse * 0.035 - B.pitchS) * Math.min(1, dt * 8);
+    const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
+    const rollC = ch ? 0 : side * 0.12 * lisse;   // en vol : gîte au vent
+    B.rollW += (rollC - B.rollW) * Math.min(1, dt * 4);
+    B.root.position.set(s.x, B.bobY - 0.06, s.z);
+    B.root.rotation.set(B.pitchS, -s.cap, B.rollW);
+    B.pl.position.y = 0.72 * lisse;
+    if (loin && (nImg + (B.o.id || 0)) % 4 !== 0 && B._ok) return;
+    B._ok = true;
+    // gréement : quête arrière, inclinaison au vent selon la puissance ; à l'eau quand on tombe
+    const tc = s.tChute != null && ch ? s.tChute : (ch ? 2 : 0), chute = ch ? Math.min(1, tc * 1.6) : 0;
+    const pp = s.tPompe != null ? Math.max(0, 1 - (s.t - s.tPompe) / 0.45) : 0, pompe = Math.sin(pp * Math.PI);
+    const puiss = S.clamp(((s.TWS || 10) - 4) / 10, 0.2, 1);
+    B.gLean.rotation.x = 0.16 + 0.1 * pompe - 0.05 * lisse;
+    B.gLean.rotation.z = (1 - chute) * side * (0.18 + 0.2 * puiss) + chute * (-side * 1.45);
+    // angle de la voile autour du mât : comme la bôme de l'ILCA, un peu plus bordé (planche rapide, vent apparent en avant)
+    const bv = side * S.clamp(Math.abs(s.AWA || 40) - 17, 6, 85);   // ~17° d'incidence sur le vent apparent (aussi pour les planches distantes)
+    B.gRot.rotation.y = (bv - side * 14 * pompe) * D2R;
+    // voile
+    const { sp, NU, NV, yW, Lw, hMat } = B, depth = 0.09 * (1 - 0.6 * S.clamp((10 - (s.incidence != null ? s.incidence : 14)) / 9, 0, 1));
+    const vb = yW / hMat; let k = 0;
+    for (let iv = 0; iv <= NV; iv++) {
+      const v = iv / NV, y = 0.12 + v * (hMat - 0.2);
+      let ex, ey, ez;   // bord libre (bordure puis chute)
+      if (v < vb) { const q = v / vb; ex = 0; ey = 0.12 + q * (yW - 0.17); ez = q * Lw; }
+      else { const q = (v - vb) / (1 - vb); ex = 0; ey = yW - 0.05 + q * (hMat - 0.08 - yW); ez = Lw * (1 - q) + 0.08 * q; }
+      const c = Math.hypot(ez, ey - y);
+      for (let iu = 0; iu <= NU; iu++) {
+        const u = iu / NU, prof = 4 * u * (1 - u) * (1 - 0.3 * u);
+        let dep = side * c * depth * prof;
+        if (ch) dep *= 0.2;
+        sp[k++] = ex * u + dep; sp[k++] = y + (ey - y) * u; sp[k++] = ez * u;
+      }
+    }
+    B.sg.attributes.position.needsUpdate = true; B.sg.computeVertexNormals();
+    // véliplanchiste : pieds dans les straps au vent, pendu au harnais, face à la voile, mains sur le wishbone
+    const M = B.M, P = tmpV;
+    B.root.updateMatrixWorld(true);
+    const main = (z, i) => { const w = B.gRot.localToWorld(P[i].set(ws * (0.1 + 0.25 * Math.sin(Math.PI * Math.min(1, z / Lw + 0.08))), yW, z)); return B.pl.worldToLocal(w); };
+    const hAv = main(0.42, 0).clone(), hAr = main(0.95, 1).clone();
+    let hip, lean;
+    const piedAv = new T.Vector3(ws * 0.24, 0.17, 0.2), piedAr = new T.Vector3(ws * 0.27, 0.17, 0.78);
+    if (ch) {
+      // à l'eau à côté de la planche (catapulte : il passe par-dessus l'avant)
+      const cat = s.pourquoiChute === "catapulte" ? Math.max(0, 1 - tc / 0.9) : 0;
+      hip = new T.Vector3(ws * 0.7 * (1 - cat), -0.55 + cat * 1.6 * Math.sin(Math.PI * (1 - cat)), 0.3 - 2.2 * (1 - cat) * (s.pourquoiChute === "catapulte" ? 1 : 0) - B.pl.position.y);
+      lean = 0.9; piedAv.set(hip.x + 0.1, hip.y - 0.7, hip.z - 0.2); piedAr.set(hip.x - 0.1, hip.y - 0.75, hip.z + 0.2);
+      hAv.set(hip.x + 0.3, hip.y + 0.5, hip.z - 0.4); hAr.set(hip.x - 0.2, hip.y + 0.6, hip.z - 0.2);
+    } else {
+      lean = 0.25 + 0.45 * puiss * (0.4 + 0.6 * lisse);
+      hip = new T.Vector3(ws * (0.32 + 0.35 * Math.sin(lean)), 0.17 + 0.86 * Math.cos(lean * 0.8) - 0.12 * pompe, 0.5);
+    }
+    M.torse.position.copy(hip);
+    const fwd = S.clamp(0.35 - 0.2 * lisse, 0, 1);
+    M.torse.rotation.set(lean, Math.atan2(-side, fwd), 0);   // face à la voile, un peu tourné vers l'avant, pendu en arrière
+    M.torse.updateMatrix();
+    const epaule = i => P[2 + i].set((i ? 1 : -1) * 0.19, 0.55, 0).applyMatrix4(M.torse.matrix);
+    const hanche = i => P[4 + i].set((i ? 1 : -1) * 0.1, 0, 0).applyMatrix4(M.torse.matrix);
+    // jambe avant = celle du côté de l'étrave
+    const avant = hanche(0).z < hanche(1).z ? 0 : 1, pieds = [], mains = [];
+    pieds[avant] = piedAv; pieds[1 - avant] = piedAr;
+    const ea = epaule(0).z < epaule(1).z ? 0 : 1; mains[ea] = hAv; mains[1 - ea] = hAr;
+    const poleG = new T.Vector3(side, 0.3, -0.2), poleB = new T.Vector3(0, -1, 0.3);
+    for (let i = 0; i < 2; i++) {
+      const hp = hanche(i).clone(), pd = pieds[i].clone().setY(pieds[i].y + 0.06);
+      const g = plier(hp, pd, 0.46, 0.46, poleG, new T.Vector3());
+      lien(M.cuisse[i], hp, g); lien(M.tibia[i], g, pd); M.genou[i].position.copy(g);
+      M.pied[i].position.copy(pieds[i]).setY(pieds[i].y + 0.03); M.pied[i].rotation.y = 0.3 * ws;
+      const ep = epaule(i).clone(), mn = mains[i];
+      const cd = plier(ep, mn, 0.3, 0.3, poleB, new T.Vector3());
+      lien(M.bras[i], ep, cd); lien(M.avbr[i], cd, mn); M.main[i].position.copy(mn);
+    }
+    // bouts de harnais : du crochet au wishbone
+    const cro = P[6].set(0, 0.08, -0.17).applyMatrix4(M.torse.matrix).clone();
+    const b1 = main(0.6, 7).clone(), b2 = main(0.8, 8).clone();
+    M.bouts[0].visible = M.bouts[1].visible = !ch;
+    lien(M.bouts[0], b1, cro); lien(M.bouts[1], b2, cro);
+  }
   // pont d'ILCA : gelcoat lisse sur les bords, antidérapant en pointes de diamant sur les passavants et l'arrière,
   // logo de classe sur la plage avant, bouchon de pont, bord du cockpit. Une seule texture partagée par toute la flotte.
   let _texPont = null;
@@ -1891,6 +2089,7 @@
   }
 
   function majBateau(B, s, t, dt, loin) {
+    if (B.planche) { majPlanche(B, s, t, dt, loin); return; }
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap);
     // la coque se pose sur l'eau dessinée : étrave, tableau arrière et les deux bords
     const sx = Math.cos(s.cap), sz = Math.sin(s.cap), surf = loin ? R.hauteur : R.surface;
@@ -2077,8 +2276,10 @@
     if (s) { const y = R.surface(s.x, s.z, R.UA.uT ? 0 : 0); R.cibleG.position.set(s.x, 6.8 + Math.sin(performance.now() / 300) * 0.25, s.z); R.cibleG.children[1].position.y = -6.6; }
   };
   // Flotte : bateaux supplémentaires (IA, fantômes, replay)
+  // modèle selon la série : planche iQFoil ou ILCA
+  const construireModele = (scene, o) => (o && o.serie === "iQFoil" ? construirePlanche : construireBateau)(scene, o || {});
   R.ajouterBateau = function (o) {
-    const V = construireBateau(R.scene, o || {});
+    const V = construireModele(R.scene, o || {});
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)
     if (o && o.sansOmbre) V.root.traverse(q => { if (q.isMesh) q.castShadow = false; });
     // détails (poulies, bouts, accastillage, mains…) : cachés quand le bateau est loin (optimisation v1.25, beaucoup moins d'appels de dessin)
@@ -2104,11 +2305,19 @@
     }
     majRuban(W.c, t, 0.28, 0.14, 10);
   }
+  // Série du joueur (ILCA ou iQFoil) : reconstruit son modèle si besoin
+  R.setModele = function (serie) {
+    const veut = serie === "iQFoil";
+    if (!R.bateau || !!R.bateau.planche === veut) return;
+    R.scene.remove(R.bateau.root);
+    R.bateau.root.traverse(q => { if (q.isMesh) { q.geometry.dispose(); if (q.material.map && q.material.map !== R.wMat.map) q.material.map.dispose(); q.material.dispose(); } });
+    R.bateau = construireModele(R.scene, Object.assign({}, R.profil || {}, { serie }));
+  };
   // Change le numéro / drapeau / gilet du bateau du joueur
   R.setProfil = function (o) {
     R.profil = o;
     if (!R.bateau) return;
-    const m = R.bateau.voile.material; if (m.map) m.map.dispose(); m.map = texVoile(o); m.needsUpdate = true;
+    const m = R.bateau.voile.material; if (m.map) m.map.dispose(); m.map = R.bateau.planche ? texVoilePlanche(o) : texVoile(o); m.needsUpdate = true;
     R.bateau.o = Object.assign(R.bateau.o || {}, o);
     if (o.gilet != null && R.bateau.matGilet) R.bateau.matGilet.color.set(o.gilet);
   };

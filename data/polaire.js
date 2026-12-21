@@ -50,7 +50,7 @@ ILCA.polaires = {
 // (près ~16 nds à 52-55°, portant 20-25 nds à 135-150°), à corriger par Charles.
 // "iQFoil" = en vol ; "iQFoil-dep" = planche posée sur l'eau (avant de décoller, après une chute ou un virement).
 ILCA.polaires["iQFoil"] = {
-  voile: 9, marinRef: 72, foil: true,
+  voile: 9, marinRef: 72, foil: true, planche: true,
   tws: [6, 8, 10, 12, 14, 16, 20, 25],
   twa: [0, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100, 110, 120, 135, 150, 165, 180],
   v: [
@@ -90,6 +90,23 @@ ILCA.polaires["iQFoil-dep"] = {
   const fVol = [0.45, 0.6, 0.8, 0.92, 1, 1.05, 1.08, 1.1, 1.08];   // dans la brise, on réduit l'aile
   const fDep = [0.12, 0.14, 0.17, 0.19, 0.2, 0.21, 0.22, 0.23, 0.23];
   const r1 = x => Math.round(x * 10) / 10;
-  ILCA.polaires["Formula Kite"] = { voile: 15, marinRef: 70, foil: true, kite: true, tws, twa, v: fVol.map(f => base12.map(v => r1(v * f))) };
+  ILCA.polaires["Formula Kite"] = { voile: 15, marinRef: 70, foil: true, kite: true, planche: true, tws, twa, v: fVol.map(f => base12.map(v => r1(v * f))) };
   ILCA.polaires["Formula Kite-dep"] = { voile: 15, marinRef: 70, tws, twa, v: fDep.map(f => base12.map(v => r1(v * f))) };
+})();
+
+// 470 (Charles : à deux, barreur + équipier ; seul = postes fusionnés) — [H] dérivée de l'ILCA 6 : +15 % au près,
+// +35 % au travers et au portant (spi), un peu plus vif dans le petit temps. Équipage 130 kg, équipier au trapèze.
+// Nacra 17 (catamaran à foils, à deux) — [H] estimations : en vol ~15 nds au près, 24-26 nds au travers et au portant (12 nds de vent).
+(function () {
+  const base = ILCA.polaires["ILCA 6"], r2 = x => Math.round(x * 100) / 100;
+  ILCA.polaires["470"] = {
+    voile: 12.7, marinRef: 175.5, equipage: { poids: 130, bras: 1.35 }, tws: base.tws.slice(), twa: base.twa.slice(),
+    v: base.v.map((row, i) => row.map((v, j) => r2(v * (base.twa[j] <= 52 ? 1.15 : 1.35) * (1 + 0.05 * Math.max(0, (10 - base.tws[i]) / 4)))))
+  };
+  const tws = [6, 8, 10, 12, 14, 16, 20, 25], twa = [0, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 110, 120, 135, 150, 165, 180];
+  const vol12 = [0, 0, 8, 12.5, 15, 16, 18, 20.5, 22.5, 24, 25, 25.5, 25.5, 24.5, 21, 15, 11];
+  const dep12 = [0, 0, 4.5, 6.5, 7.5, 8, 9, 10, 11, 11.5, 12, 12, 11.5, 10.5, 9, 7.5, 6.5];
+  const fV = [0.55, 0.72, 0.88, 1, 1.06, 1.1, 1.12, 1.1], fD = [0.6, 0.75, 0.88, 1, 1.06, 1.1, 1.15, 1.15];
+  ILCA.polaires["Nacra 17"] = { voile: 20, marinRef: 345, equipage: { poids: 130, bras: 2.65 }, foil: true, tws, twa, v: fV.map(f => vol12.map(v => r2(v * f))) };
+  ILCA.polaires["Nacra 17-dep"] = { voile: 20, marinRef: 345, tws, twa, v: fD.map(f => dep12.map(v => r2(v * f))) };
 })();

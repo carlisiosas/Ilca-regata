@@ -188,6 +188,12 @@ ILCA.foils = {
     decroche: 8, chute: 6, empannageVolMin: 9, chuteEmpannage: 0.06, catapulteVent: 22, catapulteTaux: 0.004,
     twaMin: 36, twaMax: 170, twaDecMin: 42, twaDecMax: 165,
     ligne: 22, envergure: 8.5, elevation: [62, 32]   // longueur des lignes (m), envergure de l'aile (m), hauteur dans la fenêtre (posé, en vol, en degrés)
+  },
+  // Nacra 17 : vole au près et au portant dès ~9 nds ; « chute » = chavirage du cata (redressage à deux, plus long)
+  "Nacra 17": {
+    decollageAuto: 9, ventMin: 7, envolParPompe: 0.25, envolBaisse: 0.15, envolAuto: 2.0, montee: 2.0, descente: 0.6,
+    decroche: 10, chute: 14, empannageVolMin: 11, chuteEmpannage: 0.04, catapulteVent: 19, catapulteTaux: 0.003,
+    twaMin: 38, twaMax: 165, twaDecMin: 45, twaDecMax: 160
   }
 };
 // Slalom (iQFoil) : départ au travers (twaDepart), puis `marques` empannages en zigzag au grand largue (twaBords),

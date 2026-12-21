@@ -879,7 +879,7 @@
     const CP = ILCA.couleursParcours;
     R.ligneDep = ligneEau(C.mk.C, C.mk.V, CP.ligneDepart); G.add(R.ligneDep.g);
     R.ligneArr = C.mk.A && C.mk.A2 ? ligneEau(C.mk.A, C.mk.A2, CP.ligneArrivee) : null; if (R.ligneArr) G.add(R.ligneArr.g);
-    R.classe = C.o.serie === "iQFoil" ? "classeiQ" : C.o.serie === "Formula Kite" ? "classeKite" : "classe" + (C.o.serie ? String(C.o.serie).replace(/\D/g, "") : "6");
+    R.classe = C.o.serie === "Nacra 17" ? "classeN17" : C.o.serie === "iQFoil" ? "classeiQ" : C.o.serie === "Formula Kite" ? "classeKite" : "classe" + (C.o.serie ? String(C.o.serie).replace(/\D/g, "") : "6");
     // laylines
     R.laylines = [0, 1].map(() => { const l = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineDashedMaterial({ color: 0xffe14a, dashSize: 6, gapSize: 4, transparent: true, opacity: 0.85 })); G.add(l); return l; });
     // repères au-dessus de la prochaine marque (deux pour une porte)
@@ -1782,6 +1782,227 @@
     const cro = P[10].set(0, 0.08, -0.17).applyMatrix4(B.M.torse.matrix).clone();
     B.M.bouts[0].visible = !ch; B.M.bouts[1].visible = false; lien(B.M.bouts[0], cro, barreC);
   }
+  // =================================================================
+  // BATEAUX À DEUX (Charles) : 470 (dériveur, foc, spi, équipier au trapèze) et Nacra 17 (catamaran à foils, gennaker,
+  // les deux au trapèze). Seul, le joueur tient les deux postes (postes fusionnés) ; à deux, chacun son poste.
+  // =================================================================
+  const DOUBLES = {
+    "470": { L: 4.7, larg: 0.84, mat: -0.55, hMat: 6.8, hBome: 0.95, bome: 2.75, foc: { tack: -2.05, pied: 1.65 }, spi: true, ecart: 0 },
+    "Nacra 17": { L: 5.25, larg: 0.22, mat: -0.35, hMat: 9.0, hBome: 1.0, bome: 2.6, foc: { tack: -2.45, pied: 1.5 }, spi: true, cata: true, ecart: 1.19 }
+  };
+  function texVoileDouble(o, cle) {
+    o = o || {};
+    const W = 512, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"), CP = ILCA.couleursPlanche;
+    x.fillStyle = cle === "Nacra 17" ? "#dfe5e8" : "#f4f3ec"; x.fillRect(0, 0, W, H);
+    x.strokeStyle = "rgba(120,110,90,.22)"; x.lineWidth = 3;
+    for (let i = 1; i < 9; i++) { x.beginPath(); x.moveTo(W, H - i * 110); x.lineTo(0, H - i * 120); x.stroke(); }
+    x.fillStyle = CP.voileBande; x.font = "bold 120px system-ui,Arial,sans-serif"; x.textAlign = "center";
+    x.save(); x.scale(1, 0.62); x.fillText(cle === "Nacra 17" ? "N17" : "470", W * 0.42, H * 0.36 / 0.62); x.restore();
+    const nat = String(o.nation || "FRA").slice(0, 3).toUpperCase(), num = String(o.numero || "206").slice(0, 6);
+    x.font = "bold 96px system-ui,Arial,sans-serif"; x.save(); x.scale(1, 0.62); x.fillText(nat, W * 0.4, H * 0.55 / 0.62); x.fillText(num, W * 0.4, H * 0.66 / 0.62); x.restore();
+    const dr = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hz = o.drapeauHoriz;
+    dr.forEach((cc, i) => { x.fillStyle = cc; if (hz) x.fillRect(W * 0.26, H * 0.71 + i * 44 / dr.length, 150, 44 / dr.length + 0.5); else x.fillRect(W * 0.26 + i * 150 / dr.length, H * 0.71, 150 / dr.length + 0.5, 44); });
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
+  }
+  function grilleVoile(NU, NV, mat, parent) {
+    const sg = new T.BufferGeometry(), sp = new Float32Array((NU + 1) * (NV + 1) * 3), suv = [], si = [];
+    for (let v = 0; v <= NV; v++) for (let u = 0; u <= NU; u++) suv.push(u / NU, v / NV);
+    for (let v = 0; v < NV; v++) for (let u = 0; u < NU; u++) { const a = v * (NU + 1) + u, b = a + NU + 1; si.push(a, a + 1, b, a + 1, b + 1, b); }
+    sg.setAttribute("position", new T.BufferAttribute(sp, 3)); sg.setAttribute("uv", new T.Float32BufferAttribute(suv, 2)); sg.setIndex(si);
+    sg.boundingSphere = new T.Sphere(new T.Vector3(0, 4, 0), 7);
+    const m = new T.Mesh(sg, mat); m.castShadow = true; m.userData.detail = false; parent.add(m);
+    return { mesh: m, sg, sp, NU, NV };
+  }
+  function coqueLoft(Lc, w, d, h, mat) {
+    const NL = 40, NS = 10, Wn = 2 * NS + 1, pos = [], idx = [];
+    for (let i = 0; i <= NL; i++) {
+      const s = i / NL, z = -Lc / 2 + s * Lc, ww = w(s), dd = d(s), hh = h(s);
+      for (let j = 0; j < Wn; j++) { const a = (j / NS - 1) * Math.PI / 2, sa = Math.sin(a), ca = Math.abs(Math.cos(a)); pos.push(ww * Math.sign(sa) * Math.pow(Math.abs(sa), 0.65), hh - (hh + dd) * Math.pow(ca, 0.65), z); }
+    }
+    for (let i = 0; i < NL; i++) for (let j = 0; j < Wn - 1; j++) { const a = i * Wn + j, b = a + Wn; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const c0 = pos.length / 3; pos.push(0, (h(1) - d(1)) / 2, Lc / 2);
+    for (let j = 0; j < Wn - 1; j++) idx.push(c0, NL * Wn + j + 1, NL * Wn + j);
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new T.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m;
+  }
+  function construireDouble(scene, o, cle) {
+    o = o || {};
+    const D = DOUBLES[cle], CP = ILCA.couleursPlanche;
+    const root = new T.Group(); root.rotation.order = "YXZ";
+    const B = { root, bobY: 0, pitchS: 0, o, double: cle, D, rollW: 0, texFn: oo => texVoileDouble(oo, cle) };
+    const pl = new T.Group(); root.add(pl); B.pl = pl;
+    const blanc = new T.MeshPhysicalMaterial({ color: 0xf5f6f3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, side: T.DoubleSide });
+    const gris = new T.MeshStandardMaterial({ color: 0xd9dedf, roughness: 0.7 });
+    const noirM = new T.MeshStandardMaterial({ color: 0x15191c, roughness: 0.5 });
+    const metal = new T.MeshStandardMaterial({ color: 0xd3d8dc, metalness: 0.6, roughness: 0.32 });
+    const carb = new T.MeshStandardMaterial({ color: CP.foil, roughness: 0.35, metalness: 0.2 });
+    const Lc = D.L;
+    let yPont;
+    if (!D.cata) {
+      // 470 : coque ouverte (cockpit), plage avant, passavants, fond de cockpit, dérive, safran
+      const w = s => s < 0.55 ? Math.max(0.02, D.larg * Math.pow(Math.sin(s / 0.55 * Math.PI / 2), 0.62)) : D.larg * (1 - 0.25 * ((s - 0.55) / 0.45) ** 2);
+      const d = s => s < 0.5 ? 0.2 * (1 - ((s - 0.5) / 0.55) ** 2) : 0.2 - 0.1 * ((s - 0.5) / 0.5) ** 2, h = s => 0.36 + 0.12 * (1 - s) ** 2;
+      pl.add(coqueLoft(Lc, w, d, h, blanc));
+      yPont = 0.38; B.w = w; B.h = h;
+      const fond = new T.Mesh(new T.PlaneGeometry(1.25, 2.9), gris); fond.rotation.x = -Math.PI / 2; fond.position.set(0, 0.06, 0.6); pl.add(fond);
+      // plage avant jusqu'au mât + passavants
+      const NL = 30, pp = [], pi = [];
+      for (let i = 0; i <= NL; i++) { const s = i / NL, z = -Lc / 2 + s * Lc, ww = w(s) * 0.995; for (let j = 0; j <= 8; j++) { const u = j / 8 * 2 - 1; pp.push(u * ww, h(s) + 0.02 * (1 - u * u), z); } }
+      for (let i = 0; i < NL; i++) for (let j = 0; j < 8; j++) {
+        const zm = -Lc / 2 + (i + 0.5) / NL * Lc, um = ((j + 0.5) / 8) * 2 - 1, ww = w((i + 0.5) / NL);
+        if (zm > D.mat + 0.25 && Math.abs(um) * ww < ww - 0.22) continue;
+        const a = i * 9 + j, b = a + 9; pi.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+      const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pp, 3)); pg.setIndex(pi); pg.computeVertexNormals();
+      const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0xf0f2f0, roughness: 0.6, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck);
+      const der = new T.Mesh(new T.BoxGeometry(0.03, 1.1, 0.42), new T.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.4 })); der.position.set(0, -0.45, -0.2); pl.add(der);
+      const saf = new T.Mesh(new T.BoxGeometry(0.025, 0.95, 0.26), new T.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.4 })); saf.position.set(0, -0.2, Lc / 2 + 0.08); pl.add(saf); B.saf = saf;
+      const stick = new T.Mesh(unitCyl(0.016), metal); lien(stick, new T.Vector3(0, 0.42, Lc / 2), new T.Vector3(0, 0.45, Lc / 2 - 1.1)); pl.add(stick);
+    } else {
+      // Nacra 17 : deux coques fines, trampoline, poutres, foils en J (dérives courbes) et safrans en T
+      const w = s => s < 0.4 ? Math.max(0.02, D.larg * Math.pow(Math.sin(s / 0.4 * Math.PI / 2), 0.5)) : D.larg * (1 - 0.15 * ((s - 0.4) / 0.6) ** 2);
+      const d = s => 0.28 * Math.sin(Math.min(1, s * 1.3 + 0.1) * Math.PI * 0.9) + 0.02, h = s => 0.42 + 0.06 * (1 - s) ** 2;
+      for (const sx of [-1, 1]) { const c = coqueLoft(Lc, w, d, h, blanc); c.position.x = sx * D.ecart; pl.add(c); }
+      yPont = 0.45; B.w = () => D.ecart + D.larg; B.h = () => 0.46;
+      const tramp = new T.Mesh(new T.PlaneGeometry(D.ecart * 2 - 0.3, 2.4), new T.MeshStandardMaterial({ color: 0x23272b, roughness: 0.9, side: T.DoubleSide }));
+      tramp.rotation.x = -Math.PI / 2; tramp.position.set(0, 0.47, 0.4); pl.add(tramp);
+      for (const z of [D.mat, 1.6]) { const pt = new T.Mesh(new T.BoxGeometry(D.ecart * 2, 0.1, 0.12), carb); pt.position.set(0, 0.5, z); pl.add(pt); }
+      const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(0.13, 0); sh.lineTo(0.13, -1.0); sh.quadraticCurveTo(0.13, -1.25, -0.55, -1.3); sh.lineTo(-0.55, -1.2); sh.quadraticCurveTo(0, -1.12, 0, -0.95); sh.lineTo(0, 0);
+      const gJ = new T.ExtrudeGeometry(sh, { depth: 0.025, bevelEnabled: false }); gJ.rotateY(Math.PI / 2);
+      for (const sx of [-1, 1]) {
+        const j = new T.Mesh(gJ, carb); j.position.set(sx * D.ecart, 0.25, -0.35); j.scale.z = 1; j.rotation.y = sx < 0 ? 0 : Math.PI; j.castShadow = true; pl.add(j);
+        const r = new T.Mesh(new T.BoxGeometry(0.02, 1.0, 0.16), carb); r.position.set(sx * D.ecart, -0.2, Lc / 2 - 0.05); pl.add(r);
+        const t = new T.Mesh(new T.BoxGeometry(0.6, 0.015, 0.11), carb); t.position.set(sx * D.ecart, -0.7, Lc / 2 - 0.05); pl.add(t);
+      }
+      B.saf = new T.Group(); pl.add(B.saf);
+    }
+    B.yPont = yPont;
+    // gréement : mât, bôme, haubans, étai, barres de flèche
+    const zM = D.mat, hM = D.hMat;
+    const mat = new T.Mesh(new T.CylinderGeometry(0.03, 0.045, hM, 10), D.cata ? carb : metal); mat.position.set(0, yPont + hM / 2, zM); mat.castShadow = true; pl.add(mat);
+    const bomeG = new T.Group(); bomeG.position.set(0, yPont + D.hBome, zM); pl.add(bomeG); B.bomeG = bomeG;
+    const bome = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, D.bome, 10), D.cata ? carb : metal); bome.rotation.x = Math.PI / 2; bome.position.z = D.bome / 2; bomeG.add(bome);
+    const filM = new T.MeshStandardMaterial({ color: 0x8d969b, metalness: 0.7, roughness: 0.3 });
+    const yH = yPont + hM * 0.68, larg = D.cata ? D.ecart + 0.1 : D.larg * 0.95, zH = zM + 0.25;
+    B.hauban = [-1, 1].map(sx => { const m = new T.Mesh(unitCyl(0.004), filM); lien(m, new T.Vector3(0, yH, zM), new T.Vector3(sx * larg, yPont, zH)); pl.add(m); return m; });
+    const etai = new T.Mesh(unitCyl(0.004), filM); lien(etai, new T.Vector3(0, yH + 0.05, zM - 0.03), new T.Vector3(0, yPont + 0.05, D.foc.tack)); pl.add(etai);
+    for (const sx of [-1, 1]) { const bf = new T.Mesh(unitCyl(0.012), metal); lien(bf, new T.Vector3(0, yH * 0.62, zM), new T.Vector3(sx * 0.42, yH * 0.62 + 0.05, zM + 0.15)); pl.add(bf); }
+    // voiles : grand-voile (texture numéro), foc, spi / gennaker
+    const matGV = new T.MeshStandardMaterial({ color: 0xffffff, map: texVoileDouble(o, cle), roughness: 0.75, side: T.DoubleSide, emissive: 0x1d1d1d });
+    B.gv = grilleVoile(12, 20, matGV, pl); B.voile = B.gv.mesh;
+    B.foc = grilleVoile(8, 12, new T.MeshStandardMaterial({ color: D.cata ? 0xdfe5e8 : 0xf4f3ec, roughness: 0.75, side: T.DoubleSide, emissive: 0x1d1d1d }), pl);
+    B.spi = grilleVoile(10, 12, new T.MeshStandardMaterial({ color: new T.Color(o.gilet != null ? o.gilet : 0x1d58b0).lerp(new T.Color(0xffffff), 0.25), roughness: 0.6, side: T.DoubleSide, emissive: 0x111111 }), pl);
+    B.tangon = new T.Mesh(unitCyl(0.022), metal); pl.add(B.tangon);
+    B.yH = yH;
+    // équipage : barreur (gilet du joueur) et équipier ; trapèzes
+    const fB = {}, fE = {};
+    riderFoil(fB, pl, o); riderFoil(fE, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }));
+    B.M = fB.M; B.matGilet = fB.matGilet; B.ME = fE.M; B.matGilet2 = fE.matGilet;
+    const trapM = new T.MeshStandardMaterial({ color: 0x8d969b, roughness: 0.4 });
+    B.trap = [0, 1].map(() => { const m = new T.Mesh(unitCyl(0.004), trapM); pl.add(m); return m; });
+    if (o.fantome) root.traverse(q => {
+      if (!q.isMesh) return;
+      q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
+    });
+    scene.add(root);
+    return B;
+  }
+  function majDouble(B, s, t, dt, loin) {
+    const D = B.D, fx = Math.sin(s.cap), fz = -Math.cos(s.cap), sx = Math.cos(s.cap), sz = Math.sin(s.cap), surf = loin ? R.hauteur : R.surface;
+    const yAv = surf(s.x + fx * D.L * 0.4, s.z + fz * D.L * 0.4, t), yAr = surf(s.x - fx * D.L * 0.4, s.z - fz * D.L * 0.4, t);
+    const lw = D.cata ? D.ecart : 0.7, yTr = surf(s.x + sx * lw, s.z + sz * lw, t), yBa = surf(s.x - sx * lw, s.z - sz * lw, t);
+    const vol = D.cata ? S.clamp(s.vol != null ? s.vol : 0, 0, 1) : 0, lisse = vol * vol * (3 - 2 * vol);
+    B.bobY += (0.3 * (yAv + yAr) + 0.2 * (yTr + yBa) - B.bobY) * Math.min(1, dt * (14 - 11 * lisse));
+    B.pitchS += ((1 - lisse) * Math.atan2(yAv - yAr, D.L * 0.8) + lisse * 0.02 - B.pitchS) * Math.min(1, dt * 10);
+    B.rollW += ((1 - lisse) * Math.atan2(yTr - yBa, lw * 2) - B.rollW) * Math.min(1, dt * 8);
+    const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
+    // gîte : la physique du dériveur (470) ; le cata vole à plat (un peu de gîte au vent en vol) et chavire sur le flanc
+    const th = D.cata ? (ch ? side * Math.min(1.4, (s.tChute || 2) * 0.9) : -side * 0.06 * lisse) : s.th * s.coteBome;
+    B.root.position.set(s.x, B.bobY - 0.04 + (ch && D.cata ? Math.min(1.2, (s.tChute || 2)) * 0.6 : 0), s.z);
+    B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005), -s.cap, -th + 0.6 * B.rollW);
+    B.pl.position.y = 0.95 * lisse;
+    if (loin && (nImg + (B.o.id || 0)) % 4 !== 0 && B._ok) return;
+    B._ok = true;
+    const yP = B.yPont, zM = D.mat, hM = D.hMat;
+    // grand-voile (même réglage que la bôme de l'ILCA)
+    const pf = s.tPompe != null ? Math.max(0, 1 - (s.t - s.tPompe) / 0.45) : 0, pompe = Math.sin(pf * Math.PI);
+    const bv = (s.bomeVis != null && !(D.cata && s.AWA != null) ? s.bomeVis : side * S.clamp(Math.abs(s.AWA || 40) - 18, 4, 80)) * D2R;
+    const b0 = bv - side * Math.min(Math.abs(bv) * 0.4, 14 * pompe * D2R);
+    B.bomeG.rotation.y = b0;
+    const fas = S.clamp((10 - (s.incidence != null ? s.incidence : 15)) / 9, 0, 1), depth = 0.1 * (1 - 0.7 * fas);
+    const yB = yP + D.hBome, luff = hM - D.hBome - 0.25;
+    const GV = B.gv; let k = 0;
+    for (let iv = 0; iv <= GV.NV; iv++) {
+      const v = iv / GV.NV, y = yB + v * luff, c = Math.max(0.06, D.bome * (1 - v) * (1 + 0.5 * v) * (D.cata ? (1 + 0.25 * v) : 1) * (1 - 0.2 * v * v));
+      const b = b0 + side * 9 * D2R * Math.pow(v, 1.1), dx = Math.sin(b), dz = Math.cos(b), nx = side * Math.cos(b), nz = -side * Math.sin(b);
+      for (let iu = 0; iu <= GV.NU; iu++) {
+        const u = iu / GV.NU; let dep = c * depth * profil(u, 0.45) * (iu ? 1 : 0);
+        if (fas > 0) dep += fas * 0.1 * Math.sin(t * 15 + u * 10 + v * 7) * u * (0.4 + v);
+        GV.sp[k++] = dx * u * c + nx * dep; GV.sp[k++] = y; GV.sp[k++] = zM + dz * u * c + nz * dep;
+      }
+    }
+    GV.sg.attributes.position.needsUpdate = true; GV.sg.computeVertexNormals();
+    // spi (470) / gennaker (Nacra) au portant ; foc sinon (le foc reste établi sous spi sur le 470)
+    const aT = Math.abs(s.TWA || 0), spiOn = !ch && aT > (D.cata ? 100 : 105) && (s.TWS || 10) > 3;
+    B.spiV = (B.spiV || 0) + ((spiOn ? 1 : 0) - (B.spiV || 0)) * Math.min(1, dt * 1.5);
+    const sv = B.spiV;
+    const tack = new T.Vector3(0, yP + 0.05, D.foc.tack), head = new T.Vector3(0, B.yH, zM - 0.05);
+    const ja = side * S.clamp(Math.abs(bv / D2R) * 0.55, 8, 40) * D2R, jd = new T.Vector3(Math.sin(ja), 0, Math.cos(ja)), jn = new T.Vector3(side * Math.cos(ja), 0, -side * Math.sin(ja));
+    const F = B.foc; k = 0;
+    for (let iv = 0; iv <= F.NV; iv++) {
+      const v = iv / F.NV, base = tack.clone().lerp(head, v), c = D.foc.pied * (1 - v) * (1 - (D.cata ? 0.9 * sv : 0));
+      for (let iu = 0; iu <= F.NU; iu++) {
+        const u = iu / F.NU, dep = c * 0.12 * profil(u, 0.4) * (iu ? 1 : 0) + fas * 0.05 * Math.sin(t * 17 + u * 9) * u;
+        F.sp[k++] = base.x + jd.x * u * c + jn.x * dep; F.sp[k++] = base.y; F.sp[k++] = base.z + jd.z * u * c + jn.z * dep;
+      }
+    }
+    F.sg.attributes.position.needsUpdate = true; F.sg.computeVertexNormals();
+    const SP = B.spi; SP.mesh.visible = sv > 0.02; B.tangon.visible = sv > 0.3 && !D.cata;
+    if (SP.mesh.visible) {
+      // amure : bout du tangon au vent (470) ou bout-dehors dans l'axe (Nacra) ; point d'écoute sous le vent ; tête en haut du mât
+      const spT = D.cata ? new T.Vector3(0, yP + 0.2, D.foc.tack - 1.2) : new T.Vector3(ws * 1.0, yP + 1.0, zM - 1.6);
+      const spH = new T.Vector3(0, yP + hM * (D.cata ? 0.95 : 0.92) * sv + yP * (1 - sv), zM - 0.25);
+      const spC = new T.Vector3(side * (D.cata ? 1.7 : 1.7), yP + (D.cata ? 0.9 : 1.2), zM + (D.cata ? 0.3 : 0.9));
+      if (!D.cata) lien(B.tangon, new T.Vector3(0, yP + 1.2, zM), spT);
+      k = 0;
+      for (let iv = 0; iv <= SP.NV; iv++) {
+        const v = iv / SP.NV, eT = spT.clone().lerp(spH, v), eC = spC.clone().lerp(spH, Math.pow(v, 0.85));
+        for (let iu = 0; iu <= SP.NU; iu++) {
+          const u = iu / SP.NU, p = eT.clone().lerp(eC, u), bal = 1.1 * sv * Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.08));
+          p.z -= bal * 0.9; p.x += side * bal * 0.35; p.y += bal * 0.1;
+          SP.sp[k++] = p.x; SP.sp[k++] = p.y; SP.sp[k++] = p.z;
+        }
+      }
+      SP.sg.attributes.position.needsUpdate = true; SP.sg.computeVertexNormals();
+    }
+    // équipage : au trapèze dans la brise (équipier du 470, les deux sur le Nacra), au rappel sinon ; à l'eau quand on chavire
+    const tws = s.TWS || 10, puiss = S.clamp((tws - 5) / 9, 0, 1) * (aT < 150 ? 1 : 0.3);
+    const trapE = !ch && tws > (D.cata ? 8 : 10.5) && aT < (D.cata ? 160 : 140), trapB = !ch && D.cata && tws > 10 && aT < 160;
+    const bordX = D.cata ? D.ecart + D.larg * 0.8 : D.larg * 0.9, yBord = yP + (D.cata ? 0.02 : 0);
+    const poser = (M, zz, trap, avant, iT) => {
+      let hip, lean, pAv, pAr, hAv, hAr;
+      if (ch) { hip = new T.Vector3(ws * (bordX + 0.6), -0.5, zz); lean = 0.9; pAv = hip.clone().add(new T.Vector3(0.1, -0.7, -0.2)); pAr = hip.clone().add(new T.Vector3(-0.1, -0.75, 0.2)); hAv = hip.clone().add(new T.Vector3(ws * -0.3, 0.6, -0.3)); hAr = hip.clone().add(new T.Vector3(ws * -0.3, 0.6, 0.1)); }
+      else if (trap) {
+        // debout sur le bord, corps presque à l'horizontale au bout du fil
+        lean = 1.25 + 0.15 * puiss; hip = new T.Vector3(ws * (bordX + 0.62), yBord + 0.62, zz);
+        pAv = new T.Vector3(ws * bordX, yBord, zz - 0.22); pAr = new T.Vector3(ws * bordX, yBord, zz + 0.26);
+        hAv = hip.clone().add(new T.Vector3(-ws * 0.25, 0.75, -0.25)); hAr = hip.clone().add(new T.Vector3(-ws * 0.35, 0.5, 0.15));
+      } else {
+        // assis au rappel sur le bord, pieds sous les sangles
+        lean = 0.35 + 0.75 * puiss; hip = new T.Vector3(ws * (bordX - 0.02 + 0.25 * Math.sin(lean)), yBord + 0.08, zz);
+        const yF = D.cata ? yBord : 0.1;
+        pAv = new T.Vector3(ws * (bordX - 0.6), yF, zz - 0.25); pAr = new T.Vector3(ws * (bordX - 0.55), yF, zz + 0.2);
+        hAv = hip.clone().add(new T.Vector3(-ws * 0.35, 0.45, -0.25)); hAr = hip.clone().add(new T.Vector3(-ws * 0.3, 0.35, 0.2));
+      }
+      poseRider({ M }, hip, lean, Math.atan2(-side, avant), pAv, pAr, hAv, hAr, side);
+      const tr = B.trap[iT]; tr.visible = !!trap;
+      if (trap) { const cro = tmpV[10].set(0, 0.08, -0.17).applyMatrix4(M.torse.matrix).clone(); lien(tr, cro, new T.Vector3(0, B.yH - 0.1, zM)); }
+      M.bouts[0].visible = M.bouts[1].visible = false;
+    };
+    poser(B.ME, zM + (D.cata ? 0.55 : 0.55), trapE, 0.6, 0);
+    poser(B.M, D.cata ? 1.25 : 1.15, trapB, 0.45, 1);
+  }
   // pont d'ILCA : gelcoat lisse sur les bords, antidérapant en pointes de diamant sur les passavants et l'arrière,
   // logo de classe sur la plage avant, bouchon de pont, bord du cockpit. Une seule texture partagée par toute la flotte.
   let _texPont = null;
@@ -2225,6 +2446,7 @@
   }
 
   function majBateau(B, s, t, dt, loin) {
+    if (B.double) { majDouble(B, s, t, dt, loin); return; }
     if (B.kite) { majKite(B, s, t, dt, loin); return; }
     if (B.planche) { majPlanche(B, s, t, dt, loin); return; }
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap);
@@ -2414,7 +2636,7 @@
   };
   // Flotte : bateaux supplémentaires (IA, fantômes, replay)
   // modèle selon la série : planche iQFoil ou ILCA
-  const construireModele = (scene, o) => (o && o.serie === "iQFoil" ? construirePlanche : o && o.serie === "Formula Kite" ? construireKite : construireBateau)(scene, o || {});
+  const construireModele = (scene, o) => o && DOUBLES[o.serie] ? construireDouble(scene, o, o.serie) : (o && o.serie === "iQFoil" ? construirePlanche : o && o.serie === "Formula Kite" ? construireKite : construireBateau)(scene, o || {});
   R.ajouterBateau = function (o) {
     const V = construireModele(R.scene, o || {});
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)
@@ -2444,7 +2666,7 @@
   }
   // Série du joueur (ILCA ou iQFoil) : reconstruit son modèle si besoin
   R.setModele = function (serie) {
-    const genre = b => b.kite ? "kite" : b.planche ? "planche" : "ilca", veut = serie === "Formula Kite" ? "kite" : serie === "iQFoil" ? "planche" : "ilca";
+    const genre = b => b.double || (b.kite ? "kite" : b.planche ? "planche" : "ilca"), veut = DOUBLES[serie] ? serie : serie === "Formula Kite" ? "kite" : serie === "iQFoil" ? "planche" : "ilca";
     if (!R.bateau || genre(R.bateau) === veut) return;
     R.scene.remove(R.bateau.root);
     R.bateau.root.traverse(q => { if (q.isMesh) { q.geometry.dispose(); if (q.material.map && q.material.map !== R.wMat.map) q.material.map.dispose(); q.material.dispose(); } });

@@ -193,7 +193,7 @@
   function nouveauBateau(o) {
     o = o || {};
     return {
-      serie: o.serie || "ILCA 6", planche: !!((ILCA.polaires[o.serie || "ILCA 6"] || {}).foil),
+      serie: o.serie || "ILCA 6", planche: !!((ILCA.polaires[o.serie || "ILCA 6"] || {}).planche), foil: !!((ILCA.polaires[o.serie || "ILCA 6"] || {}).foil),
       x: o.x || 0, z: o.z || 0, cap: (o.cap != null ? o.cap : -43) * D2R,
       v: o.v != null ? o.v : 2.3,    // vitesse surface (dans l'eau), m/s
       vx: 0, vz: 0, sog: 0, omega: 0,
@@ -257,7 +257,7 @@
   function pas(B, dt, inp, vent, mer, marin) {
     const P = ILCA.physique, Pol = ILCA.polaires[B.serie], Rg = B.reg;
     B.t += dt;
-    const W = marin.poids;
+    const W = Pol.equipage ? Pol.equipage.poids * Pol.equipage.bras : marin.poids;   // bateau à deux : poids de l'équipage × bras de levier (trapèze)
     const fx = Math.sin(B.cap), fz = -Math.cos(B.cap), sx = Math.cos(B.cap), sz = Math.sin(B.cap);
 
     // --- mer sous le bateau ---

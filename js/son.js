@@ -56,7 +56,7 @@
     S.fasG.gain.setTargetAtTime(fas * flap * 0.45, now, 0.02);
     if (S.surfG) { S.surfG.gain.setTargetAtTime(Math.min(1, b.surf || 0) * Math.min(1, v / 18) * (VS.surf != null ? VS.surf : 0.12), now, 0.12); S.surfF.frequency.setTargetAtTime(450 + v * 40, now, 0.2); }
     // iQFoil : sifflement du foil (aigu qui monte avec la vitesse), l'eau sur la coque disparaît en vol
-    const vol = b.planche ? Math.max(0, Math.min(1, b.vol || 0)) : 0;
+    const vol = b.foil ? Math.max(0, Math.min(1, b.vol || 0)) : 0;
     if (vol > 0 && !S.foilO) {
       S.foilO = S.ctx.createOscillator(); S.foilO.type = "triangle"; S.foilG = S.ctx.createGain(); S.foilG.gain.value = 0;
       const bp = S.ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 6; bp.frequency.value = 900;

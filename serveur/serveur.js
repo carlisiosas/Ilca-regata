@@ -47,7 +47,7 @@ function nettoyerCfg(c) {
   o.equipes = [0, 2, 3, 4].includes(o.equipes | 0) ? o.equipes | 0 : 0;
   o.jeu = ["elim", "survie", "libre", "chat"].includes(o.jeu) ? o.jeu : "";   // formats drôles en multi : élimination, survie, balade libre, chat et souris
   if (o.jeu) o.manchesEau = 1;
-  o.serie = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite"].includes(o.serie) ? o.serie : "ILCA 6";   // salon = même bateau pour tous
+  o.serie = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17"].includes(o.serie) ? o.serie : "ILCA 6";   // salon = même bateau pour tous
   o.manchesEau = Math.max(1, Math.min(5, o.manchesEau | 0)); o.pauseManches = Math.max(60, Math.min(300, +o.pauseManches || 120));
   return o;
 }
@@ -494,7 +494,7 @@ function profilPropre(p) {
   if (typeof p.nation === "string") o.nation = p.nation.slice(0, 3);
   if (typeof p.gilet === "string" && /^#[0-9a-f]{6}$/i.test(p.gilet)) o.gilet = p.gilet;
   if (isFinite(p.poids)) o.poids = Math.max(40, Math.min(95, Math.round(+p.poids)));
-  if (["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite"].includes(p.serie)) o.serie = p.serie;
+  if (["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17"].includes(p.serie)) o.serie = p.serie;
   return o;
 }
 const nomPropre = n => String(n || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);

@@ -679,6 +679,9 @@
     const Nr = ILCA.reseau, chef = j.multi && Nr.salon && Nr.salon.prive && Nr.salon.createur === Nr.id;
     $("bResSuite").textContent = T(j.mode === "champ" ? (champFini ? "Classement final" : "Classement et manche suivante") : j.multi && !chef ? "Retour au salon" : "Relancer");
     $("bResLibre").hidden = !!j.multi;
+    // replay (caméra drone, clips à partager) dès qu'il y a de quoi revoir
+    $("bResReplay").hidden = !(j.rec && j.rec.images.length > 10);
+    if (ILCA.clip) ILCA.clip.majResultats(j);
     montrer("m_res");
   }
   $("bResSuite").onclick = () => {

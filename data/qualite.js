@@ -37,3 +37,13 @@ ILCA.cielReglages = { nuagesBas: 0 };
 // mer au loin (Charles 20/12 21h21 : « les vagues paraissent plates de loin ») :
 // masquage = combien les faces des vagues tournées vers la caméra dominent au loin (0 = miroir plat)
 ILCA.merLoin = { masquage: 1.6, detail: 0.45 };   // detail = rides reprises à l échelle de la distance
+
+// Clips à partager (js/clip.js) : vidéo ou GIF, 9:16 (story) ou 16:9
+ILCA.clipCfg = {
+  duree: 15,                 // s : « 15 dernières s » et clip du replay en vidéo
+  gifDuree: 6,               // s : clip du replay en GIF (un GIF pèse vite lourd)
+  gifFps: 10, gifCote: 400,  // GIF : images par seconde et grand côté en pixels
+  fps: 30, debit: 8e6,       // vidéo : images par seconde et débit (bits/s)
+  recMax: 60, gifRecMax: 10, // s : durée max du bouton REC en course (vidéo, GIF)
+  video: { v: [720, 1280], h: [1280, 720] }   // taille des vidéos du replay (en course : selon l'écran)
+};

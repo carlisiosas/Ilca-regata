@@ -2887,7 +2887,7 @@
       perf.bons = fps > 58 ? (perf.bons || 0) + 1 : 0;
       if (fps < 45 && pr > 1) { pr = Math.max(1, pr - 0.25); perf.tBaisse = now; }
       else if (perf.bons >= 3 && now - (perf.tBaisse || 0) > 30000 && pr < perf.max) { pr = Math.min(perf.max, pr + 0.25); perf.bons = 0; }
-      if (pr !== perf.pr) { perf.pr = pr; R.renderer.setPixelRatio(pr); R.resize(); }
+      if (pr !== perf.pr && !R.tailleClip) { perf.pr = pr; R.renderer.setPixelRatio(pr); R.resize(); }
       R.fps = fps;
     }
   }
@@ -3223,6 +3223,7 @@
     if (R.Q && R.Q.reflets && !V.top) rendreReflets(c, s, t); else R.UA.uRefOn.value = 0;
     if (nImg % 2 === 0 || dt === 0) R.renderer.shadowMap.needsUpdate = true;
     R.renderer.render(R.scene, c);
+    if (R.apresRendu) R.apresRendu();   // clip vidéo/GIF (js/clip.js) : copie l'image juste après le rendu
   };
 
   // décale l'image horizontalement (fraction de la largeur) : sur l'accueil, le bateau à droite du titre
@@ -3233,8 +3234,14 @@
     decal = f; decalW = w;
     if (f) R.cam.setViewOffset(w, h, -w * f, 0, w, h); else R.cam.clearViewOffset();
   };
+  // clip du replay : on rend directement à la taille de la vidéo (9:16 ou 16:9), puis on revient à l'écran
+  R.forcerTaille = function (t) {
+    R.tailleClip = t || null;
+    R.renderer.setPixelRatio(t ? 1 : (perf.pr || perf.max || Math.min(window.devicePixelRatio || 1, 2)));
+    R.resize();
+  };
   R.resize = function () {
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = R.tailleClip ? R.tailleClip.w : window.innerWidth, h = R.tailleClip ? R.tailleClip.h : window.innerHeight;
     R.renderer.setSize(w, h, false);
     R.cam.aspect = w / h;
     R.fovBase = w / h < 1.2 ? 70 : 54;

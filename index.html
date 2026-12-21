@@ -601,7 +601,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.56</small></h1>
+      <h1>Régate ILCA<small>v1.57</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -640,8 +640,8 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
     </div>
     <div>
       <h2 data-t="Bateau et parcours">Bateau et parcours</h2>
-      <details class="plus"><summary data-t="Plus de réglages (série, parcours, procédure…)">Plus de réglages (série, parcours, procédure…)</summary>
-      <label class="f"><span data-t="Série">Série</span> <span class="seg" id="p_serie"><button data-v="ILCA 4">ILCA 4</button><button data-v="ILCA 6">ILCA 6</button><button data-v="ILCA 7">ILCA 7</button><button data-v="iQFoil">iQFoil</button><button data-v="Formula Kite">Kite</button><button data-v="470">470</button><button data-v="Nacra 17">Nacra 17</button><button data-v="J70">J70</button><button data-v="J80">J80</button></span><span></span></label>
+      <label class="f"><span data-t="Bateau">Bateau</span> <select id="p_serie"><option value="ILCA 4">ILCA 4</option><option value="ILCA 6">ILCA 6</option><option value="ILCA 7">ILCA 7</option><option value="iQFoil" data-t="iQFoil (planche à foil)">iQFoil (planche à foil)</option><option value="Formula Kite">Formula Kite</option><option value="470" data-t="470 (à deux)">470 (à deux)</option><option value="Nacra 17" data-t="Nacra 17 (catamaran à deux)">Nacra 17 (catamaran à deux)</option><option value="J70" data-t="J70 (quillard en équipage)">J70 (quillard en équipage)</option><option value="J80" data-t="J80 (quillard en équipage)">J80 (quillard en équipage)</option></select><span></span></label>
+      <details class="plus"><summary data-t="Plus de réglages (parcours, procédure…)">Plus de réglages (parcours, procédure…)</summary>
       <div id="blocParcours">
       <label class="f"><span data-t="Parcours">Parcours</span> <select id="p_parcours"><option value="banane" data-t="Banane (1, 1a, porte)">Banane (1, 1a, porte)</option><option value="trapeze" data-t="Trapèze ILCA (1, 2, 3)">Trapèze ILCA (1, 2, 3)</option><option value="slalom" data-t="Slalom (empannages)">Slalom (empannages)</option></select><span></span></label>
       <label class="f"><span data-t="Tours">Tours</span> <select id="p_tours"><option>1</option><option>2</option><option>3</option></select><span></span></label>

@@ -261,7 +261,7 @@
     // à deux par bateau (470, Nacra 17) : seulement en multi
     const majDuo = () => { const ok = mode === "multi" && ["470", "Nacra 17", "J70", "J80"].includes(C.serie || ST.profil.serie); $("blocDuo").hidden = !ok; if (!ok) C.duo = false; $("p_duo").value = C.duo ? "1" : "0"; };
     $("p_duo").onchange = e => { C.duo = e.target.value === "1"; ST.sauver(); };
-    seg("p_serie", C.serie || ST.profil.serie, v => { C.serie = v; majSlalom(); majDuo(); ST.sauver(); });
+    { const el = $("p_serie"); el.value = C.serie || ST.profil.serie; el.onchange = e => { C.serie = e.target.value; majSlalom(); majDuo(); ST.sauver(); }; }   // bateau : liste déroulante visible tout de suite (Charles)
     majDuo();
     seg("p_niveau", C.niveau, v => { C.niveau = v; ST.sauver(); });
     [["parcours", String], ["tours", Number], ["longueur", Number], ["procedure", Number], ["pavillon", String], ["O", String]].forEach(([k, f]) => {

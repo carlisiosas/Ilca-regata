@@ -164,8 +164,8 @@
       document.body.classList.toggle("equipier", !!j.equipier);
       document.body.classList.toggle("eqChoquer", !!(j.actions && j.actions.includes("choquer")));
       $("bSpi").hidden = !(j.equipier && j.actions.includes("spi") && ILCA.polaires[serie] && ILCA.polaires[serie].spi);
-      const NR = { equipier: "Équipier", n1: "N1 (avant)", n2: "N2 (piano)", regleur: "Régleur spi", gv: "Grand-voile", gvAC: "Régleur de grand-voile", focAC: "Régleur de foc", cycliste: "Cycliste", barreur2: "Barreur bâbord" };
-      if (fM.equipage) bandeau(j.equipier ? T("Ton poste") + " : " + (net.roles || []).map(r => T(NR[r] || r)).join(" + ") + " · " + T("le barreur pilote") : T(/^AC/.test(serie) ? "Tu barres, ton équipage règle les voiles et pédale pour le vol" : "Tu barres, ton équipage envoie le spi et règle"), "info");
+      const NR = { equipier: "Équipier", n1: "N1 (avant)", n2: "N2 (piano)", regleur: "Régleur spi", gv: "Grand-voile", gvAC: "Régleur de grand-voile", focAC: "Régleur de foc", cycliste: "Cycliste", barreur2: "Barreur bâbord", aileF50: "Régleur d'aile", volF50: "Contrôle du vol", grinder: "Grinder", strat: "Stratège" };
+      if (fM.equipage) bandeau(j.equipier ? T("Ton poste") + " : " + (net.roles || []).map(r => T(NR[r] || r)).join(" + ") + " · " + T("le barreur pilote") : T(/^AC|^F50/.test(serie) ? "Tu barres, ton équipage règle les voiles et pédale pour le vol" : "Tu barres, ton équipage envoie le spi et règle"), "info");
     } else { document.body.classList.remove("equipier", "eqChoquer"); $("bSpi").hidden = true; j.actions = null; }
     j.parId = {}; j.flotte.forEach(e => j.parId[e.id] = e);
     j.etats = j.flotte.filter(e => !((j.jury || j.spectateur) && e.joueur)).map(e => e.s);   // le jury ne court pas : pas de voilier à lui sur l'eau
@@ -454,7 +454,7 @@
     if (!J || !J.C || !J.moi.P) return;
     const P = J.moi.P;
     if (J.incJoueur && !J.incJoueur.tours && J.incJoueur.fautif === "moi") { P.penalite += 1; P.cumCap = 0; J.incJoueur.tours = true; if (J.multi) ILCA.reseau.envoyer({ t: "tours" }); }
-    if (P.penalite > 0) { J.toursAuto = true; J.auto = null; toast(T("360° de pénalité")); }
+    if (P.penalite > 0) { J.toursAuto = true; J.toursSens = null; J.auto = null; toast(T("360° de pénalité")); }
   }
   function deposer(par, contre) {
     if (J.protets.some(p => p.par === par && p.contre === contre && !p.jugee)) return false;
@@ -2021,9 +2021,15 @@
       const auPres = Math.abs(B.TWA) < 90, opt = angleVmg(j.serie || "ILCA 6", Math.max(3, B.TWS || 8), auPres);
       const sg = B.coteBome < 0 ? 1 : B.coteBome > 0 ? -1 : Math.sign(B.TWA || 1);   // côté de la bôme = amure (évite de changer de bord au vent arrière)
       const err = S.wrap180(sg * opt - B.TWA);
-      cible = clamp(-err * 0.05 + B.omega * 0.35, -0.6, 0.6);
+      // Charles 21/12 : le VMG zigzaguait (foils au portant surtout). L'amortissement était à l'envers (+omega) et le gain
+      // trop fort à grande vitesse (un bateau rapide tourne plus vite à barre égale) : gain ramené à la vitesse, vrai amortissement
+      const kv = Math.min(1, 4 / Math.max(1, B.v)), kp = 0.05 * kv;
+      cible = clamp(-err * kp - B.omega * (0.35 * kv + ILCA.sim.amortiLourd(B, kp)), -0.6, 0.6);
     } else if (j.toursAuto) {
-      cible = B.coteBome < 0 ? -0.9 : 0.9;
+      // 360° (Charles 21/12) : on garde le même sens de rotation jusqu'au bout (lofer + virer + abattre + empanner).
+      // Avant, le sens suivait le côté de la bôme : après l'empannage la barre s'inversait et on réempannait.
+      if (j.toursSens == null) j.toursSens = B.coteBome < 0 ? -0.9 : 0.9;
+      cible = j.toursSens;
       if (!P || P.penalite === 0) { j.toursAuto = false; toast(T("Pénalité effectuée")); }
     }
     j.barreCible = cible;

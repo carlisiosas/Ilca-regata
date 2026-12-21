@@ -225,7 +225,9 @@
     } else {
       // le foil décroche si on ralentit trop (trop près du vent, Choquer) ou si on sort de la plage de vol
       // AC75 / AC40 : ils traversent le vent en vol tant que la vitesse tient (virement sur les foils)
-      const glisse = Q.virementVol && !B.chavire && tws >= Q.ventMin && a < (Q.twaMin || 45) && KNv > Q.decroche;
+      // Tous les foils (Charles 21/12 : « ils ne sont pas censés arrêter de foiler à 30 nœuds ») : ils passent le vent arrière
+      // en vol pendant l'empannage tant que la vitesse tient (avant : retombée systématique dès TWA > twaMax)
+      const glisse = !B.chavire && tws >= Q.ventMin && KNv > Q.decroche && ((Q.virementVol && a < (Q.twaMin || 45)) || a > (Q.twaMax || 168));
       if (!peut && !glisse) B.volOn = false;
       else if (B.vol >= 1 && (B.tVol = (B.tVol || 0) + dt) > 3 && KNv < Math.min(Q.decroche, 0.6 * vF)) { B.tDecroche = (B.tDecroche || 0) + dt; if (B.tDecroche > 0.8) B.volOn = false; }
       else B.tDecroche = 0;
@@ -242,7 +244,8 @@
     if (!B.volOn) return;
     const chrono = !!inp.manoeuvre;
     if (tws >= 16 && Math.random() < Q.chuteEmpannage * (chrono ? 1 : 2)) { chutePlanche(B, "empannage"); return; }
-    if (!(Q.virementVol && tws >= Q.empannageVolMin) && !(chrono && tws >= Q.empannageVolMin && Math.random() < 0.85)) { B.volOn = false; B.evts.push("amerrissage"); }
+    // reste en vol si assez de vent et de vitesse (le bouton Empanner n'est plus obligatoire ; sans lui, le risque de chute est doublé)
+    if (tws < Q.empannageVolMin || B.v / KN < Q.decroche) { B.volOn = false; B.evts.push("amerrissage"); }
   }
   function chutePlanche(B, pourquoi) {
     if (B.chavire) return;
@@ -358,8 +361,10 @@
     const btlT = (TWA >= 0 ? 1 : -1) === B.coteBome ? 180 - Math.abs(TWA) : -(180 - Math.abs(TWA));
     const limBtl = inp.empanner ? (P.empannageVolontaire || 4) : (P.byTheLeeMax || 38) - (P.byTheLeeRoulis || 0) * clamp(Math.abs(B.thd) * 2.5, 0, 1);
     if (!B.chavire && coteVent === B.coteBome) {
-      if (absA < 100) { if (Pol.foil && !reglFoil(B).virementVol) B.volOn = false;   /* AC75 / AC40 : virement en vol */ B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd; B.evts.push("virement"); perteLourd(B); B.tVirement = B.t; B.vAvantVirement = B.vEntree || B.v; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
-      else if (btlT > limBtl || (inp.empanner && absA < 176)) { if (Pol.foil) empannagePlanche(B, vent.force, inp); B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd + 0.9; B.evts.push("empannage"); perteLourd(B); B.tEmpannage = B.t; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
+      // foils : lancés, le vent apparent est toujours devant (AWA < 100 même au vent arrière) ; on distingue virement et
+      // empannage sur le vent réel, sinon chaque empannage en vol était compté comme un virement (et le foil retombait)
+      if (Pol.foil ? Math.abs(TWA) < 90 : absA < 100) { if (Pol.foil && !reglFoil(B).virementVol) B.volOn = false;   /* AC75 / AC40 : virement en vol */ B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd; B.evts.push("virement"); perteLourd(B); B.tVirement = B.t; B.vAvantVirement = B.vEntree || B.v; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
+      else if (Pol.foil || btlT > limBtl || (inp.empanner && absA < 176)) { if (Pol.foil) empannagePlanche(B, vent.force, inp); B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd + 0.9; B.evts.push("empannage"); perteLourd(B); B.tEmpannage = B.t; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
     }
     const awaS = B.coteBome === -coteVent ? absA : 360 - absA;
     // au surf, le bateau accélère : le vent apparent remonte vers l'avant, il faut border (Charles)

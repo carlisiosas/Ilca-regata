@@ -194,7 +194,7 @@ ILCA.foils = {
   "Formula Kite": {
     mat: 1.2, hauteurVol: 0.75, aileAvant: 0.45, suiviVague: 0.06, margeAile: 0.04, sortieMax: 0.12,   // foil : mât (m), hauteur de vol de la planche (m), aile en avant du mât (m), suivi des vagues (s), l'aile décroche si elle sort de l'eau plus de sortieMax s
     decollageAuto: 7, ventMin: 5, envolParPompe: 0.35, envolBaisse: 0.15, envolAuto: 1.0, montee: 1.5, descente: 0.5,
-    decroche: 8, chute: 6, empannageVolMin: 9, chuteEmpannage: 0.06, catapulteVent: 22, catapulteTaux: 0.004,
+    decroche: 8, chute: 6, empannageVolMin: 9, chuteEmpannage: 0.03, catapulteVent: 22, catapulteTaux: 0.004,
     twaMin: 36, twaMax: 170, twaDecMin: 42, twaDecMax: 165,
     ligne: 22, envergure: 8.5, elevation: [62, 32]   // longueur des lignes (m), envergure de l'aile (m), hauteur dans la fenêtre (posé, en vol, en degrés)
   },
@@ -202,7 +202,7 @@ ILCA.foils = {
   "Nacra 17": {
     mat: 1.35, hauteurVol: 0.9, aileAvant: 0.35, suiviVague: 0.08, margeAile: 0.04, sortieMax: 0.12,   // foils en J : longueur sous la coque (m), hauteur de vol (m)
     decollageAuto: 9, ventMin: 7, envolParPompe: 0.25, envolBaisse: 0.15, envolAuto: 2.0, montee: 2.0, descente: 0.6,
-    decroche: 10, chute: 14, empannageVolMin: 11, chuteEmpannage: 0.04, catapulteVent: 19, catapulteTaux: 0.003,
+    decroche: 10, chute: 14, empannageVolMin: 11, chuteEmpannage: 0.02, catapulteVent: 19, catapulteTaux: 0.003,
     twaMin: 38, twaMax: 165, twaDecMin: 45, twaDecMax: 160
   }
 };
@@ -220,17 +220,25 @@ ILCA.foils.AC40 = {
   decroche: 13, chute: 10, empannageVolMin: 8, chuteEmpannage: 0.01, catapulteVent: 28, catapulteTaux: 0.002,
   twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.5
 };
-// Bateaux lourds (Charles 21/12 16h59 : « physique plus lourde, l'AC75 peu manœuvrable car gros et lourd »).
+// Bateaux lourds (Charles 21/12 16h59 : « physique plus lourde, l'AC75 peu manœuvrable car gros et lourd » ; 19h42 : « un tout petit peu trop lourds » → allégés).
 // masse = inertie en vitesse (× la masse de l'ILCA : accélère et ralentit plus lentement), giration = vitesse de rotation
 // à barre égale (1 = ILCA ; 0,4 = cercle de giration 2,5 fois plus grand), lacetTau = temps de réponse du lacet (s),
 // barreTau = temps que met la barre (vérins hydrauliques) à suivre la commande (s), perteVirement = part de la vitesse
 // perdue en virant / empannant en vol (le bateau retombe sur ses foils et doit relancer), decelMax = décélération maxi
 // (m/s², il garde son erre en traversant le vent).
 ILCA.physique.lourd = {
-  AC75: { masse: 3.2, giration: 0.14, lacetTau: 1.5, barreTau: 0.6, perteVirement: 0.05, decelMax: 1.3 },
-  AC40: { masse: 2.0, giration: 0.22, lacetTau: 1.0, barreTau: 0.4, perteVirement: 0.05, decelMax: 1.6 },
-  J80: { masse: 1.6, giration: 0.8, lacetTau: 0.6, barreTau: 0.12 },
-  J70: { masse: 1.4, giration: 0.85, lacetTau: 0.5, barreTau: 0.1 }
+  AC75: { masse: 2.6, giration: 0.19, lacetTau: 1.15, barreTau: 0.42, perteVirement: 0.04, decelMax: 1.4 },
+  AC40: { masse: 1.7, giration: 0.3, lacetTau: 0.75, barreTau: 0.28, perteVirement: 0.04, decelMax: 1.7 },
+  F50: { masse: 1.9, giration: 0.27, lacetTau: 0.8, barreTau: 0.3, perteVirement: 0.04, decelMax: 1.6 },
+  J80: { masse: 1.35, giration: 0.9, lacetTau: 0.47, barreTau: 0.08 },
+  J70: { masse: 1.25, giration: 0.93, lacetTau: 0.42, barreTau: 0.06 }
+};
+// F50 (SailGP) : catamaran à foils en L et safrans en T, aile rigide ; vire et empanne en vol, un peu moins lourd que l'AC75
+ILCA.foils.F50 = {
+  mat: 2.6, hauteurVol: 1.5, aileAvant: 0, suiviVague: 0.12, margeAile: 0.08, sortieMax: 0.25, virementVol: true,
+  decollageAuto: 7, ventMin: 5, envolParPompe: 0.25, envolBaisse: 0.12, envolAuto: 2.2, montee: 2.2, descente: 1.0,
+  decroche: 14, chute: 11, empannageVolMin: 7, chuteEmpannage: 0.008, catapulteVent: 28, catapulteTaux: 0.002,
+  twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.7
 };
 // Slalom (iQFoil) : départ au travers (twaDepart), puis `marques` empannages en zigzag au grand largue (twaBords),
 // bords = bord × longueur du parcours, arrivée à arrivee × longueur sous la dernière marque
@@ -246,7 +254,7 @@ ILCA.iqfoil = {
   decroche: 7,             // nds de vitesse : en dessous, le foil décroche
   chute: 5,                // s à l'eau après une chute (Charles)
   empannageVolMin: 12,     // nds de vent : au-dessus, un empannage chronométré reste en vol
-  chuteEmpannage: 0.1,     // risque de chute à l'empannage dans la brise (≥ 16 nds), doublé sans le bouton
+  chuteEmpannage: 0.04,    // risque de chute à l'empannage dans la brise (≥ 16 nds), doublé sans le bouton
   catapulteVent: 20,       // nds : au-dessus, catapulte possible au portant en vol
   catapulteTaux: 0.006,    // par s, au portant en vol, × (vent - catapulteVent) / 5
   // Charles 21/12 : en vol la planche suit parfaitement les vagues ; si l'aile sort de l'eau, elle décroche et on tombe.
@@ -302,6 +310,7 @@ ILCA.reglesSeries = {
   defaut: { toucherBouee: "penalite", pompage: "regle42", longueur: 4.06, zone: 3, r18BordsOpposes: true, resume: "" },
   "470": { longueur: 4.7 }, "Nacra 17": { longueur: 5.25 }, J70: { longueur: 6.9 }, J80: { longueur: 8 },
   AC75: { longueur: 20.7, pompage: "libre", resume: "AC75 : vire et empanne en vol, 3 longueurs de zone = 60 m" },
+  F50: { longueur: 15, pompage: "libre", resume: "F50 : vire et empanne en vol, 3 longueurs de zone = 45 m" },
   AC40: { longueur: 12.1, pompage: "libre", resume: "AC40 : vire et empanne en vol, 3 longueurs de zone = 36 m" },
   iQFoil: { annexe: "B", toucherBouee: "libre", pompage: "libre", longueur: 2.5, resume: "Règles iQFoil (annexe B) : toucher une bouée est permis, pompage libre" },
   "Formula Kite": { annexe: "F", toucherBouee: "auVent", pompage: "libre", longueur: 1.6, zoneM: 30, r18BordsOpposes: false, resume: "Règles Formula Kite (annexe F) : seule la bouée au vent ne se touche pas, pompage libre, zone de 30 m" }

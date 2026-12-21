@@ -114,7 +114,7 @@
     const Lb = ILCA.regleSerie ? ILCA.regleSerie(o.serie).longueur || 4.06 : 4.06;
     if (!o.ligneFixe) o.ligne = Math.max(o.ligne, Math.round(o.nbBateaux * Lb * 1.5 + 60));
     // AC40 / AC75 (30-50 nds) : parcours plus long, sinon les bords durent 20 s
-    if (!o._kL) { o._kL = ({ AC40: 2.5, AC75: 3.5 })[o.serie] || 1; o.longueur *= o._kL; }
+    if (!o._kL) { o._kL = ({ AC40: 2.5, AC75: 3.5, F50: 3 })[o.serie] || 1; o.longueur *= o._kL; }
     const C = {
       o, t: -o.procedure * 60 - 0.5, etat: "procedure", evts: [], pavillons: [], flotte: [],
       rappels: 0, ap: false, tAP: 0, premierT: null, pavO: false, axeVent: o.ventDir, pavillonDepart: o.pavillon

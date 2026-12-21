@@ -7,8 +7,8 @@
   const ILCA = window.ILCA, T = window.THREE, ST = ILCA.stock, $ = id => document.getElementById(id);
   let CH = null, TEXS = [];
   const en = () => ST.profil.langue === "en";
-  const LONGUEURS = { "Nacra 17": 5.25, J70: 6.9, J80: 8, iQFoil: 2.5, "Formula Kite": 1.6, "470": 4.7, AC40: 12.1, AC75: 20.7 };
-  const LARGEURS = { "Nacra 17": 2.6, J70: 2.3, J80: 2.5, iQFoil: 0.9, "Formula Kite": 0.6, "470": 1.7, AC40: 3.4, AC75: 5 };
+  const LONGUEURS = { "Nacra 17": 5.25, J70: 6.9, J80: 8, iQFoil: 2.5, "Formula Kite": 1.6, "470": 4.7, AC40: 12.1, AC75: 20.7, F50: 15 };
+  const LARGEURS = { "Nacra 17": 2.6, J70: 2.3, J80: 2.5, iQFoil: 0.9, "Formula Kite": 0.6, "470": 1.7, AC40: 3.4, AC75: 5, F50: 8.8 };
 
   function coupe(mat, h) {
     // profil d'une coupe (tourné) : socle, pied, vasque, lèvre

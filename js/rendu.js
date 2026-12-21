@@ -1116,8 +1116,8 @@
   // feux d'un bateau : rouge à bâbord et vert à tribord à l'avant, blanc à l'arrière (planche et kite : une lampe blanche)
   function feuxBateau(V, serie) {
     const F = (ILCA.nuit && ILCA.nuit.feux) || {}, g = V.root;
-    const L = { "ILCA 4": 4.2, "ILCA 6": 4.2, "ILCA 7": 4.2, "470": 4.7, "Nacra 17": 5.25, J70: 6.9, J80: 8, AC40: 12.1, AC75: 20.7 }[serie] || 4.2;
-    const lg = { "Nacra 17": 1.4, J70: 1.1, J80: 1.2, AC40: 3.2, AC75: 4.8 }[serie] || 0.62, hp = serie === "J70" || serie === "J80" ? 0.9 : serie === "AC40" ? 0.9 : serie === "AC75" ? 1.2 : 0.42;
+    const L = { "ILCA 4": 4.2, "ILCA 6": 4.2, "ILCA 7": 4.2, "470": 4.7, "Nacra 17": 5.25, J70: 6.9, J80: 8, AC40: 12.1, AC75: 20.7, F50: 15 }[serie] || 4.2;
+    const lg = { "Nacra 17": 1.4, J70: 1.1, J80: 1.2, AC40: 3.2, AC75: 4.8, F50: 8.4 }[serie] || 0.62, hp = serie === "J70" || serie === "J80" ? 0.9 : serie === "AC40" || serie === "F50" ? 0.9 : serie === "AC75" ? 1.2 : 0.42;
     const liste = V.planche || V.kite ? [[F.poupe, 0, 1.6, 0.2, 1.2]] : [[F.babord, -lg * 0.55, hp, -L * 0.42, 1], [F.tribord, lg * 0.55, hp, -L * 0.42, 1], [F.poupe, 0, hp + 0.1, L * 0.48, 1]];
     for (const [col, x, y, z, k] of liste) { const f = feu(col, k); f.position.set(x, y, z); g.add(f); }
   }
@@ -1937,13 +1937,16 @@
     "AC40": { L: 12.1, larg: 1.7, mat: -0.9, hMat: 19.5, hBome: 0.3, bome: 5.6, foc: { tack: -5.6, pied: 3.4 }, ac: true, ecart: 0, prof: 0.35, franc: 0.75,
       bras: 2.6, envF: 1.9, places: [4.0, 4.0, 2.6, 2.6] },
     "AC75": { L: 20.7, larg: 2.5, mat: -1.6, hMat: 26.5, hBome: 0.35, bome: 8.6, foc: { tack: -9.4, pied: 5.6 }, ac: true, ecart: 0, prof: 0.55, franc: 1.0,
-      bras: 4.1, envF: 3.0, places: [7.4, 7.4, 5.6, 5.6, 3.6, 3.6, 1.6, 1.6] }
+      bras: 4.1, envF: 3.0, places: [7.4, 7.4, 5.6, 5.6, 3.6, 3.6, 1.6, 1.6] },
+    // F50 (SailGP, Charles 21/12) : catamaran de 15 m, aile rigide (élément principal + volet), foils en L, safrans en T, 6 équipiers
+    "F50": { L: 15, larg: 0.55, mat: -1.2, hMat: 24, hBome: 0.5, bome: 4.4, foc: { tack: -6.9, pied: 2.8 }, cata: true, f50: true, aile: true, ecart: 4.1,
+      zFoil: -1.6, places: [5.6, 4.9, 4.1, 3.3, 2.5, 1.7] }
   };
   function texVoileDouble(o, cle) {
     o = o || {};
     const W = 512, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H;
     const x = c.getContext("2d"), CP = ILCA.couleursPlanche;
-    const AC = /^AC/.test(cle);
+    const AC = /^AC|^F50/.test(cle);
     x.fillStyle = AC ? "#2f353b" : cle === "Nacra 17" ? "#dfe5e8" : "#f4f3ec"; x.fillRect(0, 0, W, H);
     if (AC) {
       // grand-voile double peau en carbone : laizes, lattes, grande bande couleur du gilet, nation et numéro
@@ -2178,9 +2181,42 @@
     } else {
       // Nacra 17 : deux coques fines, trampoline, poutres, foils en J (dérives courbes) et safrans en T
       const w = s => s < 0.4 ? Math.max(0.02, D.larg * Math.pow(Math.sin(s / 0.4 * Math.PI / 2), 0.5)) : D.larg * (1 - 0.15 * ((s - 0.4) / 0.6) ** 2);
-      const d = s => 0.28 * Math.sin(Math.min(1, s * 1.3 + 0.1) * Math.PI * 0.9) + 0.02, h = s => 0.42 + 0.06 * (1 - s) ** 2;
+      const kF = D.f50 ? 2.3 : 1;   // F50 : coques plus hautes
+      const d = s => kF * (0.28 * Math.sin(Math.min(1, s * 1.3 + 0.1) * Math.PI * 0.9) + 0.02), h = s => kF * (0.42 + 0.06 * (1 - s) ** 2);
       for (const sx of [-1, 1]) { const c = coqueLoft(Lc, w, d, h, blanc); c.position.x = sx * D.ecart; pl.add(c); }
-      yPont = 0.45; B.w = () => D.ecart + D.larg; B.h = () => 0.46;
+      yPont = 0.45 * kF; B.w = () => D.ecart + D.larg; B.h = () => 0.46 * kF;
+      if (D.f50) {
+        // F50 : poutres avant et arrière carénées, plateforme centrale sombre, pods de l'équipage dans les coques,
+        // foils en L qui montent / descendent (B.foilsF50), safrans en T sur chaque coque
+        const yP = yPont, zA = D.mat, zB = D.mat + 5.6;
+        for (const z of [zA, zB]) { const pt = new T.Mesh(new T.BoxGeometry(D.ecart * 2, 0.32, 0.45), carb); pt.position.set(0, yP + 0.05, z); pl.add(pt); }
+        const pf = new T.Mesh(new T.BoxGeometry(D.ecart * 2 - 0.9, 0.05, zB - zA - 0.3), new T.MeshStandardMaterial({ color: 0x1c2024, roughness: 0.85 })); pf.position.set(0, yP + 0.08, (zA + zB) / 2); pf.receiveShadow = true; pl.add(pf);
+        const podM = new T.MeshStandardMaterial({ color: 0x14171a, roughness: 0.85 });
+        for (const sx of [-1, 1]) {
+          const pod = new T.Mesh(new T.BoxGeometry(D.larg * 1.2, 0.04, D.places[0] - D.places[D.places.length - 1] + 1.4), podM); pod.position.set(sx * D.ecart, yP + 0.03, (D.places[0] + D.places[D.places.length - 1]) / 2); pl.add(pod);
+          const cap = new T.Mesh(new T.BoxGeometry(D.larg * 1.6, 0.12, 0.5), carb); cap.position.set(sx * D.ecart, yP + 0.08, Lc / 2 - 0.3); pl.add(cap);
+        }
+        const hF = (ILCA.foils.F50 || {}).mat || 2.6, gS = new T.CylinderGeometry(0.5, 0.42, hF, 14); gS.scale(0.12, 1, 0.55);
+        const gT = new T.BoxGeometry(1.7, 0.07, 0.45);
+        B.foilsF50 = [-1, 1].map(sx => {
+          const g = new T.Group(); g.position.set(sx * D.ecart, 0, D.zFoil); pl.add(g);
+          const st = new T.Mesh(gS, carb); st.position.y = yP - hF / 2 + 0.3; st.castShadow = true; g.add(st);
+          const coude = new T.Mesh(new T.SphereGeometry(0.17, 10, 8), carb); coude.position.y = yP - hF + 0.3; g.add(coude);
+          const ai = new T.Mesh(gT, carb); ai.position.set(-sx * 0.8, yP - hF + 0.28, 0); ai.rotation.z = sx * 0.12; ai.castShadow = true; g.add(ai);
+          const vo = new T.Mesh(new T.BoxGeometry(1.5, 0.03, 0.12), noirM); vo.position.set(-sx * 0.8, yP - hF + 0.3, 0.26); vo.rotation.z = sx * 0.12; g.add(vo);
+          g.userData.sx = sx; g.userData.y = 0; return g;
+        });
+        for (const sx of [-1, 1]) {
+          const hR = hF * 0.9, r = new T.Mesh(gS, carb); r.scale.set(0.8, hR / hF, 0.7); r.position.set(sx * D.ecart, yP - hR / 2 + 0.2, Lc / 2 - 0.35); pl.add(r);
+          const t = new T.Mesh(new T.BoxGeometry(1.3, 0.05, 0.32), carb); t.position.set(sx * D.ecart, yP - hR + 0.25, Lc / 2 - 0.35); pl.add(t);
+        }
+        B.saf = new T.Group(); pl.add(B.saf);
+        B.deco = texCoqueAC(o, cle);
+        for (const sx of [-1, 1]) for (const cx of [-1, 1]) {   // déco sur l'extérieur et l'intérieur de chaque coque
+          const m = new T.Mesh(new T.PlaneGeometry(4.6, 0.75), new T.MeshStandardMaterial({ map: B.deco, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
+          m.position.set(sx * D.ecart + cx * (D.larg + 0.03), yP - 0.45, -Lc * 0.22); m.rotation.y = cx * Math.PI / 2; m.userData.detail = false; pl.add(m);
+        }
+      } else {
       const tramp = new T.Mesh(new T.PlaneGeometry(D.ecart * 2 - 0.3, 2.4), new T.MeshStandardMaterial({ color: 0x23272b, roughness: 0.9, side: T.DoubleSide }));
       tramp.rotation.x = -Math.PI / 2; tramp.position.set(0, 0.47, 0.4); pl.add(tramp);
       for (const z of [D.mat, 1.6]) { const pt = new T.Mesh(new T.BoxGeometry(D.ecart * 2, 0.1, 0.12), carb); pt.position.set(0, 0.5, z); pl.add(pt); }
@@ -2192,6 +2228,7 @@
         const t = new T.Mesh(new T.BoxGeometry(0.6, 0.015, 0.11), carb); t.position.set(sx * D.ecart, -0.7, Lc / 2 - 0.05); pl.add(t);
       }
       B.saf = new T.Group(); pl.add(B.saf);
+      }
     }
     B.yPont = yPont;
     // gréement : mât, bôme, haubans, étai, barres de flèche
@@ -2208,7 +2245,8 @@
     }
     const bomeG = new T.Group(); bomeG.position.set(0, yPont + D.hBome, zM); pl.add(bomeG); B.bomeG = bomeG;
     const bome = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, D.bome, 10), D.cata ? carb : metal); bome.rotation.x = Math.PI / 2; bome.position.z = D.bome / 2; bomeG.add(bome);
-    if (D.ac) bome.visible = false;   // grand-voile « deck sweeper » sans bôme
+    if (D.ac || D.aile) bome.visible = false;   // grand-voile « deck sweeper » sans bôme ; aile rigide du F50
+    if (D.aile) mat.visible = false;
     const filM = new T.MeshStandardMaterial({ color: 0x8d969b, metalness: 0.7, roughness: 0.3 });
     const yH = yPont + hM * (D.ac ? 0.85 : 0.68), larg = D.cata ? D.ecart + 0.1 : D.larg * (D.ac ? 0.6 : 0.95), zH = zM + 0.25;
     B.hauban = [-1, 1].map(sx => { const m = new T.Mesh(unitCyl(0.004), filM); lien(m, new T.Vector3(0, yH, zM), new T.Vector3(sx * larg, yPont, zH)); pl.add(m); return m; });
@@ -2242,7 +2280,7 @@
         poulie(0, 0.14, 0.95, 0.05); poulie(0, 0.16, 1.85, 0.04);               // palan d'écoute de GV
         const go = new T.Mesh(new T.TorusGeometry(0.09, 0.02, 8, 16), noirM); go.position.set(0, B.h(0.07) - 0.02, Z0 + 0.35); go.rotation.x = 0.4; pl.add(go);   // goulotte de spi
         fil(new T.Vector3(0, 0.45, Lc / 2 - 1.1), new T.Vector3(0.35, 0.55, Lc / 2 - 1.9), 0.01, carb);   // stick
-      } else if (D.cata) {
+      } else if (D.cata && !D.f50) {
         const yT = 0.47;
         for (const sx of [-1, 1]) {
           boite(0.025, 0.02, 2.4, sx * (D.ecart - 0.16), yT + 0.01, 0.4, liM);   // laçage du trampoline
@@ -2275,9 +2313,9 @@
       }
     }
     // voiles : grand-voile (texture numéro), foc, spi / gennaker
-    const matGV = new T.MeshStandardMaterial({ color: 0xffffff, map: texVoileDouble(o, cle), roughness: D.ac ? 0.5 : 0.75, side: T.DoubleSide, emissive: 0x1d1d1d });
+    const matGV = new T.MeshStandardMaterial({ color: 0xffffff, map: texVoileDouble(o, cle), roughness: D.ac || D.aile ? 0.45 : 0.75, side: T.DoubleSide, emissive: 0x1d1d1d });
     B.gv = grilleVoile(12, 20, matGV, pl); B.voile = B.gv.mesh;
-    if (D.ac) {   // AC : deuxième peau de la grand-voile ; la peau tournée vers tribord prend la texture retournée (numéro lisible des deux bords)
+    if (D.ac || D.aile) {   // AC : deuxième peau de la grand-voile ; F50 : épaisseur de l'aile ; la peau tournée vers tribord prend la texture retournée (numéro lisible des deux bords)
       B.matGV = matGV; B.matGVm = matGV.clone(); B.gv2 = grilleVoile(12, 20, B.matGVm, pl); miroirGV(B);
     }
     B.foc = grilleVoile(8, 12, new T.MeshStandardMaterial({ color: D.ac ? 0x3a4046 : D.cata ? 0xdfe5e8 : 0xf4f3ec, roughness: 0.75, side: T.DoubleSide, emissive: 0x1d1d1d }), pl);
@@ -2315,7 +2353,11 @@
     const th = D.ac ? (ch ? side * Math.min(0.5, (s.tChute || 2) * 0.3) : -side * 0.05 * lisse) : D.cata ? (ch ? side * Math.min(1.4, (s.tChute || 2) * 0.9) : -side * 0.06 * lisse) : s.th * s.coteBome;
     B.root.position.set(s.x, B.bobY - 0.04 + (ch && D.cata ? Math.min(1.2, (s.tChute || 2)) * 0.6 : 0), s.z);
     B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005) - (ch && D.ac ? 0.12 : 0), -s.cap, -th + 0.6 * B.rollW);   // AC : gros plongeon, étrave dans l'eau
-    B.pl.position.y = (foilB ? ((ILCA.foils && ILCA.foils[D.ac ? B.double : "Nacra 17"] || {}).hauteurVol || 0.95) : 0.95) * lisse;
+    B.pl.position.y = (foilB ? ((ILCA.foils && (ILCA.foils[B.double] || ILCA.foils["Nacra 17"]) || {}).hauteurVol || 0.95) : 0.95) * lisse;
+    if (B.foilsF50) for (const g of B.foilsF50) {   // F50 : foil au vent remonté en vol, foil sous le vent descendu
+      const cible = g.userData.sx === -side && lisse > 0.3 && !ch ? 1.9 : 0;
+      g.userData.y += (cible - g.userData.y) * Math.min(1, dt * 1.5); g.position.y = g.userData.y;
+    }
     if (B.brasAC) for (const piv of B.brasAC) {   // bras au vent relevé hors de l'eau en vol, bras sous le vent dans l'eau ; posés : les deux dedans
       const auVent = piv.userData.sx === -side, cible = auVent && lisse > 0.3 && !ch ? piv.userData.sx * 2.5 : -piv.userData.sx * 0.12;
       piv.userData.ang += (cible - piv.userData.ang) * Math.min(1, dt * 1.6); piv.rotation.z = piv.userData.ang;
@@ -2328,18 +2370,18 @@
     const bv = (s.bomeVis != null && !(D.cata && s.AWA != null) ? s.bomeVis : side * S.clamp(Math.abs(s.AWA || 40) - 18, 4, 80)) * D2R;
     const b0 = bv - side * Math.min(Math.abs(bv) * 0.4, 14 * pompe * D2R);
     B.bomeG.rotation.y = b0;
-    const fas = S.clamp((10 - (s.incidence != null ? s.incidence : 15)) / 9, 0, 1), depth = 0.1 * (1 - 0.7 * fas);
+    const fas = D.aile ? 0 : S.clamp((10 - (s.incidence != null ? s.incidence : 15)) / 9, 0, 1), depth = D.aile ? 0.07 : 0.1 * (1 - 0.7 * fas);   // aile rigide : ne faseye pas
     const yB = yP + D.hBome, luff = hM - D.hBome - 0.25;
     const GV = B.gv, G2 = B.gv2, kM = D.ac ? D.L / 12.1 : 1; let k = 0;
     if (B.matAC) B.matAC.rotation.y = b0 * 0.85;   // le mât-aile tourne avec la voile
     for (let iv = 0; iv <= GV.NV; iv++) {
-      const v = iv / GV.NV, y = yB + v * luff, c = Math.max(0.06 * (D.ac ? 6 : 1), D.bome * (1 - v) * (1 + 0.5 * v) * (D.cata || D.ac ? (1 + 0.25 * v) : 1) * (1 - 0.2 * v * v));
-      const b = b0 + side * 9 * D2R * Math.pow(v, 1.1), dx = Math.sin(b), dz = Math.cos(b), nx = side * Math.cos(b), nz = -side * Math.sin(b);
+      const v = iv / GV.NV, y = yB + v * luff, c = D.aile ? D.bome * (1 - 0.55 * v) : Math.max(0.06 * (D.ac ? 6 : 1), D.bome * (1 - v) * (1 + 0.5 * v) * (D.cata || D.ac ? (1 + 0.25 * v) : 1) * (1 - 0.2 * v * v));
+      const b = b0 + side * (D.aile ? 5 : 9) * D2R * Math.pow(v, 1.1), dx = Math.sin(b), dz = Math.cos(b), nx = side * Math.cos(b), nz = -side * Math.sin(b);
       for (let iu = 0; iu <= GV.NU; iu++) {
         const u = iu / GV.NU; let dep = c * depth * profil(u, 0.45) * (iu ? 1 : 0);
         if (fas > 0) dep += fas * 0.1 * Math.sin(t * 15 + u * 10 + v * 7) * u * (0.4 + v);
         // double peau (AC) : les deux faces s'écartent autour du mât-aile et se rejoignent vers la chute
-        const ep = G2 ? (side > 0 ? -0.15 : 0.15) * kM * Math.pow(1 - u, 1.6) * (1 - 0.45 * v) : 0;   // la peau tournée vers tribord porte la texture retournée
+        const ep = G2 ? (side > 0 ? -1 : 1) * (D.aile ? 0.3 * (1 - 0.5 * v) * Math.pow(1 - u, 1.2) * (u < 0.04 ? Math.sqrt(u / 0.04) : 1) : 0.15 * kM * Math.pow(1 - u, 1.6) * (1 - 0.45 * v)) : 0;   // la peau tournée vers tribord porte la texture retournée
         const px = dx * u * c, pz = zM + dz * u * c;
         if (G2) { G2.sp[k] = px + nx * (dep - ep); G2.sp[k + 1] = y; G2.sp[k + 2] = pz + nz * (dep - ep); }
         GV.sp[k++] = px + nx * (dep + ep); GV.sp[k++] = y; GV.sp[k++] = pz + nz * (dep + ep);
@@ -2353,7 +2395,7 @@
       B.matGVm.color.copy(B.matGV.color);
     }
     // spi (470) / gennaker (Nacra) au portant ; foc sinon (le foc reste établi sous spi sur le 470)
-    const aT = Math.abs(s.TWA || 0), spiOn = D.ac ? false : s.spi != null ? !!s.spi && !ch : !ch && aT > (D.cata ? 100 : 105) && (s.TWS || 10) > 3;
+    const aT = Math.abs(s.TWA || 0), spiOn = D.ac || D.f50 ? false : s.spi != null ? !!s.spi && !ch : !ch && aT > (D.cata ? 100 : 105) && (s.TWS || 10) > 3;
     B.spiV = (B.spiV || 0) + ((spiOn ? 1 : 0) - (B.spiV || 0)) * Math.min(1, dt * 1.5);
     const sv = B.spiV;
     const tack = new T.Vector3(0, yP + 0.05, D.foc.tack), head = new T.Vector3(0, B.yH, zM - 0.05);
@@ -2409,7 +2451,21 @@
       if (trap) { const cro = tmpV[10].set(0, 0.08, -0.17).applyMatrix4(M.torse.matrix).clone(); lien(tr, cro, new T.Vector3(0, B.yH - 0.1, zM)); }
       M.bouts[0].visible = M.bouts[1].visible = false;
     };
-    if (D.ac) {
+    if (D.f50) {
+      // F50 : les 6 équipiers dans les pods de la coque au vent (ils traversent à chaque virement), assis bas ;
+      // barreur et régleur d'aile derrière, grinders qui moulinent devant
+      const liste = [B.M, B.ME].concat(B.autres), yP = B.yPont, xC = ws * D.ecart;
+      liste.forEach((M, i) => {
+        const zz = D.places[i], dx = (i % 2 ? 0.16 : -0.16), x = xC + dx, gr = i >= 3, ph = t * 7 + i;
+        const hip = new T.Vector3(x, yP + 0.25, zz), lean = gr ? -0.55 : -0.2;
+        const pAv = new T.Vector3(x - 0.1, yP - 0.05, zz - 0.55), pAr = new T.Vector3(x + 0.1, yP - 0.05, zz - 0.5);
+        const cx = gr ? 0.12 * Math.cos(ph) : 0, cy = gr ? 0.12 * Math.sin(ph) : 0;
+        const hAv = new T.Vector3(x - 0.15, yP + 0.65 + cy, zz - 0.5 + cx), hAr = new T.Vector3(x + 0.15, yP + 0.65 - cy, zz - 0.5 - cx);
+        poseRider({ M }, hip, lean, 0, pAv, pAr, hAv, hAr, side);
+        M.bouts[0].visible = M.bouts[1].visible = false;
+      });
+      B.trap[0].visible = B.trap[1].visible = false;
+    } else if (D.ac) {
       // AC75 / AC40 : équipiers dans les tranchées (seuls casques et épaules dépassent) : barreurs assis au volant,
       // cyclistes penchés sur le guidon, les pieds sur les pédales qui tournent (plus vite quand ça pompe)
       const liste = [B.M, B.ME].concat(B.autres), yF = B.yFond;
@@ -2820,14 +2876,15 @@
     const yb = R.hauteur(s.x + fx * 1.9, s.z + fz * 1.9, t);
     const cb = s.coteBome || 1, gite = Math.abs(s.th || 0);
     const emettre = (n, f) => { n = Math.floor(n * qual + Math.random()); for (let k = 0; k < n; k++) { const p = E.P[E.i]; E.i = (E.i + 1) % E.P.length; f(p); p.l0 = p.life; } };
-    const DA = /^AC/.test(s.serie || "") && DOUBLES[s.serie];
+    const DA = /^AC|^F50/.test(s.serie || "") && DOUBLES[s.serie];
     if (DA && !s.semi) {
       // AC75 / AC40 : en vol, nappe et « queue de coq » là où le bras sous le vent et le safran percent l'eau ;
       // posé, grosse vague d'étrave et nappes le long des flancs
       const k = DA.L / 12.1, vol = S.clamp(s.vol || 0, 0, 1), kV = S.clamp((v - 4) / 10, 0, 1);
       const pt = (av, lat) => [s.x + fx * av + sx * lat, s.z + fz * av + sz * lat];
       if (vol > 0.5 && !s.chavire) {
-        for (const [av, lat, n, hh] of [[0.04 * DA.L, cb * DA.larg * 1.02, 150, 1], [-DA.L / 2 + 0.3 * k, 0, 110, 0.8]]) emettre(n * kV * dt, p => {
+        const pts = DA.f50 ? [[-DA.zFoil, cb * DA.ecart, 150, 1], [-DA.L / 2 + 0.35, cb * DA.ecart, 90, 0.8], [-DA.L / 2 + 0.35, -cb * DA.ecart, 50, 0.6]] : [[0.04 * DA.L, cb * DA.larg * 1.02, 150, 1], [-DA.L / 2 + 0.3 * k, 0, 110, 0.8]];
+        for (const [av, lat, n, hh] of pts) emettre(n * kV * dt, p => {
           const [x, z] = pt(av - Math.random() * 0.3 * k, lat + (Math.random() - 0.5) * 0.15 * k);
           p.x = x; p.z = z; p.y = R.hauteur(x, z, t) + 0.05;
           const sp = 0.6 + Math.random() * 1.4, a = Math.random() < 0.5 ? -1 : 1;
@@ -2837,7 +2894,7 @@
       } else if (!s.chavire) {
         emettre(260 * Math.pow(S.clamp((v - 1) / 4, 0, 1), 1.3) * (0.5 + 0.5 * kw) * dt, p => {
           const side = Math.random() < 0.5 ? -1 : 1, u = Math.random();
-          const [x, z] = pt(DA.L / 2 - u * 0.35 * DA.L, side * DA.larg * (0.5 + 0.5 * Math.min(1, u * 3)));
+          const [x, z] = DA.f50 ? pt(DA.L / 2 - u * 0.35 * DA.L, (Math.random() < 0.5 ? -1 : 1) * DA.ecart + side * DA.larg * (0.3 + 0.7 * Math.min(1, u * 3))) : pt(DA.L / 2 - u * 0.35 * DA.L, side * DA.larg * (0.5 + 0.5 * Math.min(1, u * 3)));
           p.x = x; p.z = z; p.y = R.hauteur(x, z, t) + 0.05;
           p.vx = s.vx * 0.5 + sx * side * (0.8 + Math.random() * 1.6); p.vz = s.vz * 0.5 + sz * side * (0.8 + Math.random() * 1.6);
           p.vy = (0.5 + Math.random() * 1.5) * (1 - u); p.life = 0.5 + Math.random() * 0.6; p.taille = (0.2 + Math.random() * 0.3) * k;

@@ -40,10 +40,11 @@
 
   // Places au départ : le long du bateau comité puis en éventail sous la ligne (i = rang du bateau)
   function placeDepart(C, i, estEau) {
-    const u = C.u, p = C.p, mc = C.mk.C;
+    const u = C.nL || C.u, p = C.pl || C.p, mc = C.mk.C;   // derrière la ligne et le long de la ligne (slalom : ligne tournée)
     const rang = Math.floor(i / 5), col = i % 5;
     let x = mc.x - u.x * (11 + rang * 9) - p.x * (7 + col * 9), z = mc.z - u.z * (11 + rang * 9) - p.z * (7 + col * 9);
     if (estEau && !estEau(x, z)) { const M = { x: (C.mk.C.x + C.mk.V.x) / 2, z: (C.mk.C.z + C.mk.V.z) / 2 }; x = M.x - u.x * (40 + rang * 9) + p.x * (col - 2) * 9; z = M.z - u.z * (40 + rang * 9) + p.z * (col - 2) * 9; }
+    if (C.o.type === "slalom") return { x, z, cap: Math.atan2(u.x, -u.z) * 180 / Math.PI };   // slalom : déjà au travers, vers la ligne
     return { x, z, cap: C.o.ventDir - 45 };   // cap en degrés (S.nouveauBateau), tribord amures au près
   }
 

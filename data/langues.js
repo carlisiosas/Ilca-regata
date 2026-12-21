@@ -58,7 +58,7 @@ window.ILCA = window.ILCA || {};
     "Réglages": "Settings", "Réglages : au top": "Trim: spot on", "Réglages de voile": "Sail controls", "Résultats": "Results", "Sans course, pour régler": "No race, to practise trim",
     "Selon le vent (10 nds)": "By wind strength (10 kn)", "Seul contre ton fantôme": "Alone against your ghost", "Son": "Sound", "Surface": "Water speed", "Série": "Rig",
     "Série préférée": "Preferred rig", "Temps": "Time", "Toi": "You", "Total": "Total", "Toujours": "Always", "Tourne l'iPhone en paysage": "Turn the iPhone to landscape",
-    "Tours": "Turns", "Tours de pénalité": "Penalty turns", "Traces": "Tracks", "Trapèze": "Trapezoid", "Trapèze ILCA (1, 2, 3)": "ILCA trapezoid (1, 2, 3)", "Tribord !": "Starboard!",
+    "Tours": "Turns", "Tours de pénalité": "Penalty turns", "Traces": "Tracks", "Trapèze": "Trapezoid", "Trapèze ILCA (1, 2, 3)": "ILCA trapezoid (1, 2, 3)", "Slalom (empannages)": "Slalom (gybes)", "Slalom": "Slalom", "Tribord !": "Starboard!",
     "Tu es classé": "You are scored", "Tu finis": "You finish", "Tu peux protester.": "You can protest.", "Type de journée": "Type of day", "U (triangle interdit)": "U (triangle forbidden)",
     "Une fois le jeu en ligne : Safari, bouton Partager, « Sur l'écran d'accueil ». Il s'ouvre alors en plein écran et marche hors ligne en solo.": "Once the game is online: Safari, Share button, “Add to Home Screen”. It then opens full screen and works offline in solo.",
     "V : voile. C : vue. M : carte. S : son. Échap : menu.": "V: sail. C: view. M: map. S: sound. Esc: menu.", "Vent": "Wind", "Vent imposé": "Set wind",

@@ -98,6 +98,26 @@
         I.posL = lerp(I.posLigne, fav > 0 ? 0.88 : 0.12, k);
       }
       const pl = { x: lerp(A.x, Bm.x, I.posL), z: lerp(A.z, Bm.z, I.posL) };
+      if (C.o.type === "slalom") {
+        // slalom : départ lancé au travers ; on attend derrière la ligne et on part au bon moment, plein pot
+        const n = C.nL, hdg = Math.atan2(n.x, -n.z) * R2D, SL = ILCA.physique.slalom || { twaDepart: 100 };
+        const vR = Math.max(2, S.polaire(b.serie, SL.twaDepart, vent.force) * S.KN);
+        const att = { x: pl.x - n.x * 70, z: pl.z - n.z * 70 }, dLigne = -ILCA.course.cote(C, b) - 2;
+        const tRun = dLigne / Math.max(2, b.v, vR * 0.8) + 1 + Math.abs(I.retard) + 2 * (1 - I.niv);
+        if (!I.lance && (C.ap || C.t < -tRun - 2)) {
+          const d = Math.hypot(att.x - b.x, att.z - b.z);
+          if (d > 15) { const r = versPoint(I, b, att, vent, ang, t); cible = r.cible != null ? r.cible : null; capVise = r.capVise != null ? r.capVise : null; }
+          else { capVise = hdg; inp.choquer = true; }
+        } else {
+          I.lance = true; capVise = hdg + bruit * 0.3; inp.assiste = true;
+          if (dLigne < -1 && C.t < -3) { capVise = hdg + 150; inp.choquer = true; }   // au-dessus : demi-tour
+          else if (dLigne / Math.max(1, b.v) + C.t < -1 || (dLigne < 10 && C.t < -1.5)) inp.choquer = true;   // trop tôt : on freine
+        }
+        if (C.ap) I.lance = false;
+        const ev = eviter(I, b, flotte, vent, C);
+        if (ev && !I.virage && ev.dCap) { capVise = (capVise != null ? capVise : vent.dir - (cible || 0)) + ev.dCap; cible = null; }
+        return finir(I, b, inp, cible, capVise, dt, ctx);
+      }
       const vPres = S.polaire(b.serie, ang.pres, vent.force) * S.KN * 0.8;
       // point d'attente : sur la route tribord amures qui mène à pl, 30 s avant
       const hd = (vent.dir - ang.pres) * D2R, hx = Math.sin(hd), hz = -Math.cos(hd);
@@ -137,8 +157,9 @@
     if (!tgt) return finir(I, b, inp, ang.pres, null, dt, ctx);
     // retour sous la ligne en cas de départ anticipé
     const auDessusSansDepart = leg.type === "depart" && !P.ocs && ILCA.course.cote(C, b) > 3;
+    const LU = C.o.type === "slalom" ? C.nL : C.u, LP = C.o.type === "slalom" ? C.pl : C.p;
     if (leg.type === "depart" && ((P.ocs && !P.retourFait) || auDessusSansDepart)) {
-      tgt = { x: tgt.x - C.u.x * 25, z: tgt.z - C.u.z * 25 };
+      tgt = { x: tgt.x - LU.x * 25, z: tgt.z - LU.z * 25 };
       if (C.pavillonDepart === "I") tgt = { x: C.mk.V.x - C.u.x * 10 - C.p.x * 10, z: C.mk.V.z - C.u.z * 10 - C.p.z * 10 };
       const r = versPoint(I, b, tgt, vent, ang, t);
       return finir(I, b, inp, r.cible != null ? r.cible : null, r.capVise != null ? r.capVise : null, dt, ctx);
@@ -146,8 +167,8 @@
     // départ donné : on part au près vers la bouée 1 sans chercher le milieu de ligne
     if (leg.type === "depart") {
       const M = { x: (C.mk.C.x + C.mk.V.x) / 2, z: (C.mk.C.z + C.mk.V.z) / 2 };
-      const lat = (b.x - M.x) * C.p.x + (b.z - M.z) * C.p.z;
-      tgt = Math.abs(lat) > C.o.ligne / 2 - 8 ? { x: M.x - C.u.x * 6 + C.p.x * Math.sign(lat) * (C.o.ligne / 2 - 20), z: M.z - C.u.z * 6 + C.p.z * Math.sign(lat) * (C.o.ligne / 2 - 20) } : C.mk["1"];
+      const lat = (b.x - M.x) * LP.x + (b.z - M.z) * LP.z;
+      tgt = Math.abs(lat) > C.o.ligne / 2 - 8 ? { x: M.x - LU.x * 6 + LP.x * Math.sign(lat) * (C.o.ligne / 2 - 20), z: M.z - LU.z * 6 + LP.z * Math.sign(lat) * (C.o.ligne / 2 - 20) } : C.mk["1"];
     }
     // contournement : viser un point décalé pour laisser la marque à bâbord
     if (leg.type === "bouee") {

@@ -181,6 +181,9 @@ ILCA.physique = {
 
 // Volumes des sons d'eau (0 = coupé). Charles 20/12 : le son de l'eau était horrible → doux et bas.
 // iQFoil (Charles) : mêmes commandes que l'ILCA, hauteur de vol automatique ; pomper pour décoller sous ~10 nds ; chute = 5 s
+// Slalom (iQFoil) : départ au travers (twaDepart), puis `marques` empannages en zigzag au grand largue (twaBords),
+// bords = bord × longueur du parcours, arrivée à arrivee × longueur sous la dernière marque
+ILCA.physique.slalom = { twaDepart: 100, twaBords: 125, marques: 5, bord: 0.9, arrivee: 0.6 };
 ILCA.iqfoil = {
   decollageAuto: 10.5,     // nds de vent : au-dessus, la planche décolle seule dès qu'elle a de la vitesse (sinon, pomper)
   ventMin: 6,              // nds : en dessous, impossible de voler, même en pompant

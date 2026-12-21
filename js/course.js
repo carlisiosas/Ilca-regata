@@ -36,12 +36,41 @@
     const M = o.centre, L = o.longueur;
     const mk = {};
     // biais de la ligne (o.biais, en degrés, + = bateau comité plus au vent) : tiré au hasard à la création de la course
-    const bi = (o.biais || 0) * D2R, pl = { x: p.x * Math.cos(bi) + u.x * Math.sin(bi), z: p.z * Math.cos(bi) + u.z * Math.sin(bi) };
+    const bi = (o.biais || 0) * D2R;
+    // slalom (iQFoil) : départ au travers, la ligne est tournée pour que sa normale suive la route du premier bord
+    const SL = ILCA.physique.slalom || { twaDepart: 100, twaBords: 125, marques: 5, bord: 0.9, arrivee: 0.6 };
+    let pl = { x: p.x * Math.cos(bi) + u.x * Math.sin(bi), z: p.z * Math.cos(bi) + u.z * Math.sin(bi) };
+    if (o.type === "slalom") {   // normale de ligne = route du premier bord : travers bâbord amures, vers la gauche en regardant le vent
+      const a = SL.twaDepart * D2R, dR = { x: u.x * Math.cos(a) - p.x * Math.sin(a), z: u.z * Math.cos(a) - p.z * Math.sin(a) };
+      pl = { x: -dR.z, z: dR.x };
+    }
     mk.C = Object.assign(add(M, pl, o.ligne / 2), { type: "comite", nom: "Comité" });
     mk.V = Object.assign(add(M, pl, -o.ligne / 2), { type: "viseur", nom: "Viseur" });
     C.nL = { x: pl.z, z: -pl.x };   // normale à la ligne, vers le parcours
-    mk["1"] = Object.assign(add(M, u, L), { type: "bouee", nom: "1" });
+    C.pl = pl;
     const legs = [{ type: "depart" }];
+    if (o.type === "slalom") {
+      // SLALOM iQFoil (Charles : course OU slalom au choix) : départ au travers, puis des empannages en zigzag
+      // en descendant le vent (bords au grand largue), arrivée sous le vent de la dernière marque
+      const dir = (twa, sg) => { const a = twa * D2R; return { x: u.x * Math.cos(a) + sg * p.x * Math.sin(a), z: u.z * Math.cos(a) + sg * p.z * Math.sin(a) }; };
+      let pos = add(M, C.nL, L * SL.bord), dIn = C.nL;
+      mk["1"] = Object.assign(pos, { type: "bouee", nom: "1" });
+      let sg = 1;   // premier bord après la 1 : tribord amures (on empanne)
+      for (let i = 1; i <= SL.marques; i++) {
+        const dOut = i < SL.marques ? dir(SL.twaBords, sg) : dir(SL.twaBords, sg);
+        const cr = dIn.x * dOut.z - dIn.z * dOut.x;
+        legs.push({ type: "bouee", m: String(i), cote: cr < 0 ? -1 : 1, allure: i === 1 ? "travers" : "largue", slalom: true });
+        if (i < SL.marques) { pos = add(pos, dOut, L * SL.bord); mk[String(i + 1)] = Object.assign(pos, { type: "bouee", nom: String(i + 1) }); dIn = dOut; sg = -sg; }
+        else dIn = dOut;
+      }
+      const perp = { x: -dIn.z, z: dIn.x }, cA = add(pos, dIn, L * SL.arrivee);
+      mk.A = Object.assign(add(cA, perp, 25), { type: "arrivee", nom: "Arrivée (bateau)" });
+      mk.A2 = Object.assign(add(cA, perp, -25), { type: "viseur", nom: "Arrivée (bouée)" });
+      legs.push({ type: "arrivee", a: "A", b: "A2", sens: dIn, allure: "largue" });
+      Object.assign(C, { u, p, mk, legs, ventDir }); C.version = (C.version || 0) + 1;
+      return;
+    }
+    mk["1"] = Object.assign(add(M, u, L), { type: "bouee", nom: "1" });
     if (o.type === "trapeze") {
       // trapèze (Charles) : 1 au près, 2 au travers, porte 3s/3p au vent arrière, 2 au près, porte 3, arrivée au largue.
       // Tout à bâbord sauf la porte (on choisit sa bouée).
@@ -207,6 +236,7 @@
   // Pivot = la porte sous le vent ; l'ancienne bouée reste tant qu'un bateau doit encore la passer.
   // En multi, seul le serveur décide (C.distant chez les clients) et envoie { t: "parcours", k, ang }.
   function surveillerParcours(C, vm, ev, dt) {
+    if (C.o.type === "slalom") return;   // slalom : pas de changement de parcours
     const cp = ILCA.physique.changementParcours, rot = wrap180(vm.dir - C.axeVent);
     if (Math.abs(rot) < cp.seuil) { C.tBascule = 0; return; }
     C.tBascule = (C.tBascule || 0) + dt;

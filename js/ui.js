@@ -247,11 +247,15 @@
       if (multiM && C.botsMulti == null) C.botsMulti = 3;
       const lab = el.parentNode.querySelector("span"); lab.dataset.fr = lab.dataset.t = multiM ? "Bots en plus des joueurs" : "Adversaires"; lab.textContent = T(lab.dataset.t);
       rng("p_flotte", multiM ? "botsMulti" : "flotte", "o_flotte", v => v); majCurseur(el); }
-    seg("p_serie", C.serie || ST.profil.serie, v => { C.serie = v; ST.sauver(); });
+    // slalom : seulement en iQFoil (Charles : course ou slalom au choix)
+    const majSlalom = () => { const iq = (C.serie || ST.profil.serie) === "iQFoil", op = $("p_parcours").querySelector('[value="slalom"]');
+      op.hidden = !iq; if (!iq && C.parcours === "slalom") { C.parcours = "trapeze"; $("p_parcours").value = "trapeze"; } };
+    seg("p_serie", C.serie || ST.profil.serie, v => { C.serie = v; majSlalom(); ST.sauver(); });
     seg("p_niveau", C.niveau, v => { C.niveau = v; ST.sauver(); });
     [["parcours", String], ["tours", Number], ["longueur", Number], ["procedure", Number], ["pavillon", String], ["O", String]].forEach(([k, f]) => {
       const el = $("p_" + k); el.value = String(C[k]); el.onchange = e => { C[k] = f(e.target.value); ST.sauver(); };
     });
+    majSlalom();
     $("blocParcours").hidden = !["regate", "champ", "chrono", "multi"].includes(mode);
     $("blocFlotte").hidden = !["regate", "champ", "entr-depart", "multi"].includes(mode);
     $("blocChamp").hidden = mode !== "champ";
@@ -492,7 +496,7 @@
       if (P.statut === "arrive" && !P.dsq) {
         h += `<p><b>${T("Temps")} : ${Pt.fmtT1(P.arriveeT)}</b> · ${j.nouveauRecord ? T("Nouveau record sur ce parcours !") : T("Record") + " : " + Pt.fmtT1(j.ancienRecord) + " (+" + (P.arriveeT - j.ancienRecord).toFixed(1) + " s)"}</p>`;
       } else h += `<p><b>${r.code || P.statut}</b></p>`;
-      h += `<p class="small">${C.o.type === "trapeze" ? T("Trapèze") : T("Banane")} ${C.o.tours} ${T("tour(s)")}, ${C.longueurReelle} m ${T("au vent")}. ${T("Le fantôme rejoue ton meilleur temps.")}</p>`;
+      h += `<p class="small">${C.o.type === "trapeze" ? T("Trapèze") : C.o.type === "slalom" ? T("Slalom") : T("Banane")} ${C.o.tours} ${T("tour(s)")}, ${C.longueurReelle} m ${T("au vent")}. ${T("Le fantôme rejoue ton meilleur temps.")}</p>`;
       let prev = 0;
       h += `<table class="tl"><tr><th>${T("Passage")}</th><th>${T("Bord")}</th><th>${T("Cumul")}</th></tr>` + P.tours.filter(x => x.nom !== "Départ").map(x => { const s = `<tr><td>${TR(x.nom)}</td><td>${Pt.fmtT1(x.t - prev)}</td><td>${Pt.fmtT1(x.t)}</td></tr>`; prev = x.t; return s; }).join("") + "</table>";
     } else {

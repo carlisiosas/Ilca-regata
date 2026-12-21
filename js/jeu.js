@@ -2014,7 +2014,8 @@
     let cible = tactile ? Math.sign(barreTouch) * Math.pow(Math.abs(barreTouch), xB) : barreKey, roll = 0;   // plus fin près du centre
     if (j.auto) {
       const err = S.wrap180(j.auto.cible - B.TWA), fort = vent.base().force >= (ILCA.physique.rollVentMax || 13.5);
-      cible = fort ? clamp(-err * 0.06, -0.95, 0.95) : clamp(-err * 0.045, -0.85, 0.85);   // dans la brise : manœuvre classique, plus rapide
+      const kA = fort ? 0.06 : 0.045, am = B.omega * ILCA.sim.amortiLourd(B, kA);   // AC : il anticipe la fin du virage
+      cible = fort ? clamp(-err * 0.06 - am, -0.95, 0.95) : clamp(-err * 0.045 - am, -0.85, 0.85);   // dans la brise : manœuvre classique, plus rapide
       if (Math.abs(err) < 4 || j.t - j.auto.t0 > 12) j.auto = null;
     } else if (j.vmg && !tactile) {
       const auPres = Math.abs(B.TWA) < 90, opt = angleVmg(j.serie || "ILCA 6", Math.max(3, B.TWS || 8), auPres);

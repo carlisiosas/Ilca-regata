@@ -1282,8 +1282,14 @@
   // Les petits détails restent à part (userData.detail) pour pouvoir les cacher au loin. Même rendu, moins d'appels de dessin.
   function fusionnerStatiques(B) {
     const garde = new Set();
-    const noter = v => { if (v && v.isObject3D) garde.add(v); else if (Array.isArray(v)) v.forEach(x => x && x.isObject3D && garde.add(x)); };
-    for (const v of Object.values(B)) { noter(v); if (v && !v.isObject3D && !Array.isArray(v) && typeof v === "object") Object.values(v).forEach(noter); }
+    // tout ce qui est rangé dans B (jusqu'à 3 niveaux : B.autres = [équipiers], équipier.bras = [segments]) est animé : on n'y touche pas
+    const noter = (v, n) => {
+      if (!v || typeof v !== "object") return;
+      if (v.isObject3D) { garde.add(v); return; }
+      if (n > 3 || !(Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype)) return;
+      for (const x of Object.values(v)) noter(x, n + 1);
+    };
+    for (const v of Object.values(B)) noter(v, 1);
     B.root.updateMatrixWorld(true);
     // matières identiques (souvent recréées pièce par pièce) : même lot ; la matière du gilet (changée plus tard) reste à part
     const uid = x => x ? x.uuid : "", c = x => x ? x.getHex() : "";
@@ -1619,6 +1625,15 @@
     const wishC = sg => new T.CatmullRomCurve3([new T.Vector3(0, yW, -0.04), new T.Vector3(sg * 0.2, yW, 0.35), new T.Vector3(sg * 0.24, yW - 0.02, 1.0), new T.Vector3(sg * 0.14, yW - 0.04, 1.7), new T.Vector3(0, yW - 0.05, Lw)]);
     for (const sg of [-1, 1]) { const w = new T.Mesh(new T.TubeGeometry(wishC(sg), 24, 0.017, 6, false), wishM); w.castShadow = true; gRot.add(w); }
     B.yW = yW; B.Lw = Lw; B.hMat = hMat;
+    // détails : tendon (cardan) au pied de mât, tire-veille, poignées du wishbone, protège-nez, boîtier de foil, poulies de bordure
+    const noirP = new T.MeshStandardMaterial({ color: 0x15191c, roughness: 0.6 });
+    const tend = new T.Mesh(new T.CylinderGeometry(0.035, 0.04, 0.07, 10), noirP); tend.position.set(0, 0.0, 0); gRot.add(tend);
+    const tv = new T.Mesh(unitCyl(0.006), new T.MeshStandardMaterial({ color: 0xe9e3d0, roughness: 0.9 })); lien(tv, new T.Vector3(0, yW - 0.05, 0.03), new T.Vector3(0, 0.12, 0.05)); gRot.add(tv);
+    for (const sg of [-1, 1]) { const gr = new T.Mesh(new T.CylinderGeometry(0.021, 0.021, 0.5, 8), noirP); gr.rotation.x = Math.PI / 2 - sg * 0.12; gr.position.set(sg * 0.22, yW - 0.005, 0.55); gRot.add(gr); }
+    const pb = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.04, 8), noirP); pb.rotation.z = Math.PI / 2; pb.position.set(0, yW - 0.05, Lw - 0.02); gRot.add(pb);
+    const nez = new T.Mesh(new T.SphereGeometry(0.12, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), padM); nez.scale.set(1, 0.4, 0.8); nez.position.set(0, 0.13, -half + 0.08); pl.add(nez);
+    const bf = new T.Mesh(new T.BoxGeometry(0.07, 0.012, 0.24), noirP); bf.position.set(0, 0.157, zF); pl.add(bf);
+    const rail = new T.Mesh(new T.BoxGeometry(0.05, 0.012, 0.4), noirP); rail.position.set(0, 0.157, zPied); pl.add(rail);
     // voile : guindant sur le mât, point d'amure en bas, point d'écoute au bout du wishbone, têtière en haut
     const NU = 10, NV = 18, sg = new T.BufferGeometry(), sp = new Float32Array((NU + 1) * (NV + 1) * 3), suv = [], si = [];
     for (let v = 0; v <= NV; v++) for (let u = 0; u <= NU; u++) suv.push(u / NU, v / NV);
@@ -1828,6 +1843,18 @@
       new T.Vector3(Ra * Math.sin(-phiM * 0.96), Ra * Math.cos(phiM * 0.96) - Ra, 0.55), new T.Vector3(Ra * Math.sin(phiM * 0.96), Ra * Math.cos(phiM * 0.96) - Ra, 0.55)];
     const ligneM = new T.MeshBasicMaterial({ color: CP.lignes });
     B.lignes = [0, 1, 2, 3].map(() => { const m = new T.Mesh(unitCyl(0.012, 0.012, 4), ligneM); m.userData.detail = false; pl.add(m); return m; });
+    // brides de l'aile à caissons : de nombreuses petites lignes du bord d'attaque et du bord de fuite vers les lignes avant / arrière
+    {
+      const yBas = Ra * Math.cos(phiM) - Ra - 2.6, bM = new T.MeshBasicMaterial({ color: CP.lignes, transparent: true, opacity: 0.7 });
+      for (const sx of [-1, 1]) {
+        const nA = new T.Vector3(sx * demi * 0.42, yBas, -0.25), nR = new T.Vector3(sx * demi * 0.5, yBas + 0.3, 0.55);
+        for (const sp of [0.08, 0.3, 0.52, 0.74, 0.92]) {
+          const ph = sx * sp * phiM, ch = 2.3 * (1 - 0.6 * sp * sp), x = Ra * Math.sin(ph), y = Ra * Math.cos(ph) - Ra;
+          const ba = new T.Mesh(unitCyl(0.006, 0.006, 3), bM); lien(ba, new T.Vector3(x, y, -0.3 * ch + 0.1), nA); voile.add(ba);
+          const br = new T.Mesh(unitCyl(0.005, 0.005, 3), bM); lien(br, new T.Vector3(x, y, 0.55 * ch), nR); voile.add(br);
+        }
+      }
+    }
     const barreM = new T.MeshStandardMaterial({ color: CP.barre, roughness: 0.5 });
     B.barre = new T.Mesh(unitCyl(0.016, 0.016, 8), barreM); pl.add(B.barre);
     B.kElev = KF.elevation[0]; B.KF = KF;
@@ -1918,6 +1945,24 @@
     const x = c.getContext("2d"), CP = ILCA.couleursPlanche;
     const AC = /^AC/.test(cle);
     x.fillStyle = AC ? "#2f353b" : cle === "Nacra 17" ? "#dfe5e8" : "#f4f3ec"; x.fillRect(0, 0, W, H);
+    if (AC) {
+      // grand-voile double peau en carbone : laizes, lattes, grande bande couleur du gilet, nation et numéro
+      for (let yy = 0; yy < H; yy += 4) { x.fillStyle = (yy / 4) % 2 ? "rgba(255,255,255,.025)" : "rgba(0,0,0,.05)"; x.fillRect(0, yy, W, 2); }
+      x.strokeStyle = "rgba(255,255,255,.07)"; x.lineWidth = 2;
+      for (let i = -8; i < 14; i++) { x.beginPath(); x.moveTo(i * 70, H); x.lineTo(i * 70 + 520, 0); x.stroke(); }
+      x.strokeStyle = "rgba(200,206,212,.5)"; x.lineWidth = 7;
+      for (let i = 1; i < 10; i++) { const yy = H - i * H / 10.5; x.beginPath(); x.moveTo(8, yy); x.lineTo(W * (0.98 - 0.02 * i), yy - 6); x.stroke(); }
+      const col = "#" + new T.Color(o.gilet != null ? o.gilet : 0x1d58b0).getHexString();
+      x.fillStyle = col; x.beginPath(); x.moveTo(0, H * 0.86); x.lineTo(W, H * 0.6); x.lineTo(W, H * 0.7); x.lineTo(0, H * 0.97); x.fill();
+      x.fillStyle = "rgba(255,255,255,.85)"; x.beginPath(); x.moveTo(0, H * 0.83); x.lineTo(W, H * 0.575); x.lineTo(W, H * 0.59); x.lineTo(0, H * 0.845); x.fill();
+      const natA = String(o.nation || "FRA").slice(0, 3).toUpperCase(), numA = String(o.numero || "206").slice(0, 6);
+      x.fillStyle = "#ffffff"; x.textAlign = "center"; x.font = "900 150px system-ui,Arial,sans-serif";
+      x.save(); x.scale(1, 0.62); x.fillText(natA, W * 0.42, H * 0.4 / 0.62); x.font = "900 110px system-ui,Arial,sans-serif"; x.fillText(numA, W * 0.4, H * 0.5 / 0.62); x.restore();
+      x.font = "700 44px system-ui,Arial,sans-serif"; x.fillStyle = "rgba(255,255,255,.75)"; x.fillText(cle, W * 0.3, H * 0.18);
+      const drA = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hzA = o.drapeauHoriz, fw = 200, fh = 120, fx = W * 0.3 - fw / 2, fy = H * 0.24;
+      drA.forEach((cc, i) => { x.fillStyle = cc; if (hzA) x.fillRect(fx, fy + i * fh / drA.length, fw, fh / drA.length + 0.5); else x.fillRect(fx + i * fw / drA.length, fy, fw / drA.length + 0.5, fh); });
+      const tA = new T.CanvasTexture(c); tA.encoding = T.sRGBEncoding; tA.anisotropy = 4; return tA;
+    }
     x.strokeStyle = "rgba(120,110,90,.22)"; x.lineWidth = 3;
     for (let i = 1; i < 9; i++) { x.beginPath(); x.moveTo(W, H - i * 110); x.lineTo(0, H - i * 120); x.stroke(); }
     x.fillStyle = AC ? "#ffffff" : CP.voileBande; x.font = "bold 120px system-ui,Arial,sans-serif"; x.textAlign = "center";
@@ -1927,6 +1972,27 @@
     const dr = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hz = o.drapeauHoriz;
     dr.forEach((cc, i) => { x.fillStyle = cc; if (hz) x.fillRect(W * 0.26, H * 0.71 + i * 44 / dr.length, 150, 44 / dr.length + 0.5); else x.fillRect(W * 0.26 + i * 150 / dr.length, H * 0.71, 150 / dr.length + 0.5, 44); });
     const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
+  }
+  // AC : déco des flancs (bande couleur du gilet, nation + numéro, drapeau), fond transparent posé sur la coque
+  function texCoqueAC(o, cle) {
+    o = o || {};
+    const W = 1024, H = 136, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"), col = "#" + new T.Color(o.gilet != null ? o.gilet : 0x1d58b0).getHexString();
+    x.fillStyle = col; x.beginPath(); x.moveTo(0, H * 0.78); x.lineTo(W, H * 0.62); x.lineTo(W, H * 0.8); x.lineTo(0, H * 0.94); x.fill();
+    x.fillStyle = "#15191c"; x.beginPath(); x.moveTo(0, H * 0.72); x.lineTo(W, H * 0.56); x.lineTo(W, H * 0.6); x.lineTo(0, H * 0.76); x.fill();
+    const nat = String(o.nation || "FRA").slice(0, 3).toUpperCase(), num = String(o.numero || "206").slice(0, 6);
+    x.font = "900 74px system-ui,Arial,sans-serif"; x.textBaseline = "middle"; x.textAlign = "center";
+    x.lineWidth = 6; x.strokeStyle = "rgba(255,255,255,.9)"; x.fillStyle = "#15191c";
+    const txt = nat + "  " + num; x.strokeText(txt, W * 0.5, H * 0.34); x.fillText(txt, W * 0.5, H * 0.34);
+    x.font = "700 26px system-ui,Arial,sans-serif"; x.fillText(cle, W * 0.5 + 220, H * 0.08 + 12);
+    const dr = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hz = o.drapeauHoriz, fx = W * 0.5 - 330, fy = H * 0.14, fw = 84, fh = 52;
+    dr.forEach((cc, i) => { x.fillStyle = cc; if (hz) x.fillRect(fx, fy + i * fh / dr.length, fw, fh / dr.length + 0.5); else x.fillRect(fx + i * fw / dr.length, fy, fw / dr.length + 0.5, fh); });
+    x.strokeStyle = "rgba(0,0,0,.35)"; x.lineWidth = 2; x.strokeRect(fx, fy, fw, fh);
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
+  }
+  function miroirGV(B) {
+    const t = B.matGV.map.clone(); t.wrapS = T.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; t.needsUpdate = true;
+    B.matGVm.map = t; B.matGVm.needsUpdate = true; B._imGV = B.matGV.map.image;
   }
   function grilleVoile(NU, NV, mat, parent) {
     const sg = new T.BufferGeometry(), sp = new Float32Array((NU + 1) * (NV + 1) * 3), suv = [], si = [];
@@ -1944,10 +2010,18 @@
       for (let j = 0; j < Wn; j++) { const a = (j / NS - 1) * Math.PI / 2, sa = Math.sin(a), ca = Math.abs(Math.cos(a)); pos.push(ww * Math.sign(sa) * Math.pow(Math.abs(sa), 0.65), hh - (hh + dd) * Math.pow(ca, 0.65), z); }
     }
     for (let i = 0; i < NL; i++) for (let j = 0; j < Wn - 1; j++) { const a = i * Wn + j, b = a + Wn; idx.push(a, a + 1, b, a + 1, b + 1, b); }
-    const c0 = pos.length / 3; pos.push(0, (h(1) - d(1)) / 2, Lc / 2);
-    for (let j = 0; j < Wn - 1; j++) idx.push(c0, NL * Wn + j + 1, NL * Wn + j);
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new T.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m;
+    const m = new T.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true;
+    // tableau arrière (et étrave plate des scows AC) : faces à part, normales franches (plus de bord sombre)
+    for (const i of w(0) > 0.02 ? [0, NL] : [NL]) {
+      const cp = [], ci = [], s = i / NL, n0 = Wn;
+      for (let j = 0; j < Wn; j++) cp.push(pos[(i * Wn + j) * 3], pos[(i * Wn + j) * 3 + 1], pos[(i * Wn + j) * 3 + 2]);
+      cp.push(0, h(s) - 0.02, -Lc / 2 + s * Lc);
+      for (let j = 0; j < Wn - 1; j++) i ? ci.push(n0, j + 1, j) : ci.push(n0, j, j + 1);
+      const gc = new T.BufferGeometry(); gc.setAttribute("position", new T.Float32BufferAttribute(cp, 3)); gc.setIndex(ci); gc.computeVertexNormals();
+      const mc = new T.Mesh(gc, mat); mc.castShadow = true; m.add(mc);
+    }
+    return m;
   }
   function construireDouble(scene, o, cle) {
     o = o || {};
@@ -1989,34 +2063,98 @@
         for (let k = 0; k < 3; k++) { const fl = new T.Mesh(unitCyl(0.004), filM); lien(fl, pts[k], pts[k + 1]); pl.add(fl); }
       }
     } else if (D.ac) {
-      // AC75 / AC40 : coque large à fond plat (« scow »), étrave pleine, pont continu, cockpits (pods) des équipiers,
-      // bras de foil basculants de chaque bord (T-foil au bout), safran en T, pas de quille
-      const k = Lc / 12.1;
-      const w = s => s < 0.3 ? D.larg * (0.42 + 0.58 * Math.sin(s / 0.3 * Math.PI / 2)) : D.larg * (1 - 0.14 * ((s - 0.3) / 0.7) ** 2);
-      const d = s => D.prof * Math.sin(Math.min(1, s * 1.2 + 0.06) * Math.PI * 0.88) + 0.03, h = s => D.franc + 0.25 * k * (1 - s) ** 2;
+      // AC75 / AC40 (Charles 21/12 : « beaucoup plus de détails ») : coque « scow » à étrave pleine et bouchain vif, bustle
+      // (aileron sous la coque qui ferme le bas de la grand-voile), pont carbone bombé, deux tranchées d'équipage
+      // (barreurs derrière, cyclistes devant sur leurs vélos), bras de foil basculants (carénage de pivot, bras profilé,
+      // torpille, aile en dièdre négatif avec volets), safran en T, rail d'écoute de foc autovireur.
+      const k = Lc / 12.1, Z0 = -Lc / 2;
+      const w = s => s < 0.32 ? D.larg * (0.36 + 0.64 * Math.pow(Math.sin(s / 0.32 * Math.PI / 2), 0.8)) : D.larg * (1 - 0.12 * ((s - 0.32) / 0.68) ** 2);
+      const d = s => D.prof * Math.sin(Math.min(1, s * 1.15 + 0.08) * Math.PI * 0.86) + 0.04 * k, h = s => D.franc + 0.22 * k * (1 - s) ** 2;
       pl.add(coqueLoft(Lc, w, d, h, blanc));
       yPont = D.franc; B.w = w; B.h = h;
-      const NL = 34, pp = [], pi = [];
-      for (let i = 0; i <= NL; i++) { const s = i / NL, z = -Lc / 2 + s * Lc, ww = w(s) * 0.995; for (let j = 0; j <= 10; j++) { const u = j / 10 * 2 - 1; pp.push(u * ww, h(s) + 0.06 * k * (1 - u * u), z); } }
-      for (let i = 0; i < NL; i++) for (let j = 0; j < 10; j++) { const a = i * 11 + j, b = a + 11; pi.push(a, b, a + 1, a + 1, b, b + 1); }
+      const sDe = z => (z - Z0) / Lc;
+      // tranchées : entre 40 et 80 % de la demi-largeur, de l'avant du premier cycliste à l'arrière des barreurs
+      const NL = 40, NJ = 20, dz = Lc / NL, pz = D.places, zA = Z0 + Math.floor((Math.min(...pz) - 0.95 * k - Z0) / dz) * dz, zB = Z0 + Math.ceil((Math.max(...pz) + 0.95 * k - Z0) / dz) * dz;
+      const pp = [], pi = [];
+      for (let i = 0; i <= NL; i++) { const s = i / NL, z = Z0 + s * Lc, ww = w(s) * 0.995; for (let j = 0; j <= NJ; j++) { const u = j / NJ * 2 - 1; pp.push(u * ww, h(s) + 0.07 * k * (1 - u * u), z); } }
+      for (let i = 0; i < NL; i++) for (let j = 0; j < NJ; j++) {
+        const zm = Z0 + (i + 0.5) * dz, um = Math.abs(((j + 0.5) / NJ) * 2 - 1);
+        if (zm > zA && zm < zB && um > 0.4 && um < 0.8) continue;
+        const a = i * (NJ + 1) + j, b = a + NJ + 1; pi.push(a, b, a + 1, a + 1, b, b + 1);
+      }
       const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pp, 3)); pg.setIndex(pi); pg.computeVertexNormals();
       const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0x2a2f35, roughness: 0.55, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck); B.matPont = deck.material;
-      // pods des équipiers : fosses sombres de chaque bord
-      const podM = new T.MeshStandardMaterial({ color: 0x14171a, roughness: 0.8 });
-      for (const sx of [-1, 1]) { const pod = new T.Mesh(new T.BoxGeometry(0.75 * k, 0.05, (D.places[0] - D.places[D.places.length - 1] + 1.6 * k)), podM); pod.position.set(sx * D.larg * 0.55, h(0.7) + 0.08 * k, (D.places[0] + D.places[D.places.length - 1]) / 2); pl.add(pod); }
-      // bras de foil : pivot au bord, bras, torpille et aile du T-foil, volet
+      const podM = new T.MeshStandardMaterial({ color: 0x15181b, roughness: 0.85 }), sM = (zA + zB) / 2, lT = zB - zA, wT = w(sDe(sM)), prof = 0.55 + 0.3 * k, yF = h(sDe(sM)) - prof;
+      for (const sx of [-1, 1]) {
+        const xi = 0.4 * wT, xo = 0.8 * wT, add = (gx, gy, gz, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(gx, gy, gz), podM); m.position.set(x, y, z); m.receiveShadow = true; pl.add(m); };
+        add(xo - xi, 0.03, lT, sx * (xi + xo) / 2, yF, sM);                       // fond
+        add(0.03, prof + 0.12 * k, lT, sx * xi, yF + prof / 2, sM);               // paroi intérieure
+        add(0.03, prof + 0.05 * k, lT, sx * xo, yF + prof / 2, sM);               // paroi extérieure
+        for (const zz of [zA, zB]) add(xo - xi, prof + 0.1 * k, 0.03, sx * (xi + xo) / 2, yF + prof / 2, zz);
+        // hiloire : liseré clair autour de la tranchée
+        const lis = new T.Mesh(new T.BoxGeometry(0.05, 0.03, lT), metal); lis.position.set(sx * xo, h(sDe(sM)) + 0.035 * k, sM); pl.add(lis);
+      }
+      B.yFond = yF; B.xTr = 0.6 * wT;
+      // bustle : aileron long sous la coque (ferme l'écoulement sous la bordure de grand-voile)
+      const bu = new T.Shape(), zb0 = -0.24 * Lc, zb1 = 0.42 * Lc, hb = 0.4 * k;
+      bu.moveTo(zb0, 0); bu.quadraticCurveTo(zb0 + 0.1 * Lc, -hb, zb0 + 0.24 * Lc, -hb); bu.lineTo(zb1 - 0.1 * Lc, -hb * 0.92); bu.quadraticCurveTo(zb1, -hb * 0.7, zb1, 0); bu.lineTo(zb0, 0);
+      const gb = new T.ExtrudeGeometry(bu, { depth: 0.36 * k, bevelEnabled: true, bevelThickness: 0.14 * k, bevelSize: 0.08 * k, bevelSegments: 3, curveSegments: 10 });
+      gb.rotateY(-Math.PI / 2); gb.translate(0.18 * k, -0.82 * D.prof, 0);
+      const bustle = new T.Mesh(gb, blanc); bustle.castShadow = true; pl.add(bustle);
+      // bras de foil : carénage de pivot sur le flanc, bras profilé effilé, torpille, aile en dièdre négatif + volets
+      const voletM = new T.MeshStandardMaterial({ color: 0x0c0e10, roughness: 0.4, metalness: 0.2 });
+      const gBras = new T.CylinderGeometry(0.5, 0.36, D.bras, 16); gBras.scale(0.15 * k, 1, 0.62 * k);
+      const gTor = new T.SphereGeometry(1, 16, 10); gTor.scale(0.13 * k, 0.13 * k, 0.8 * k);
+      const ailePlan = new T.Shape(), cR = 0.5 * k, cT = 0.2 * k, eD = D.envF / 2;
+      ailePlan.moveTo(0, -cR * 0.45); ailePlan.lineTo(eD * 0.96, -cT * 0.35); ailePlan.quadraticCurveTo(eD, 0, eD * 0.96, cT * 0.65); ailePlan.lineTo(0, cR * 0.55); ailePlan.lineTo(0, -cR * 0.45);
+      const gAile = new T.ExtrudeGeometry(ailePlan, { depth: 0.045 * k, bevelEnabled: true, bevelThickness: 0.012 * k, bevelSize: 0.012 * k, bevelSegments: 1, curveSegments: 6 }); gAile.rotateX(-Math.PI / 2);
+      const gVolet = new T.BoxGeometry(eD * 0.85, 0.03 * k, 0.11 * k);
       B.brasAC = [-1, 1].map(sx => {
-        const piv = new T.Group(); piv.position.set(sx * D.larg * 0.96, 0.25 * k, -0.04 * Lc); pl.add(piv);
-        const bras = new T.Mesh(new T.BoxGeometry(0.11 * k, D.bras, 0.5 * k), carb); bras.position.y = -D.bras / 2; piv.add(bras);
-        const tor = new T.Mesh(new T.CylinderGeometry(0.11 * k, 0.07 * k, 1.1 * k, 12), noirM); tor.rotation.x = Math.PI / 2; tor.position.set(0, -D.bras, -0.1 * k); piv.add(tor);
-        const aile = new T.Mesh(new T.BoxGeometry(D.envF, 0.05 * k, 0.42 * k), carb); aile.position.set(0, -D.bras, -0.05 * k); piv.add(aile);
-        const volet = new T.Mesh(new T.BoxGeometry(D.envF * 0.9, 0.025 * k, 0.12 * k), noirM); volet.position.set(0, -D.bras, 0.24 * k); piv.add(volet);
+        const car = new T.Mesh(new T.SphereGeometry(1, 14, 8), blanc); car.scale.set(0.26 * k, 0.3 * k, 0.95 * k); car.position.set(sx * D.larg * 0.97, 0.28 * k, -0.04 * Lc); pl.add(car);
+        const piv = new T.Group(); piv.position.set(sx * D.larg * 0.98, 0.25 * k, -0.04 * Lc); pl.add(piv);
+        const bras = new T.Mesh(gBras, carb); bras.position.y = -D.bras / 2; bras.castShadow = true; piv.add(bras);
+        const tor = new T.Mesh(gTor, noirM); tor.position.set(0, -D.bras, -0.12 * k); piv.add(tor);
+        for (const cx of [-1, 1]) {   // demi-ailes : dièdre négatif (les bouts plongent), volet au bord de fuite
+          const ga = new T.Group(); ga.position.set(0, -D.bras - 0.02 * k, -0.06 * k); ga.rotation.z = cx * -0.2; ga.scale.x = cx; piv.add(ga);
+          const ai = new T.Mesh(gAile, carb); ai.castShadow = true; ga.add(ai);
+          const vo = new T.Mesh(gVolet, voletM); vo.position.set(eD * 0.45, 0.012 * k, cR * 0.5 + 0.04 * k); ga.add(vo);
+        }
         piv.userData.sx = sx; piv.userData.ang = -sx * 0.12; return piv;
       });
-      // safran en T
-      const hS = D.bras * 0.95, saf = new T.Group(); saf.position.set(0, 0.3 * k, Lc / 2 - 0.25 * k); pl.add(saf); B.saf = saf;
-      const lame = new T.Mesh(new T.BoxGeometry(0.06 * k, hS, 0.34 * k), carb); lame.position.y = -hS / 2; saf.add(lame);
-      const ailS = new T.Mesh(new T.BoxGeometry(D.envF * 0.55, 0.04 * k, 0.3 * k), carb); ailS.position.y = -hS + 0.1 * k; saf.add(ailS);
+      // safran en T : tête carénée sur le pont, lame profilée, bulbe et élévateur
+      const hS = D.bras * 0.95, saf = new T.Group(); saf.position.set(0, 0.3 * k, Lc / 2 - 0.3 * k); pl.add(saf); B.saf = saf;
+      const gLame = new T.CylinderGeometry(0.5, 0.42, hS, 14); gLame.scale(0.07 * k, 1, 0.42 * k);
+      const lame = new T.Mesh(gLame, carb); lame.position.y = -hS / 2; lame.castShadow = true; saf.add(lame);
+      const bS = new T.Mesh(gTor, noirM); bS.scale.set(0.6, 0.6, 0.55); bS.position.y = -hS + 0.08 * k; saf.add(bS);
+      for (const cx of [-1, 1]) { const ga = new T.Group(); ga.position.set(0, -hS + 0.08 * k, 0); ga.scale.set(cx * 0.55, 1, 0.6); saf.add(ga); const ai = new T.Mesh(gAile, carb); ga.add(ai); }
+      const tete = new T.Mesh(new T.BoxGeometry(0.3 * k, 0.16 * k, 0.6 * k), noirM); tete.position.set(0, h(1) + 0.06 * k, Lc / 2 - 0.35 * k); pl.add(tete);
+      // pied de mât, rail d'écoute du foc autovireur (arc devant le mât)
+      const pied = new T.Mesh(new T.CylinderGeometry(0.22 * k, 0.28 * k, 0.12 * k, 16), noirM); pied.position.set(0, h(sDe(D.mat)) + 0.05 * k, D.mat); pl.add(pied);
+      const cT0 = new T.Vector3(0, 0, D.foc.tack), rJ = D.foc.pied * 0.92, arc = [];
+      for (let q = -6; q <= 6; q++) { const a = q / 6 * 0.42, z = cT0.z + rJ * Math.cos(a), x = rJ * Math.sin(a); arc.push(new T.Vector3(x, h(sDe(z)) + 0.07 * k * (1 - (x / w(sDe(z))) ** 2) + 0.025, z)); }
+      const rail = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(arc), 24, 0.025 * k, 6, false), metal); pl.add(rail);
+      // postes : barreurs (volant), cyclistes (vélo : selle, boîtier de pédalier, guidon)
+      B.pedaliers = [];
+      pz.forEach((zz, i) => {
+        const sx = i % 2 ? 1 : -1, x = sx * B.xTr;
+        if (i < 2) {
+          const vol = new T.Mesh(new T.TorusGeometry(0.2, 0.025, 6, 20), noirM); vol.position.set(x, yF + 0.95, zz - 0.5); vol.rotation.x = -0.35; pl.add(vol);
+          const col = new T.Mesh(unitCyl(0.03), noirM); lien(col, new T.Vector3(x, yF, zz - 0.75), new T.Vector3(x, yF + 0.92, zz - 0.52)); pl.add(col);
+        } else {
+          const cad = new T.Mesh(unitCyl(0.035), metal); lien(cad, new T.Vector3(x, yF + 0.3, zz - 0.45), new T.Vector3(x, yF + 0.62, zz + 0.02)); pl.add(cad);
+          const sel = new T.Mesh(new T.BoxGeometry(0.16, 0.05, 0.28), noirM); sel.position.set(x, yF + 0.64, zz + 0.02); pl.add(sel);
+          const box = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 0.22, 12), noirM); box.rotation.z = Math.PI / 2; box.position.set(x, yF + 0.3, zz - 0.45); pl.add(box);
+          const tg = new T.Mesh(unitCyl(0.03), metal); lien(tg, new T.Vector3(x, yF + 0.3, zz - 0.45), new T.Vector3(x, yF + 0.95, zz - 0.72)); pl.add(tg);
+          const gui = new T.Mesh(unitCyl(0.022), noirM); lien(gui, new T.Vector3(x - 0.24, yF + 0.95, zz - 0.72), new T.Vector3(x + 0.24, yF + 0.95, zz - 0.72)); pl.add(gui);
+          B.pedaliers[i] = new T.Vector3(x, yF + 0.3, zz - 0.45);
+        }
+      });
+      // déco de coque : bande et numéro sur les deux flancs, à l'avant
+      const deco = texCoqueAC(o, cle), lD = 0.36 * Lc, hD = 0.6 * k, sD = 0.71, zD = Z0 + sD * Lc, eps = Math.atan2(w(sD - 0.18) - w(sD + 0.18), lD);
+      for (const sx of [-1, 1]) {
+        const m = new T.Mesh(new T.PlaneGeometry(lD, hD), new T.MeshStandardMaterial({ map: deco, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
+        m.position.set(sx * (w(sD) + 0.025 * k), h(sD) - hD * 0.5, zD); m.rotation.y = sx * (Math.PI / 2 - eps); m.userData.detail = false; pl.add(m);
+      }
     } else if (!D.cata) {
       // 470 : coque ouverte (cockpit), plage avant, passavants, fond de cockpit, dérive, safran
       const w = s => s < 0.55 ? Math.max(0.02, D.larg * Math.pow(Math.sin(s / 0.55 * Math.PI / 2), 0.62)) : D.larg * (1 - 0.25 * ((s - 0.55) / 0.45) ** 2);
@@ -2060,6 +2198,14 @@
     const zM = D.mat, hM = D.hMat;
     const kM = D.ac ? D.L / 12.1 : 1;
     const mat = new T.Mesh(new T.CylinderGeometry(0.03 * kM * (D.ac ? 2.2 : 1), 0.045 * kM * (D.ac ? 3 : 1), hM, 10), D.cata || D.ac ? carb : metal); mat.position.set(0, yPont + hM / 2, zM); mat.castShadow = true; pl.add(mat);
+    if (D.ac) {
+      // mât-aile en D qui tourne avec la voile (la double peau l'enveloppe), têtes de haubans, 3 étages de barres de flèche
+      mat.visible = false;
+      const gM = new T.CylinderGeometry(0.32, 0.5, hM, 18); gM.scale(0.3 * kM, 1, 0.62 * kM); gM.translate(0, hM / 2, 0);
+      const mG = new T.Group(); mG.position.set(0, yPont, zM); pl.add(mG); B.matAC = mG;
+      const mm = new T.Mesh(gM, carb); mm.castShadow = true; mG.add(mm);
+      for (const f of [0.3, 0.55, 0.78]) for (const sx of [-1, 1]) { const bf = new T.Mesh(unitCyl(0.02 * kM, 0.012 * kM), carb); lien(bf, new T.Vector3(0, yPont + hM * f, zM), new T.Vector3(sx * (0.95 - 0.5 * f) * kM, yPont + hM * f + 0.06, zM + 0.12)); pl.add(bf); }
+    }
     const bomeG = new T.Group(); bomeG.position.set(0, yPont + D.hBome, zM); pl.add(bomeG); B.bomeG = bomeG;
     const bome = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, D.bome, 10), D.cata ? carb : metal); bome.rotation.x = Math.PI / 2; bome.position.z = D.bome / 2; bomeG.add(bome);
     if (D.ac) bome.visible = false;   // grand-voile « deck sweeper » sans bôme
@@ -2067,10 +2213,73 @@
     const yH = yPont + hM * (D.ac ? 0.85 : 0.68), larg = D.cata ? D.ecart + 0.1 : D.larg * (D.ac ? 0.6 : 0.95), zH = zM + 0.25;
     B.hauban = [-1, 1].map(sx => { const m = new T.Mesh(unitCyl(0.004), filM); lien(m, new T.Vector3(0, yH, zM), new T.Vector3(sx * larg, yPont, zH)); pl.add(m); return m; });
     const etai = new T.Mesh(unitCyl(0.004), filM); lien(etai, new T.Vector3(0, yH + 0.05, zM - 0.03), new T.Vector3(0, yPont + 0.05, D.foc.tack)); pl.add(etai);
+    if (D.ac) for (const sx of [-1, 1]) {   // bastaques (étais arrière volants) jusqu'aux hanches du bateau
+      const bq = new T.Mesh(unitCyl(0.006 * kM), filM); lien(bq, new T.Vector3(0, yPont + hM * 0.8, zM + 0.1), new T.Vector3(sx * D.larg * 0.85, yPont + 0.12, D.L / 2 - 0.5 * kM)); pl.add(bq);
+    }
     for (const sx of [-1, 1]) { const bf = new T.Mesh(unitCyl(0.012), metal); lien(bf, new T.Vector3(0, yH * 0.62, zM), new T.Vector3(sx * 0.42, yH * 0.62 + 0.05, zM + 0.15)); pl.add(bf); }
+    // détails (Charles 21/12 : « rajoute des détails à tous les supports ») : accastillage, listons, rails, winchs, balcons…
+    {
+      const Lc = D.L, Z0 = -Lc / 2, sDe = z => (z - Z0) / Lc, liM = new T.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.5 });
+      const boite = (gx, gy, gz, x, y, z, m) => { const b = new T.Mesh(new T.BoxGeometry(gx, gy, gz), m); b.position.set(x, y, z); pl.add(b); return b; };
+      const fil = (a, b, r, m) => { const f = new T.Mesh(unitCyl(r), m); lien(f, a, b); pl.add(f); return f; };
+      const tube = (pts, r, m) => { const g = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), Math.max(8, pts.length * 4), r, 6, false), m); pl.add(g); return g; };
+      const winch = (x, y, z) => { const c = new T.Mesh(new T.CylinderGeometry(0.06, 0.075, 0.12, 14), metal); c.position.set(x, y + 0.06, z); pl.add(c); const tp = new T.Mesh(new T.CylinderGeometry(0.035, 0.05, 0.04, 12), noirM); tp.position.set(x, y + 0.14, z); pl.add(tp); };
+      const poulie = (x, y, z, r) => { const p = new T.Mesh(new T.CylinderGeometry(r, r, r * 0.7, 10), noirM); p.rotation.z = Math.PI / 2; p.position.set(x, y, z); pl.add(p); };
+      // liston de couleur le long du livet (monocoques)
+      if (!D.cata && !D.ac) for (const sx of [-1, 1]) {
+        const pts = []; for (let i = 1; i <= 16; i++) { const s = 0.02 + i / 16 * 0.97; pts.push(new T.Vector3(sx * B.w(s) * 1.005, B.h(s) - 0.015, Z0 + s * Lc)); }
+        tube(pts, 0.018, liM);
+      }
+      if (cle === "470") {
+        boite(0.07, 0.3, 1.05, 0, 0.2, -0.15, blanc);                           // puits de dérive
+        boite(1.4, 0.04, 0.2, 0, 0.32, 0.45, gris);                             // banc
+        for (const sx of [-1, 1]) {
+          boite(0.05, 0.02, 1.5, sx * 0.24, 0.1, 1.0, liM);                     // sangles de rappel
+          boite(0.035, 0.025, 0.4, sx * 0.5, 0.36, 0.15, metal);                // rails de foc + chariots
+          boite(0.05, 0.04, 0.06, sx * 0.5, 0.385, 0.2, noirM);
+          fil(new T.Vector3(sx * 0.8, 0.4, D.mat + 0.25), new T.Vector3(sx * 0.82, 0.3, D.mat + 0.25), 0.012, metal);   // cadènes
+        }
+        poulie(0, 0.14, 0.95, 0.05); poulie(0, 0.16, 1.85, 0.04);               // palan d'écoute de GV
+        const go = new T.Mesh(new T.TorusGeometry(0.09, 0.02, 8, 16), noirM); go.position.set(0, B.h(0.07) - 0.02, Z0 + 0.35); go.rotation.x = 0.4; pl.add(go);   // goulotte de spi
+        fil(new T.Vector3(0, 0.45, Lc / 2 - 1.1), new T.Vector3(0.35, 0.55, Lc / 2 - 1.9), 0.01, carb);   // stick
+      } else if (D.cata) {
+        const yT = 0.47;
+        for (const sx of [-1, 1]) {
+          boite(0.025, 0.02, 2.4, sx * (D.ecart - 0.16), yT + 0.01, 0.4, liM);   // laçage du trampoline
+          fil(new T.Vector3(0, 0.95, D.foc.tack + 0.25), new T.Vector3(sx * D.ecart, 0.5, Z0 + 0.25), 0.005, filM);   // pattes d'oie d'étai
+          fil(new T.Vector3(0, 0.18, D.mat), new T.Vector3(sx * D.ecart, 0.45, Z0 + 0.25), 0.004, filM);   // sous-barbe
+          boite(0.08, 0.05, 0.22, sx * D.ecart, 0.47, -0.35, noirM);           // têtes de puits de foil
+          fil(new T.Vector3(sx * D.ecart, 0.55, Lc / 2 - 0.1), new T.Vector3(sx * D.ecart, 0.6, Lc / 2 - 0.55), 0.015, carb);   // barres
+          for (let q = 0; q < 6; q++) boite(0.12, 0.006, 0.03, sx * D.ecart, 0.5, Z0 + 0.6 + q * 0.12, liM);   // antidérapant des étraves
+        }
+        fil(new T.Vector3(0, 0.5, D.mat), new T.Vector3(0, 0.18, D.mat), 0.02, carb);   // martingale
+        fil(new T.Vector3(-D.ecart, 0.6, Lc / 2 - 0.55), new T.Vector3(D.ecart, 0.6, Lc / 2 - 0.55), 0.014, carb);   // barre d'accouplement
+        boite(D.ecart * 1.6, 0.03, 0.06, 0, 0.58, 1.6, metal); boite(0.1, 0.06, 0.1, 0.3, 0.62, 1.6, noirM);   // rail et chariot d'écoute
+        fil(new T.Vector3(0, 0.55, D.mat), new T.Vector3(0, 0.6, D.mat + 0.35), 0.015, metal);   // bras de rotation du mât
+      } else if (D.quille) {
+        const zc0 = D.places[D.places.length - 1] + 0.3, zR0 = D.mat - (cle === "J80" ? 1.6 : 1.3), lR = zc0 - zR0 - 0.15, yR = B.h(sDe(zR0)) + 0.1;
+        boite(D.larg * 1.05, 0.2, lR, 0, yR, zR0 + lR / 2, blanc);              // rouf
+        for (const sx of [-1, 1]) boite(0.01, 0.08, lR * 0.6, sx * D.larg * 0.526, yR + 0.02, zR0 + lR * 0.45, noirM);   // hublots
+        boite(0.55, 0.04, 0.6, 0, yR + 0.12, zR0 + lR - 0.4, noirM);           // capot coulissant
+        for (const sx of [-1, 1]) { winch(sx * D.larg * 0.42, yR + 0.1, zR0 + lR - 0.25); winch(sx * D.larg * 0.8, B.h(sDe(zc0 + 0.6)) + 0.02, zc0 + 0.6); }
+        boite(D.larg * 1.3, 0.04, 0.07, 0, 0.36, zc0 + 0.9, metal);            // rail de GV dans le cockpit
+        fil(new T.Vector3(0, B.h(1) + 0.15, Lc / 2 - 0.3), new T.Vector3(0, B.h(1) + 0.4, Lc / 2 - 1.5), 0.022, carb);   // barre franche
+        fil(new T.Vector3(0, yPont + hM, zM + 0.05), new T.Vector3(0, B.h(1) + 0.05, Lc / 2 - 0.08), 0.004, filM);   // pataras
+        const fM = new T.MeshStandardMaterial({ color: 0xc9ced2, metalness: 0.7, roughness: 0.3 });
+        const yb = s => B.h(s) + 0.62, pulpit = [], balcon = [];   // balcons avant et arrière
+        for (let q = 0; q <= 8; q++) { const a = (q / 8 - 0.5) * 2.4, s = 0.04 + 0.05 * Math.cos(a / 2); pulpit.push(new T.Vector3(Math.sin(a) * B.w(0.13) * 0.85, yb(s), Z0 + 0.2 + 0.7 * (1 - Math.cos(a / 1.2)))); }
+        tube(pulpit, 0.014, fM);
+        for (let q = 0; q <= 8; q++) { const u = q / 8 * 2 - 1; balcon.push(new T.Vector3(u * B.w(0.97) * 0.9, yb(0.97), Lc / 2 - 0.12)); }
+        tube(balcon, 0.014, fM);
+        for (const sx of [-1, 1]) for (const z of [Z0 + 0.35, Lc / 2 - 0.12]) fil(new T.Vector3(sx * B.w(sDe(z)) * 0.85, B.h(sDe(z)), z), new T.Vector3(sx * B.w(sDe(z)) * 0.85, yb(sDe(z)), z), 0.012, fM);
+      }
+    }
     // voiles : grand-voile (texture numéro), foc, spi / gennaker
     const matGV = new T.MeshStandardMaterial({ color: 0xffffff, map: texVoileDouble(o, cle), roughness: D.ac ? 0.5 : 0.75, side: T.DoubleSide, emissive: 0x1d1d1d });
     B.gv = grilleVoile(12, 20, matGV, pl); B.voile = B.gv.mesh;
+    if (D.ac) {   // AC : deuxième peau de la grand-voile ; la peau tournée vers tribord prend la texture retournée (numéro lisible des deux bords)
+      B.matGV = matGV; B.matGVm = matGV.clone(); B.gv2 = grilleVoile(12, 20, B.matGVm, pl); miroirGV(B);
+    }
     B.foc = grilleVoile(8, 12, new T.MeshStandardMaterial({ color: D.ac ? 0x3a4046 : D.cata ? 0xdfe5e8 : 0xf4f3ec, roughness: 0.75, side: T.DoubleSide, emissive: 0x1d1d1d }), pl);
     B.spi = grilleVoile(10, 12, new T.MeshStandardMaterial({ color: new T.Color(o.gilet != null ? o.gilet : 0x1d58b0).lerp(new T.Color(0xffffff), 0.25), roughness: 0.6, side: T.DoubleSide, emissive: 0x111111 }), pl);
     B.tangon = new T.Mesh(unitCyl(0.022), metal); pl.add(B.tangon);
@@ -2084,6 +2293,7 @@
     for (let k = 2; k < (D.places || []).length; k++) { const f = {}; riderFoil(f, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }), fB); B.autres.push(f.M); f.matGilet.color = B.matGilet2.color; }
     const trapM = new T.MeshStandardMaterial({ color: 0x8d969b, roughness: 0.4 });
     B.trap = [0, 1].map(() => { const m = new T.Mesh(unitCyl(0.004), trapM); pl.add(m); return m; });
+    fusionnerStatiques(B);   // pièces fixes de même matière fusionnées (beaucoup plus de détails sans exploser les appels de dessin)
     if (o.fantome) root.traverse(q => {
       if (!q.isMesh) return;
       q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
@@ -2120,17 +2330,28 @@
     B.bomeG.rotation.y = b0;
     const fas = S.clamp((10 - (s.incidence != null ? s.incidence : 15)) / 9, 0, 1), depth = 0.1 * (1 - 0.7 * fas);
     const yB = yP + D.hBome, luff = hM - D.hBome - 0.25;
-    const GV = B.gv; let k = 0;
+    const GV = B.gv, G2 = B.gv2, kM = D.ac ? D.L / 12.1 : 1; let k = 0;
+    if (B.matAC) B.matAC.rotation.y = b0 * 0.85;   // le mât-aile tourne avec la voile
     for (let iv = 0; iv <= GV.NV; iv++) {
       const v = iv / GV.NV, y = yB + v * luff, c = Math.max(0.06 * (D.ac ? 6 : 1), D.bome * (1 - v) * (1 + 0.5 * v) * (D.cata || D.ac ? (1 + 0.25 * v) : 1) * (1 - 0.2 * v * v));
       const b = b0 + side * 9 * D2R * Math.pow(v, 1.1), dx = Math.sin(b), dz = Math.cos(b), nx = side * Math.cos(b), nz = -side * Math.sin(b);
       for (let iu = 0; iu <= GV.NU; iu++) {
         const u = iu / GV.NU; let dep = c * depth * profil(u, 0.45) * (iu ? 1 : 0);
         if (fas > 0) dep += fas * 0.1 * Math.sin(t * 15 + u * 10 + v * 7) * u * (0.4 + v);
-        GV.sp[k++] = dx * u * c + nx * dep; GV.sp[k++] = y; GV.sp[k++] = zM + dz * u * c + nz * dep;
+        // double peau (AC) : les deux faces s'écartent autour du mât-aile et se rejoignent vers la chute
+        const ep = G2 ? (side > 0 ? -0.15 : 0.15) * kM * Math.pow(1 - u, 1.6) * (1 - 0.45 * v) : 0;   // la peau tournée vers tribord porte la texture retournée
+        const px = dx * u * c, pz = zM + dz * u * c;
+        if (G2) { G2.sp[k] = px + nx * (dep - ep); G2.sp[k + 1] = y; G2.sp[k + 2] = pz + nz * (dep - ep); }
+        GV.sp[k++] = px + nx * (dep + ep); GV.sp[k++] = y; GV.sp[k++] = pz + nz * (dep + ep);
       }
     }
     GV.sg.attributes.position.needsUpdate = true; GV.sg.computeVertexNormals();
+    if (G2) {
+      G2.sg.attributes.position.needsUpdate = true; G2.sg.computeVertexNormals();
+      if (B.matGV !== GV.mesh.material) { B.matGV = GV.mesh.material; B.matGVm = G2.mesh.material = B.matGV.clone(); B._imGV = null; }   // matière remplacée (fantôme)
+      if (B.matGV.map && B._imGV !== B.matGV.map.image) miroirGV(B);   // numéro / nation changés
+      B.matGVm.color.copy(B.matGV.color);
+    }
     // spi (470) / gennaker (Nacra) au portant ; foc sinon (le foc reste établi sous spi sur le 470)
     const aT = Math.abs(s.TWA || 0), spiOn = D.ac ? false : s.spi != null ? !!s.spi && !ch : !ch && aT > (D.cata ? 100 : 105) && (s.TWS || 10) > 3;
     B.spiV = (B.spiV || 0) + ((spiOn ? 1 : 0) - (B.spiV || 0)) * Math.min(1, dt * 1.5);
@@ -2189,15 +2410,24 @@
       M.bouts[0].visible = M.bouts[1].visible = false;
     };
     if (D.ac) {
-      // AC75 / AC40 : équipiers dans les pods, un peu baissés (barreurs à l'arrière, régleurs et cyclistes devant)
-      const Lc = D.L, k = Lc / 12.1, liste = [B.M, B.ME].concat(B.autres);
+      // AC75 / AC40 : équipiers dans les tranchées (seuls casques et épaules dépassent) : barreurs assis au volant,
+      // cyclistes penchés sur le guidon, les pieds sur les pédales qui tournent (plus vite quand ça pompe)
+      const liste = [B.M, B.ME].concat(B.autres), yF = B.yFond;
+      B.phPed = (B.phPed || 0) + dt * (s.tPompe != null && s.t - s.tPompe < 1.2 ? 14 : 8);
       liste.forEach((M, i) => {
-        const zz = D.places[i], sxk = i % 2 ? 1 : -1, x = sxk * D.larg * 0.55, yb = B.h((zz + Lc / 2) / Lc) - 0.1 * k, cyc = i >= 2;
-        const hip = new T.Vector3(x, yb + (cyc ? 0.55 : 0.85), zz), lean = cyc ? 0.75 : 0.2;
-        const pAv = new T.Vector3(x - sxk * 0.1, yb, zz - 0.3), pAr = new T.Vector3(x + sxk * 0.1, yb, zz + 0.25);
-        const pd = cyc ? Math.sin(t * 9 + i) * 0.12 : 0;   // cyclistes : ils pédalent / moulinent
-        const hAv = hip.clone().add(new T.Vector3(0, 0.25 + pd, -0.45)), hAr = hip.clone().add(new T.Vector3(0, 0.25 - pd, -0.4));
-        poseRider({ M }, hip, lean, Math.atan2(0, 1), pAv, pAr, hAv, hAr, side);
+        const zz = D.places[i], sxk = i % 2 ? 1 : -1, x = sxk * B.xTr, cyc = i >= 2;
+        let hip, lean, pAv, pAr, hAv, hAr;
+        if (!cyc) {
+          hip = new T.Vector3(x, yF + 0.55, zz); lean = -0.15;
+          pAv = new T.Vector3(x - 0.12, yF + 0.02, zz - 0.55); pAr = new T.Vector3(x + 0.12, yF + 0.02, zz - 0.5);
+          const vr = (s.barre || 0) * 0.12; hAv = new T.Vector3(x - 0.17, yF + 0.98 + vr, zz - 0.52); hAr = new T.Vector3(x + 0.17, yF + 0.98 - vr, zz - 0.52);
+        } else {
+          const c = B.pedaliers[i], ph = B.phPed + i * 1.3, r = 0.17;
+          hip = new T.Vector3(x, yF + 0.68, zz + 0.02); lean = -0.65;
+          pAv = new T.Vector3(x - 0.1, c.y + r * Math.sin(ph), c.z - r * Math.cos(ph)); pAr = new T.Vector3(x + 0.1, c.y - r * Math.sin(ph), c.z + r * Math.cos(ph));
+          hAv = new T.Vector3(x - 0.22, yF + 0.97, zz - 0.72); hAr = new T.Vector3(x + 0.22, yF + 0.97, zz - 0.72);
+        }
+        poseRider({ M }, hip, lean, 0, pAv, pAr, hAv, hAr, side);
         M.bouts[0].visible = M.bouts[1].visible = false;
       });
       B.trap[0].visible = B.trap[1].visible = false;
@@ -2590,7 +2820,39 @@
     const yb = R.hauteur(s.x + fx * 1.9, s.z + fz * 1.9, t);
     const cb = s.coteBome || 1, gite = Math.abs(s.th || 0);
     const emettre = (n, f) => { n = Math.floor(n * qual + Math.random()); for (let k = 0; k < n; k++) { const p = E.P[E.i]; E.i = (E.i + 1) % E.P.length; f(p); p.l0 = p.life; } };
-    if (s.semi) { R.jaillir = emettre; } else {
+    const DA = /^AC/.test(s.serie || "") && DOUBLES[s.serie];
+    if (DA && !s.semi) {
+      // AC75 / AC40 : en vol, nappe et « queue de coq » là où le bras sous le vent et le safran percent l'eau ;
+      // posé, grosse vague d'étrave et nappes le long des flancs
+      const k = DA.L / 12.1, vol = S.clamp(s.vol || 0, 0, 1), kV = S.clamp((v - 4) / 10, 0, 1);
+      const pt = (av, lat) => [s.x + fx * av + sx * lat, s.z + fz * av + sz * lat];
+      if (vol > 0.5 && !s.chavire) {
+        for (const [av, lat, n, hh] of [[0.04 * DA.L, cb * DA.larg * 1.02, 150, 1], [-DA.L / 2 + 0.3 * k, 0, 110, 0.8]]) emettre(n * kV * dt, p => {
+          const [x, z] = pt(av - Math.random() * 0.3 * k, lat + (Math.random() - 0.5) * 0.15 * k);
+          p.x = x; p.z = z; p.y = R.hauteur(x, z, t) + 0.05;
+          const sp = 0.6 + Math.random() * 1.4, a = Math.random() < 0.5 ? -1 : 1;
+          p.vx = s.vx * 0.35 + sx * a * sp - fx * (1 + Math.random() * 2); p.vz = s.vz * 0.35 + sz * a * sp - fz * (1 + Math.random() * 2);
+          p.vy = hh * (1.2 + Math.random() * 2.6) * (0.6 + 0.6 * kV); p.life = 0.5 + Math.random() * 0.8; p.taille = (0.18 + Math.random() * 0.35) * k;
+        });
+      } else if (!s.chavire) {
+        emettre(260 * Math.pow(S.clamp((v - 1) / 4, 0, 1), 1.3) * (0.5 + 0.5 * kw) * dt, p => {
+          const side = Math.random() < 0.5 ? -1 : 1, u = Math.random();
+          const [x, z] = pt(DA.L / 2 - u * 0.35 * DA.L, side * DA.larg * (0.5 + 0.5 * Math.min(1, u * 3)));
+          p.x = x; p.z = z; p.y = R.hauteur(x, z, t) + 0.05;
+          p.vx = s.vx * 0.5 + sx * side * (0.8 + Math.random() * 1.6); p.vz = s.vz * 0.5 + sz * side * (0.8 + Math.random() * 1.6);
+          p.vy = (0.5 + Math.random() * 1.5) * (1 - u); p.life = 0.5 + Math.random() * 0.6; p.taille = (0.2 + Math.random() * 0.3) * k;
+        });
+      }
+      if (s.chavire && !E.chav) {   // l'étrave enfourne : grosse gerbe devant
+        E.chav = true; R.gerbe = 1;
+        emettre(300, p => {
+          const [x, z] = pt(DA.L / 2 - Math.random() * 0.2 * DA.L, (Math.random() - 0.5) * DA.larg * 2.4);
+          p.x = x; p.z = z; p.y = R.hauteur(x, z, t) + 0.1;
+          p.vx = (Math.random() - 0.5) * 4 + fx * 3; p.vz = (Math.random() - 0.5) * 4 + fz * 3; p.vy = 1.5 + Math.random() * 4.5; p.life = 0.8 + Math.random() * 1.2; p.taille = (0.3 + Math.random() * 0.5) * k;
+        });
+      }
+      if (!s.chavire) E.chav = false;
+    } else if (s.semi) { R.jaillir = emettre; } else {
     // 1) gerbe d'étrave continue : presque rien dans la pétole, nappe qui monte avec la vitesse, très forte au reaching dans la brise
     const surf = s.surf || 0;
     const taux = 230 * Math.pow(kv, 1.4) * (0.25 + 0.75 * kw) * (0.55 + 0.9 * travers * kw + 0.4 * face * kw) * (1 + 0.6 * surf);

@@ -220,6 +220,18 @@ ILCA.foils.AC40 = {
   decroche: 13, chute: 10, empannageVolMin: 8, chuteEmpannage: 0.01, catapulteVent: 28, catapulteTaux: 0.002,
   twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.5
 };
+// Bateaux lourds (Charles 21/12 16h59 : « physique plus lourde, l'AC75 peu manœuvrable car gros et lourd »).
+// masse = inertie en vitesse (× la masse de l'ILCA : accélère et ralentit plus lentement), giration = vitesse de rotation
+// à barre égale (1 = ILCA ; 0,4 = cercle de giration 2,5 fois plus grand), lacetTau = temps de réponse du lacet (s),
+// barreTau = temps que met la barre (vérins hydrauliques) à suivre la commande (s), perteVirement = part de la vitesse
+// perdue en virant / empannant en vol (le bateau retombe sur ses foils et doit relancer), decelMax = décélération maxi
+// (m/s², il garde son erre en traversant le vent).
+ILCA.physique.lourd = {
+  AC75: { masse: 3.2, giration: 0.14, lacetTau: 1.5, barreTau: 0.6, perteVirement: 0.05, decelMax: 1.3 },
+  AC40: { masse: 2.0, giration: 0.22, lacetTau: 1.0, barreTau: 0.4, perteVirement: 0.05, decelMax: 1.6 },
+  J80: { masse: 1.6, giration: 0.8, lacetTau: 0.6, barreTau: 0.12 },
+  J70: { masse: 1.4, giration: 0.85, lacetTau: 0.5, barreTau: 0.1 }
+};
 // Slalom (iQFoil) : départ au travers (twaDepart), puis `marques` empannages en zigzag au grand largue (twaBords),
 // bords = bord × longueur du parcours, arrivée à arrivee × longueur sous la dernière marque
 ILCA.physique.slalom = { twaDepart: 100, twaBords: 125, marques: 5, bord: 0.9, arrivee: 0.6 };

@@ -275,15 +275,17 @@
   function eviter(I, b, flotte, vent, C) {
     if (!flotte) return null;
     let res = null, best = 1e9;
+    // gros bateaux (AC, quillards) : ils voient venir de plus loin et gardent plus de place (ils manœuvrent lentement)
+    const kL = Math.max(1, ((ILCA.regleSerie && ILCA.regleSerie(b.serie).longueur) || 4.06) / 4.06);
     for (const o of flotte) {
       if (o === b || o.fini) continue;
       const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz);
-      if (d > 40) continue;
+      if (d > 40 * kL) continue;
       // point de rapprochement le plus proche dans les 8 s
       const rvx = (o.vx || 0) - (b.vx || 0), rvz = (o.vz || 0) - (b.vz || 0), rv2 = rvx * rvx + rvz * rvz;
       const tc = rv2 > 1e-4 ? clamp(-(dx * rvx + dz * rvz) / rv2, 0, 8) : 0;
       const cpa = Math.hypot(dx + rvx * tc, dz + rvz * tc);
-      if (cpa > 7 || tc > 8) continue;
+      if (cpa > 7 * kL || tc > 8) continue;
       const p = ILCA.regles.priorite(b, o, vent.dir, null);
       if (p.s !== b) continue;
       if (I.niv < 0.3 && I.r() < 0.004) continue;   // un débutant ne voit pas toujours l'autre
@@ -305,7 +307,7 @@
     if (I.virage) {
       err = wrap180(I.virage.cible - b.TWA);
       const k = I.erreur === "virement" ? 0.025 : 0.045 + 0.015 * I.niv;
-      b.barre = clamp(-err * k, -0.85, 0.85) * (b.recule ? -1 : 1);   // en marche arrière la barre s'inverse
+      b.barre = clamp(-err * k - b.omega * ILCA.sim.amortiLourd(b, k), -0.85, 0.85) * (b.recule ? -1 : 1);   // en marche arrière la barre s'inverse
       if (Math.abs(err) < 5 || b.t - (I.virage.tb || b.t) > 12) I.virage = null;
       I.virage && (I.virage.tb = I.virage.tb || b.t);
       return inp;
@@ -314,7 +316,7 @@
     else if (capVise != null) err = -wrap180(capVise - b.cap * R2D);
     else err = 0;
     const kp = 0.04 + 0.03 * I.niv;
-    const tgt = clamp(-err * kp - b.omega * 0.6, -0.8, 0.8) * (b.recule ? -1 : 1);
+    const tgt = clamp(-err * kp - b.omega * (0.6 + ILCA.sim.amortiLourd(b, kp)), -0.8, 0.8) * (b.recule ? -1 : 1);
     b.barre += (tgt - b.barre) * Math.min(1, dt * 6);
     if (inp.assiste) inp.decalageEcoute = I.errEc;
     return inp;

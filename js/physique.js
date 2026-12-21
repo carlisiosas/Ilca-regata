@@ -211,6 +211,8 @@
   // ---------- iQFoil (Charles) ----------
   // B.volOn : la planche vole (ou décolle) ; B.vol 0..1 : part du vol (vitesse entre polaire posée et polaire en vol) ;
   // B.envol 0..1 : jauge d'envol (pompage, ou tout seul dans la brise). Hauteur de vol automatique.
+  // virement / empannage en vol d'un bateau lourd (AC) : il perd une part de sa vitesse et doit relancer
+  const perteLourd = B => { const L = (ILCA.physique.lourd || {})[B.serie]; if (L && L.perteVirement && B.volOn) B.v *= 1 - L.perteVirement; };
   const reglFoil = B => (ILCA.foils && ILCA.foils[B.serie]) || ILCA.iqfoil;   // réglages de vol de la série (iQFoil, Formula Kite)
   function polaireFoil(B, TWA, tws, dt, inp) {
     const Q = reglFoil(B), a = Math.abs(TWA), KNv = B.v / KN;
@@ -222,7 +224,9 @@
       if (peut && B.envol >= 1) { B.volOn = true; B.envol = 0; B.evts.push("decollage"); }
     } else {
       // le foil décroche si on ralentit trop (trop près du vent, Choquer) ou si on sort de la plage de vol
-      if (!peut) B.volOn = false;
+      // AC75 / AC40 : ils traversent le vent en vol tant que la vitesse tient (virement sur les foils)
+      const glisse = Q.virementVol && !B.chavire && tws >= Q.ventMin && a < (Q.twaMin || 45) && KNv > Q.decroche;
+      if (!peut && !glisse) B.volOn = false;
       else if (B.vol >= 1 && (B.tVol = (B.tVol || 0) + dt) > 3 && KNv < Math.min(Q.decroche, 0.6 * vF)) { B.tDecroche = (B.tDecroche || 0) + dt; if (B.tDecroche > 0.8) B.volOn = false; }
       else B.tDecroche = 0;
       if (B.vol < 1) B.tVol = 0;
@@ -354,8 +358,8 @@
     const btlT = (TWA >= 0 ? 1 : -1) === B.coteBome ? 180 - Math.abs(TWA) : -(180 - Math.abs(TWA));
     const limBtl = inp.empanner ? (P.empannageVolontaire || 4) : (P.byTheLeeMax || 38) - (P.byTheLeeRoulis || 0) * clamp(Math.abs(B.thd) * 2.5, 0, 1);
     if (!B.chavire && coteVent === B.coteBome) {
-      if (absA < 100) { if (Pol.foil && !reglFoil(B).virementVol) B.volOn = false;   /* AC75 / AC40 : virement en vol */ B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd; B.evts.push("virement"); B.tVirement = B.t; B.vAvantVirement = B.vEntree || B.v; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
-      else if (btlT > limBtl || (inp.empanner && absA < 176)) { if (Pol.foil) empannagePlanche(B, vent.force, inp); B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd + 0.9; B.evts.push("empannage"); B.tEmpannage = B.t; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
+      if (absA < 100) { if (Pol.foil && !reglFoil(B).virementVol) B.volOn = false;   /* AC75 / AC40 : virement en vol */ B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd; B.evts.push("virement"); perteLourd(B); B.tVirement = B.t; B.vAvantVirement = B.vEntree || B.v; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
+      else if (btlT > limBtl || (inp.empanner && absA < 176)) { if (Pol.foil) empannagePlanche(B, vent.force, inp); B.coteBome = -coteVent; B.th = -B.th; B.thd = -B.thd + 0.9; B.evts.push("empannage"); perteLourd(B); B.tEmpannage = B.t; if (inp.manoeuvre) { B.rollT = B.t; B.rollLeger = vent.force < (P.rollVentMax || 13.5); } }
     }
     const awaS = B.coteBome === -coteVent ? absA : 360 - absA;
     // au surf, le bateau accélère : le vent apparent remonte vers l'avant, il faut border (Charles)
@@ -480,7 +484,9 @@
     const fPos = 1 - P.pertePosition * (Rg.position - pOpt) ** 2;
     const QR = qualiteReglage(Rg, vent.force, TWA);
     B.qualite = QR.f * fDerive * fPos; B.ideal = Object.assign({ derive: 1 - 0.7 * dw, position: pOpt }, QR.ideal);
-    const rud = B.barre * P.angleSafranMax * D2R;
+    const Ls = (P.lourd || {})[B.serie];   // AC75 / AC40 / quillards : bateau lourd, barre et lacet lents
+    if (Ls && Ls.barreTau) B.barreL = B.barreL == null ? B.barre : B.barreL + (B.barre - B.barreL) * Math.min(1, dt / Ls.barreTau);
+    const rud = (Ls && Ls.barreTau ? B.barreL : B.barre) * P.angleSafranMax * D2R;
     // surf : le bateau va assez vite pour accrocher la vague et descend sa face avant
     let peutSurfer = !B.chavire && cosw > 0.4 && Math.abs(TWA) > 85 && B.pente < -0.015 && B.v * (P.facteurVitesse || 1) * cosw >= (P.surfVitesseMin || 0.78) * cw && Prel > 0.45;
     // une vague ne porte que quelques secondes : ensuite elle s'efface et il faut aller chercher la suivante
@@ -508,7 +514,7 @@
     // (les variations vague par vague du vent apparent et de la gîte s'effacent) ; manœuvre, Choquer et dessalage restent immédiats.
     B.vtL = B.vtL == null || B.chavire ? vt : B.vtL + (vt - B.vtL) * Math.min(1, dt / (P.vagueLissage || 1.5));
     const vtF = B.manEnCours || B.choque || inp.choquer ? vt : B.vtL;
-    const m = P.masseCoque + P.masseAjoutee + W;
+    const m = (P.masseCoque + P.masseAjoutee + W) * (Ls && Ls.masse ? 1 + (Ls.masse - 1) * (Pol.foil ? clamp(B.vol || 0, 0, 1) : 1) : 1);   // AC : l'inertie compte surtout lancé en vol
     const k2 = P.inertie.trainee2, k1 = P.inertie.trainee1;
     let F = k2 * (vtF * vtF - B.v * Math.abs(B.v)) + k1 * (vtF - B.v);   // (v·|v| : la traînée freine aussi en marche arrière)
     // MARCHE ARRIÈRE (Charles) : arrêté face au vent, la voile qui faseye et le marin font prise au vent, le bateau recule
@@ -615,6 +621,7 @@
     }
     // portant : après un surf ou en bas de vague, le bateau « glisse » et ralentit progressivement au lieu de piler
     if (!B.chavire && Math.abs(TWA) > 100 && P.decelMaxPortant) F = Math.max(F, -m * P.decelMaxPortant);
+    if (Ls && Ls.decelMax && !B.chavire) F = Math.max(F, -m * Ls.decelMax);   // bateau lourd : il garde son erre (virement en vol)
     if (B.choque && F < 0) F *= P.freinChoquer || 2.5;   // voile choquée en grand : le bateau ralentit vite (bouton Choquer)
     if (B.chavire) F = -(k2 * 6 * B.v * B.v + k1 * 4 * B.v);
     B.v = Math.max(-(P.marcheArriereMax || 1), B.v + F / m * dt);
@@ -626,8 +633,8 @@
     const thA = Math.abs(B.th), grip = B.manEnCours ? 1 : 1 - P.perteSafranGite * clamp((thA * R2D - 15) / 20, 0, 1);   // en manœuvre la bascule ne fait pas décrocher le safran
     if (!B.chavire) om = vEff * Math.tan(rud) / P.empattement * P.efficaciteSafran * grip
       + P.ardeurGite * B.th * (1 + P.ardeurGiteForte * thA) * B.v * (-B.coteBome);
-    om *= P.facteurVitesse || 1;   // même rayon de virage qu'en vrai, donc ça tourne plus vite
-    B.omega += (om - B.omega) * Math.min(1, dt / 0.35);
+    om *= (P.facteurVitesse || 1) * (Ls && Ls.giration || 1);   // même rayon de virage qu'en vrai, donc ça tourne plus vite ; bateaux lourds : moins
+    B.omega += (om - B.omega) * Math.min(1, dt / (Ls && Ls.lacetTau || 0.35));
     B.cap += B.omega * dt;
     if (B.cap > Math.PI) B.cap -= 2 * Math.PI; if (B.cap < -Math.PI) B.cap += 2 * Math.PI;
 
@@ -647,5 +654,8 @@
     B.x += gx * dt; B.z += gz * dt;
   }
 
-  ILCA.sim = { guideReglage, qualiteReglage, polaire, voile, formeVoile, nouveauBateau, pas, composerMer, hauteurMer, echantillonMer, D2R, R2D, KN, clamp, lerp, wrap180 };
+  // pilote auto (bots, bouton Virer) d'un bateau lourd : il anticipe (contre-barre avant d'arriver au cap visé), sinon il dépasse.
+  // k = gain de barre par degré d'écart ; renvoie le coefficient à appliquer à -omega
+  const amortiLourd = (B, k) => { const L = (ILCA.physique.lourd || {})[B.serie]; return L ? k * R2D * ((L.lacetTau || 0.35) + (L.barreTau || 0)) * (L.anticipe || 0.8) : 0; };
+  ILCA.sim = { amortiLourd, guideReglage, qualiteReglage, polaire, voile, formeVoile, nouveauBateau, pas, composerMer, hauteurMer, echantillonMer, D2R, R2D, KN, clamp, lerp, wrap180 };
 })(typeof window !== "undefined" ? window : globalThis);

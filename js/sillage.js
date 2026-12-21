@@ -32,7 +32,10 @@
     if (!this.init) { this.cx = Math.round(x / tx) * tx; this.cz = Math.round(z / tx) * tx; this.init = true; return; }
     const di = Math.round((x - this.cx) / tx), dj = Math.round((z - this.cz) / tx);
     if (Math.abs(di) < this.N * 0.15 && Math.abs(dj) < this.N * 0.15) return;
+    // v1.59 : remettre le mode « source-over » (peindre() laisse « lighter ») ; sinon le noir n'effaçait rien
+    // et chaque décalage ajoutait une copie décalée de tout le sillage : traces sur tout le plan d'eau au portant
     this.gt.globalCompositeOperation = "copy"; this.gt.drawImage(this.cv, 0, 0);
+    this.g.globalCompositeOperation = "source-over";
     this.g.fillStyle = "#000"; this.g.fillRect(0, 0, this.N, this.N);
     this.g.drawImage(this.tmp, -di, -dj);
     this.cx += di * tx; this.cz += dj * tx;

@@ -1597,7 +1597,7 @@
     gc.rotateX(Math.PI / 2); gc.translate(0, 0.125, 0);   // dessus du pont à y ≈ 0,15
     const coque = new T.Mesh(gc, blanc); coque.castShadow = true; coque.receiveShadow = true; pl.add(coque);
     // pad de pont (EVA) sur l'arrière, straps
-    const pad = new T.Mesh(new T.BoxGeometry(0.78, 0.012, 1.25), padM); pad.position.set(0, 0.156, 0.4); pad.receiveShadow = true; pl.add(pad);
+    const pad = new T.Mesh(new T.BoxGeometry(0.78, 0.012, 1.25), padM); pad.position.set(0, 0.156, 0.4); pad.receiveShadow = true; pl.add(pad); B.matListon = padM; padM.userData.skin = true;   // skin « liston » = pad de pont
     const sangleM = new T.MeshStandardMaterial({ color: CP.sangle, roughness: 0.8 });
     for (const [sx, z] of [[-0.24, 0.18], [0.24, 0.18], [-0.27, 0.78], [0.27, 0.78], [0, 0.62]]) {
       const st = new T.Mesh(new T.TorusGeometry(0.075, 0.018, 6, 12, Math.PI), sangleM); st.position.set(sx, 0.16, z); st.rotation.y = Math.PI / 2; pl.add(st);
@@ -1638,7 +1638,7 @@
     return B;
   }
   // véliplanchiste / kitefoileur : torse (gilet, tête, casque) + membres posés à chaque image
-  function riderFoil(B, pl, o) {
+  function riderFoil(B, pl, o, part) {   // part : casque et lunettes partagés (tout l'équipage porte le skin du joueur)
     const CP = ILCA.couleursPlanche;
     const peau = new T.MeshStandardMaterial({ color: 0xc99674, roughness: 0.65 });
     const gilet = new T.MeshStandardMaterial({ color: o.gilet || 0x1d58b0, roughness: 0.72 });
@@ -1652,8 +1652,11 @@
     add(new T.Mesh(new T.SphereGeometry(0.15, 10, 8), neo), 0, 0, 0).scale.set(1.05, 0.7, 0.9);
     add(new T.Mesh(new T.CylinderGeometry(0.05, 0.056, 0.1, 8), neo), 0, 0.65, 0);
     add(new T.Mesh(new T.SphereGeometry(0.105, 14, 10), peau), 0, 0.77, 0);
-    add(new T.Mesh(new T.SphereGeometry(0.115, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), new T.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.4 })), 0, 0.79, 0);   // casque (obligatoire en iQFoil)
-    add(new T.Mesh(new T.BoxGeometry(0.17, 0.036, 0.03), new T.MeshStandardMaterial({ color: 0x0b0d10, metalness: 0.6, roughness: 0.15 })), 0, 0.77, -0.095);
+    const casqM = part && part.matCasq || new T.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.4 });
+    const lunM = part && part.matLun || new T.MeshStandardMaterial({ color: 0x0b0d10, metalness: 0.6, roughness: 0.15 });
+    casqM.userData.skin = lunM.userData.skin = true; B.matCasq = casqM; B.matLun = lunM;   // skins casquette (= casque ici) et lunettes
+    add(new T.Mesh(new T.SphereGeometry(0.115, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), casqM), 0, 0.79, 0);   // casque (obligatoire en iQFoil)
+    add(new T.Mesh(new T.BoxGeometry(0.17, 0.036, 0.03), lunM), 0, 0.77, -0.095);
     add(new T.Mesh(new T.BoxGeometry(0.06, 0.04, 0.05), harnM), 0, 0.08, -0.15);   // crochet de harnais
     const seg = (r0, r1, mat) => { const m = new T.Mesh(unitCyl(r0, r1, 8), mat); m.castShadow = true; pl.add(m); return m; };
     const boule = (r, mat) => { const m = new T.Mesh(new T.SphereGeometry(r, 8, 6), mat); m.castShadow = true; pl.add(m); return m; };
@@ -1797,7 +1800,7 @@
     const gc = new T.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.02, bevelSegments: 2, curveSegments: 4 });
     gc.rotateX(Math.PI / 2); gc.translate(0, 0.08, 0);
     const coque = new T.Mesh(gc, blanc); coque.castShadow = true; pl.add(coque);
-    const pad = new T.Mesh(new T.BoxGeometry(0.36, 0.01, 0.95), padM); pad.position.set(0, 0.096, 0.05); pl.add(pad);
+    const pad = new T.Mesh(new T.BoxGeometry(0.36, 0.01, 0.95), padM); pad.position.set(0, 0.096, 0.05); pl.add(pad); B.matListon = padM; padM.userData.skin = true;   // skin « liston » = pad de pont
     const sangleM = new T.MeshStandardMaterial({ color: CP.sangle, roughness: 0.8 });
     for (const z of [-0.15, 0.3]) { const st = new T.Mesh(new T.TorusGeometry(0.07, 0.016, 6, 12, Math.PI), sangleM); st.position.set(0, 0.1, z); st.rotation.y = Math.PI / 2; pl.add(st); }
     // foil : mât de 1 m, fuselage, aile avant, stabilisateur
@@ -1966,7 +1969,7 @@
         const a = i * 11 + j, b = a + 11; pi.push(a, b, a + 1, a + 1, b, b + 1);
       }
       const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pp, 3)); pg.setIndex(pi); pg.computeVertexNormals();
-      const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0xeef0ee, roughness: 0.65, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck);
+      const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0xeef0ee, roughness: 0.65, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck); B.matPont = deck.material;   // pont teinté comme la coque (skins)
       const fond = new T.Mesh(new T.PlaneGeometry(D.larg * 1.3, zc1 - zc0), gris); fond.rotation.x = -Math.PI / 2; fond.position.set(0, 0.3, (zc0 + zc1) / 2); pl.add(fond);
       const qu = new T.Mesh(new T.BoxGeometry(0.05, 1.3, 0.55), noirM); qu.position.set(0, -0.9, -0.3); pl.add(qu);
       const bulbe = new T.Mesh(new T.SphereGeometry(0.16, 12, 8), noirM); bulbe.scale.set(1, 0.8, 4); bulbe.position.set(0, -1.55, -0.2); pl.add(bulbe);
@@ -1994,7 +1997,7 @@
         const a = i * 9 + j, b = a + 9; pi.push(a, b, a + 1, a + 1, b, b + 1);
       }
       const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pp, 3)); pg.setIndex(pi); pg.computeVertexNormals();
-      const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0xf0f2f0, roughness: 0.6, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck);
+      const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0xf0f2f0, roughness: 0.6, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck); B.matPont = deck.material;   // pont teinté comme la coque (skins)
       const der = new T.Mesh(new T.BoxGeometry(0.03, 1.1, 0.42), new T.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.4 })); der.position.set(0, -0.45, -0.2); pl.add(der);
       const saf = new T.Mesh(new T.BoxGeometry(0.025, 0.95, 0.26), new T.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.4 })); saf.position.set(0, -0.2, Lc / 2 + 0.08); pl.add(saf); B.saf = saf;
       const stick = new T.Mesh(unitCyl(0.016), metal); lien(stick, new T.Vector3(0, 0.42, Lc / 2), new T.Vector3(0, 0.45, Lc / 2 - 1.1)); pl.add(stick);
@@ -2036,10 +2039,11 @@
     B.yH = yH;
     // équipage : barreur (gilet du joueur) et équipier ; trapèzes
     const fB = {}, fE = {};
-    riderFoil(fB, pl, o); riderFoil(fE, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }));
+    riderFoil(fB, pl, o); riderFoil(fE, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }), fB);
+    B.matCasq = fB.matCasq; B.matLun = fB.matLun;
     B.M = fB.M; B.matGilet = fB.matGilet; B.ME = fE.M; B.matGilet2 = fE.matGilet;
     B.autres = [];   // quillards : équipiers en plus (régleur, N1, N2)
-    for (let k = 2; k < (D.places || []).length; k++) { const f = {}; riderFoil(f, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet })); B.autres.push(f.M); f.matGilet.color = B.matGilet2.color; }
+    for (let k = 2; k < (D.places || []).length; k++) { const f = {}; riderFoil(f, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }), fB); B.autres.push(f.M); f.matGilet.color = B.matGilet2.color; }
     const trapM = new T.MeshStandardMaterial({ color: 0x8d969b, roughness: 0.4 });
     B.trap = [0, 1].map(() => { const m = new T.Mesh(unitCyl(0.004), trapM); pl.add(m); return m; });
     if (o.fantome) root.traverse(q => {
@@ -2809,7 +2813,8 @@
     const fini = (m, f) => { if (!m) return; const u = m.userData; if (!u.def) u.def = { c: m.color.getHex(), m: m.metalness, r: m.roughness };
       if (f) { m.color.set(f.c).convertSRGBToLinear(); m.metalness = Math.min(f.m, 0.45); m.roughness = f.r; }   /* pas de carte d'environnement : un vrai métal serait noir */ else { m.color.setHex(u.def.c); m.metalness = u.def.m; m.roughness = u.def.r; } };
     fini(B.matCoque, v.coque); fini(B.matListon, v.liston);
-    if (B.matPont) B.matPont.color.set(v.coque ? v.coque.c : "#ffffff").convertSRGBToLinear().lerp(tmpC.set("#ffffff"), 0.25);   // le pont est du même gelcoat que la coque fini(B.matCasq, v.casquette); fini(B.matLun, v.lunettes);
+    if (B.matPont) B.matPont.color.set(v.coque ? v.coque.c : "#ffffff").convertSRGBToLinear().lerp(tmpC.set("#ffffff"), 0.25);   // le pont est du même gelcoat que la coque
+    fini(B.matCasq, v.casquette); fini(B.matLun, v.lunettes);   // v1.59 : ces deux-là étaient avalés par le commentaire au-dessus
     if (B.voile && B.voile.material && B.voile.material.color) B.voile.material.color.set(v.voile || "#ffffff").convertSRGBToLinear();
     B.skin = ids || "";
   }

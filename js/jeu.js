@@ -116,7 +116,9 @@
       e.I = ILCA.ia.creer(s, a.niveau != null ? a.niveau : niv, j.rnd);
       if (a.niveau == null) a.niveau = e.I.niv;
       if (j.C) { e.P = ILCA.course.inscrire(j.C, a.id, a.nom); s.fiche = e.P; }
-      e.V = R.ajouterBateau(Object.assign({ serie, numero: a.numero, nation: a.nation, gilet: a.gilet, id: i + 1 }, ST.drapeau(a.nation)));
+      // bots : un sur trois a des skins (coque, liston, casquette, surtout communs)
+      let sk = ""; if (ILCA.skins && j.rnd() < 0.35) { const Ls = ILCA.skins.liste.filter(x => ["coque", "liston", "casquette", "voile"].includes(x.cat) && (x.rar === "c" || x.rar === "r" || (x.rar === "e" && j.rnd() < 0.3))); sk = [0, 1].map(() => Ls[Math.floor(j.rnd() * Ls.length)].id).join(","); }
+      e.V = R.ajouterBateau(Object.assign({ serie, numero: a.numero, nation: a.nation, gilet: a.gilet, skin: sk, id: i + 1 }, ST.drapeau(a.nation)));
       j.flotte.push(e);
     });
     j.adversaires = ids;
@@ -126,7 +128,7 @@
       const s = S.nouveauBateau({ serie, x: f.place.x, z: f.place.z, cap: f.place.cap, v: 1.5 }); s.id = f.id; s.rappelMax = 1;
       const e = { s, id: f.id, nom: f.pseudo, numero: f.numero, nation: f.nation, gilet: f.gilet, distant: true, bot: f.bot, equipe: f.equipe };
       if (j.C) { e.P = ILCA.course.inscrire(j.C, f.id, f.pseudo); s.fiche = e.P; }
-      e.V = R.ajouterBateau(Object.assign({ serie, numero: f.numero, nation: f.nation, gilet: f.gilet, gilet2: f.gilet2, id: i + 1 }, ST.drapeau(f.nation)));
+      e.V = R.ajouterBateau(Object.assign({ serie, numero: f.numero, nation: f.nation, gilet: f.gilet, gilet2: f.gilet2, skin: f.skin, id: i + 1 }, ST.drapeau(f.nation)));
       j.flotte.push(e);
     });
     if (net && net.equipes) {   // team race en multi
@@ -1280,6 +1282,7 @@
     { const N = ILCA.reseau; j.eloMoi = m.elo && N && m.elo[N.id] || null;   // Elo (serveur) et copains croisés
       const Pa = ILCA.partie; if (m.flotte && Pa && Pa.ajouterCopains) Pa.ajouterCopains(m.flotte.filter(f => !f.bot && f.pseudo).map(f => f.pseudo)); }
     const r = pts.moi || {};
+    if (!j.jury) gagnerBoite();
     if (!j.jury) ST.ajouterHisto({ d: Date.now(), mode: "multi", lieu: j.cfg.lieu, place: r.place, code: r.code, n: C.flotte.length, t: j.moi.P && j.moi.P.arriveeT });
     // régate en plusieurs manches : classement général envoyé par le serveur
     if (m.general) { j.general = m.general.map(l => Object.assign({}, l, { id: j.idLocal(l.id) })); j.serieM = Array.from({ length: m.nM }); }
@@ -1292,6 +1295,7 @@
     }
     podiumPuis(j);
   }
+  function gagnerBoite() { const K = ST.skins; K.boites = (K.boites || 0) + 1; ST.sauverSkins(); }
   function finDeCourse() {
     const j = J; if (j.fini) return; j.fini = true; j.accel = 1;
     const C = j.C;
@@ -1299,6 +1303,7 @@
     majJury();
     const pts = ILCA.course.points(C);
     j.resultat = pts;
+    if (!j.mode.startsWith("entr")) gagnerBoite();   // une boîte de skin à chaque manche
     const P = j.moi.P, r = pts.moi;
     if (j.mode === "chrono" && P.statut === "arrive" && !P.dsq) {
       const rec = ST.record(j.cle);

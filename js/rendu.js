@@ -1263,7 +1263,7 @@
     B.root.updateMatrixWorld(true);
     // matières identiques (souvent recréées pièce par pièce) : même lot ; la matière du gilet (changée plus tard) reste à part
     const uid = x => x ? x.uuid : "", c = x => x ? x.getHex() : "";
-    const sigMat = m => m === B.matGilet ? m.uuid : [m.type, c(m.color), c(m.emissive), m.roughness, m.metalness, m.clearcoat, m.clearcoatRoughness, uid(m.map), uid(m.normalMap), uid(m.roughnessMap), uid(m.alphaMap),
+    const sigMat = m => m === B.matGilet || m.userData.skin ? m.uuid : [m.type, c(m.color), c(m.emissive), m.roughness, m.metalness, m.clearcoat, m.clearcoatRoughness, uid(m.map), uid(m.normalMap), uid(m.roughnessMap), uid(m.alphaMap),
       m.transparent, m.opacity, m.side, m.flatShading, m.depthWrite, m.vertexColors, m.envMapIntensity, m.polygonOffset, m.alphaTest].join(";");
     const lots = new Map(), ws = new T.Vector3();
     B.root.traverse(q => {
@@ -1518,6 +1518,8 @@
     // bout de réglage que le marin tire (cunningham, hale-bas, bordure) pendant l'animation
     B.tire = new T.Mesh(unitCyl(0.005), cordeR); B.tire.visible = false; root.add(B.tire);
     B.M = M; B.matGilet = gilet;
+    B.matCoque = blanc; B.matListon = listonM; B.matCasq = casqM; B.matLun = lun.material; B.matPont = antiderap;   // skins (data/skins.js)
+    for (const m of [blanc, listonM, casqM, lun.material, antiderap]) m.userData.skin = true;
     fusionnerStatiques(B);   // optimisation : pièces fixes de même matière fusionnées (beaucoup moins d'appels de dessin)
     if (o.fantome) root.traverse(q => {
       if (!q.isMesh) return;
@@ -1557,7 +1559,7 @@
     const root = new T.Group(); root.rotation.order = "YXZ";
     const B = { root, bobY: 0, pitchS: 0, o, planche: true, rollW: 0 };
     const pl = new T.Group(); root.add(pl); B.pl = pl;   // la planche monte sur son foil (pl.position.y)
-    const blanc = new T.MeshPhysicalMaterial({ color: CP.coque, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 });
+    const blanc = new T.MeshPhysicalMaterial({ color: CP.coque, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 }); blanc.userData.skin = true;
     const padM = new T.MeshStandardMaterial({ color: CP.pad, roughness: 0.85 });
     const carb = new T.MeshStandardMaterial({ color: CP.foil, roughness: 0.35, metalness: 0.2 });
     const matM = new T.MeshStandardMaterial({ color: CP.mat, roughness: 0.4 });
@@ -1608,6 +1610,7 @@
       q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
     });
     scene.add(root);
+    B.matCoque = blanc;
     return B;
   }
   // véliplanchiste / kitefoileur : torse (gilet, tête, casque) + membres posés à chaque image
@@ -1758,7 +1761,7 @@
     const root = new T.Group(); root.rotation.order = "YXZ";
     const B = { root, bobY: 0, pitchS: 0, o, planche: true, kite: true, rollW: 0, texFn: texKite };
     const pl = new T.Group(); root.add(pl); B.pl = pl;
-    const blanc = new T.MeshPhysicalMaterial({ color: CP.coque, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 });
+    const blanc = new T.MeshPhysicalMaterial({ color: CP.coque, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 }); blanc.userData.skin = true;
     const padM = new T.MeshStandardMaterial({ color: CP.pad, roughness: 0.85 });
     const carb = new T.MeshStandardMaterial({ color: CP.foil, roughness: 0.35, metalness: 0.2 });
     // planche courte (1,30 × 0,45), pads et straps
@@ -1805,6 +1808,7 @@
       q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
     });
     scene.add(root);
+    B.matCoque = blanc;
     return B;
   }
   const _kb = { x: new T.Vector3(), y: new T.Vector3(), z: new T.Vector3(), up: new T.Vector3(0, 1, 0) };
@@ -1915,7 +1919,7 @@
     const root = new T.Group(); root.rotation.order = "YXZ";
     const B = { root, bobY: 0, pitchS: 0, o, double: cle, D, rollW: 0, texFn: oo => texVoileDouble(oo, cle) };
     const pl = new T.Group(); root.add(pl); B.pl = pl;
-    const blanc = new T.MeshPhysicalMaterial({ color: 0xf5f6f3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, side: T.DoubleSide });
+    const blanc = new T.MeshPhysicalMaterial({ color: 0xf5f6f3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, side: T.DoubleSide }); blanc.userData.skin = true;
     const gris = new T.MeshStandardMaterial({ color: 0xd9dedf, roughness: 0.7 });
     const noirM = new T.MeshStandardMaterial({ color: 0x15191c, roughness: 0.5 });
     const metal = new T.MeshStandardMaterial({ color: 0xd3d8dc, metalness: 0.6, roughness: 0.32 });
@@ -2017,6 +2021,7 @@
       q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
     });
     scene.add(root);
+    B.matCoque = blanc;
     return B;
   }
   function majDouble(B, s, t, dt, loin) {
@@ -2762,7 +2767,19 @@
   };
   // Flotte : bateaux supplémentaires (IA, fantômes, replay)
   // modèle selon la série : planche iQFoil ou ILCA
-  const construireModele = (scene, o) => { const V = o && DOUBLES[o.serie] ? construireDouble(scene, o, o.serie) : (o && o.serie === "iQFoil" ? construirePlanche : o && o.serie === "Formula Kite" ? construireKite : construireBateau)(scene, o || {}); feuxBateau(V, o && o.serie); return V; };
+  const construireModele = (scene, o) => { const V = o && DOUBLES[o.serie] ? construireDouble(scene, o, o.serie) : (o && o.serie === "iQFoil" ? construirePlanche : o && o.serie === "Formula Kite" ? construireKite : construireBateau)(scene, o || {}); feuxBateau(V, o && o.serie); if (o && o.skin) appliquerSkin(V, o.skin); return V; };
+  // Skins (data/skins.js) : coque, liston, voile, casquette, lunettes ; sans skin = matières d'origine
+  function appliquerSkin(B, ids) {
+    if (!B || !ILCA.skins) return;
+    const v = ILCA.skins.visuel(ids);
+    const fini = (m, f) => { if (!m) return; const u = m.userData; if (!u.def) u.def = { c: m.color.getHex(), m: m.metalness, r: m.roughness };
+      if (f) { m.color.set(f.c).convertSRGBToLinear(); m.metalness = Math.min(f.m, 0.45); m.roughness = f.r; }   /* pas de carte d'environnement : un vrai métal serait noir */ else { m.color.setHex(u.def.c); m.metalness = u.def.m; m.roughness = u.def.r; } };
+    fini(B.matCoque, v.coque); fini(B.matListon, v.liston);
+    if (B.matPont) B.matPont.color.set(v.coque ? v.coque.c : "#ffffff").convertSRGBToLinear().lerp(tmpC.set("#ffffff"), 0.25);   // le pont est du même gelcoat que la coque fini(B.matCasq, v.casquette); fini(B.matLun, v.lunettes);
+    if (B.voile && B.voile.material && B.voile.material.color) B.voile.material.color.set(v.voile || "#ffffff").convertSRGBToLinear();
+    B.skin = ids || "";
+  }
+  R.appliquerSkin = appliquerSkin;
   R.ajouterBateau = function (o) {
     const V = construireModele(R.scene, o || {});
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)
@@ -2806,6 +2823,7 @@
     R.bateau.o = Object.assign(R.bateau.o || {}, o);
     if (o.gilet != null && R.bateau.matGilet) R.bateau.matGilet.color.set(o.gilet);
     if (o.gilet2 != null && R.bateau.matGilet2) R.bateau.matGilet2.color.set(o.gilet2);
+    if (o.skin != null && R.bateau.skin !== o.skin) appliquerSkin(R.bateau, o.skin);
   };
 
   // =================================================================

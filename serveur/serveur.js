@@ -141,7 +141,7 @@ function lancer(s) {
     p.bateaux.set(id, b); p.flotte.push(Object.assign({ id, bot, place: pl }, meta));
   };
   const CE = ILCA.couleursEquipes || { A: { gilet: "#1d58b0" }, B: { gilet: "#d8342b" } };
-  coureurs.forEach((m, i) => ajouter(m.id, Object.assign({ pseudo: m.pseudo + (duoNoms[m.id] ? " / " + duoNoms[m.id].pseudo2 : ""), numero: m.numero, nation: m.nation, gilet: m.equipe ? CE[m.equipe].gilet : m.gilet }, m.equipe ? { equipe: m.equipe } : {}, duoNoms[m.id] ? { equipage: true, gilet2: duoNoms[m.id].gilet2, nEquipiers: duoNoms[m.id].nEq } : {}), false, i));
+  coureurs.forEach((m, i) => ajouter(m.id, Object.assign({ pseudo: m.pseudo + (duoNoms[m.id] ? " / " + duoNoms[m.id].pseudo2 : ""), numero: m.numero, nation: m.nation, gilet: m.equipe ? CE[m.equipe].gilet : m.gilet, skin: m.skin || "" }, m.equipe ? { equipe: m.equipe } : {}, duoNoms[m.id] ? { equipage: true, gilet2: duoNoms[m.id].gilet2, nEquipiers: duoNoms[m.id].nEq } : {}), false, i));
   // les bots gardent leur nom et leur numéro d'une manche à l'autre d'une même régate
   const metasBots = (s.serie && s.serie.bots) || [];
   for (let k = 0; k < nBots; k++) {
@@ -683,6 +683,7 @@ wss.on("connection", ws => {
       m.numero = String(msg.numero || "1").replace(/\D/g, "").slice(0, 6) || "1";
       m.nation = String(msg.nation || "FRA").replace(/[^A-Z]/g, "").slice(0, 3) || "FRA";
       m.gilet = typeof msg.gilet === "string" ? msg.gilet.slice(0, 9) : "#2E6BD6";
+      m.skin = typeof msg.skin === "string" ? msg.skin.replace(/[^a-z0-9,-]/g, "").slice(0, 120) : "";   // skins des boîtes (data/skins.js)
       envoyer(m, { t: "bienvenue", id: m.id, jeton: m.jeton });
       if (m.salon) { diffuser(m.salon, infoSalon(m.salon)); if (m.salon.partie) envoyerDepart(m.salon, m); }
       return;

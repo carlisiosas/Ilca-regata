@@ -43,7 +43,11 @@
     })(),
     sauver() { ecrire("ilca-profil", S.profil); ecrire("ilca-options", S.options); ecrire("ilca-course", S.course); },
     drapeau(code) { const n = NATIONS[code] || NATIONS.FRA; return { drapeau: n.c, drapeauHoriz: !!n.h }; },
-    visuelJoueur() { const p = S.profil; return Object.assign({ numero: p.numero, nation: p.nation, gilet: p.gilet, id: 0 }, S.drapeau(p.nation)); },
+    visuelJoueur() { const p = S.profil; return Object.assign({ numero: p.numero, nation: p.nation, gilet: p.gilet, skin: S.skinIds(), id: 0 }, S.drapeau(p.nation)); },
+    // Skins gagnés dans les boîtes (data/skins.js) : gardés sur l'appareil. equip = { catégorie: id }
+    skins: Object.assign({ owned: [], equip: {}, boites: 0 }, lire("ilca-skins", {})),
+    sauverSkins() { ecrire("ilca-skins", S.skins); },
+    skinIds() { return Object.values(S.skins.equip || {}).filter(Boolean).join(","); },
 
     // Records et fantômes, par parcours (clé = lieu, parcours, tours, longueur, série)
     cleParcours(c) { return [c.lieu, c.journee || "", c.parcours, c.tours, c.longueur, c.serie || S.profil.serie].join("|"); },

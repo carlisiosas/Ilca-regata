@@ -237,6 +237,25 @@ body.replay #hud .jeu,body.replay #carte,body.replay #info{display:none!importan
 .card{background:var(--glass2);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:0 20px 60px var(--shadow),inset 0 0 0 .5px var(--line);
  border-radius:24px;padding:18px 22px 20px;width:min(100%,820px);max-height:100%;overflow:auto;touch-action:pan-y;user-select:text;-webkit-user-select:text;
  animation:monte .5s var(--spring)}
+/* boîtes de skins */
+#m_boite{z-index:8}
+.boiteC{width:min(100%,380px);text-align:center}
+#boiteScene{height:190px;display:flex;align-items:center;justify-content:center;position:relative}
+#boite{width:118px;height:100px;border-radius:16px;background:linear-gradient(160deg,#3a4250,#1d222a);position:relative;box-shadow:0 14px 34px var(--shadow),inset 0 0 0 1px rgba(255,255,255,.12)}
+#boite i{position:absolute;left:50%;top:0;bottom:0;width:18px;margin-left:-9px;background:var(--accent)}
+#boite b{position:absolute;left:-6px;right:-6px;top:-10px;height:30px;border-radius:10px;background:linear-gradient(160deg,#4a5363,#262c36);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+#boite.secoue{animation:secoue .9s ease-in-out}
+#boite.ouvre b{transition:transform .5s var(--spring),opacity .5s;transform:translateY(-60px) rotate(-18deg);opacity:0}
+#boite.ouvre{transition:opacity .4s .25s;opacity:0}
+@keyframes secoue{0%,100%{transform:none}15%{transform:rotate(-7deg)}30%{transform:rotate(7deg)}45%{transform:rotate(-9deg) scale(1.04)}60%{transform:rotate(9deg) scale(1.06)}75%{transform:rotate(-5deg) scale(1.08)}}
+#boiteObj{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;animation:monte .5s var(--spring)}
+#boiteObj .pastille{width:74px;height:74px;border-radius:50%;box-shadow:0 0 0 4px var(--rar,#888),0 0 34px var(--rar,#888);margin-bottom:8px}
+#boiteObj strong{font-size:20px}#boiteObj em{font-style:normal;font-weight:600;color:var(--rar,#888);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+#collection .cat{display:grid;grid-template-columns:6.2em 1fr;gap:6px;align-items:center;margin:4px 0;font-size:13px}
+#collection .sw{display:flex;flex-wrap:wrap;gap:5px}
+#collection .sw button{width:24px;height:24px;min-height:24px;padding:0;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line),0 0 0 2px var(--rar,transparent)}
+#collection .sw button.on{outline:2px solid var(--accent);outline-offset:2px}
+#collection .sw button:disabled{opacity:.18}
 @keyframes monte{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
 .card h1{font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:0 0 10px;display:flex;align-items:center;gap:10px}
 .card h1 .sp{flex:1}
@@ -543,7 +562,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.47</small></h1>
+      <h1>Régate ILCA<small>v1.48</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -625,6 +644,8 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <h2 data-t="Mon compte">Mon compte</h2>
       <p class="small" id="profCompte"></p>
       <p class="small" data-t="Les fantômes et les championnats sont gardés sur cet appareil. L'Elo et les records du contre-la-montre sont en ligne.">Les fantômes et les championnats sont gardés sur cet appareil. L'Elo et les records du contre-la-montre sont en ligne.</p>
+      <h2><span data-t="Collection">Collection</span> <small id="colCompte"></small></h2>
+      <div id="collection"></div>
       <h2 data-t="Classement des copains">Classement des copains</h2>
       <div id="profClassement"></div>
       <h2 data-t="Dernières courses">Dernières courses</h2>
@@ -697,11 +718,17 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
 </div></div>
 
+<div class="ov" id="m_boite" hidden><div class="card boiteC">
+  <div id="boiteScene"><div id="boite"><i></i><b></b></div><div id="boiteObj" hidden><span class="pastille"></span><small id="boiteCat"></small><strong id="boiteNom"></strong><em id="boiteRar"></em><p class="small" id="boiteTxt"></p></div></div>
+  <div class="row"><button class="go" id="bBoiteOuvrir" data-t="Ouvrir">Ouvrir</button><button id="bBoiteEquiper" data-t="Équiper" hidden>Équiper</button><button id="bBoiteFermer" data-t="Fermer">Fermer</button></div>
+</div></div>
+
 <div class="ov" id="m_res" hidden><div class="card">
   <h1><span id="resTitre">Résultats</span></h1>
   <div id="resCorps"></div>
   <div class="row">
     <button class="go" id="bResSuite" data-t="Relancer">Relancer</button>
+    <button id="bResBoite" hidden></button>
     <button id="bResReplay" data-t="Replay" hidden>Replay</button>
     <button id="bResLibre" data-t="Continuer à naviguer">Continuer à naviguer</button>
     <button id="bResMenu" data-t="Quitter">Quitter</button>
@@ -765,6 +792,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="data/semirigide.js"></script>
 <script src="data/sono.js"></script>
 <script src="data/commentateur.js"></script>
+<script src="data/skins.js"></script>
 <script src="data/reseau.js"></script>
 <script src="data/relief-garda.js"></script>
 <script src="data/relief-le-havre.js"></script>

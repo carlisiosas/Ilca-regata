@@ -62,6 +62,9 @@
     nuit:      { nom: "Nuit",             nomEn: "Night",     heure: 22.5 }   // course de nuit à la pleine lune (Charles 20/12)
   };
 
+  // Raretés des skins (boîtes) : c commun, r rare, e épique, l légendaire, d de série
+  ILCA.couleursRarete = { d: "#8E8E93", c: "#AEB4BA", r: "#2F7BF6", e: "#A350F0", l: "#F2A60C" };
+
   // ---------- Course de nuit (pleine lune) ----------
   // debut → plein : heures entre lesquelles on passe du crépuscule à la nuit noire.
   // teinte : multiplie le ciel et la mer (plus c'est bas, plus il fait sombre). cielH / cielZ : couleurs du ciel AVANT la teinte.

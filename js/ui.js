@@ -369,6 +369,85 @@
     else if (!$("m_options").hidden) $("bOptionsOk").click();
   }
 
+  // ---------------- Boîtes de skins (data/skins.js) : une boîte par manche, gratuit ----------------
+  const SK = () => ILCA.skins, en = () => ST.profil.langue === "en";
+  const nomSkin = x => en() ? x.nomEn : x.nom, nomCat = c => SK().nomsCats[c][en() ? 1 : 0], nomRar = r => SK().nomsRar[r][en() ? 1 : 0];
+  const couleurSkin = x => typeof x.v === "string" ? x.v : x.v.c;
+  function tirerSkin() {
+    const K = SK(), owned = new Set(ST.skins.owned), tir = K.tirage;
+    let x = null;
+    for (let essai = 0; essai < 4; essai++) {
+      let u = Math.random() * 100, rar = "c"; for (const k of ["l", "e", "r", "c"]) { if (u < tir[k]) { rar = k; break; } u -= tir[k]; }
+      const L = K.liste.filter(s => s.rar === rar); x = L[Math.floor(Math.random() * L.length)];
+      if (!owned.has(x.id) || Math.random() > K.rejouerSiDouble) break;
+    }
+    const nouveau = !owned.has(x.id); if (nouveau) ST.skins.owned.push(x.id);
+    ST.skins.boites = Math.max(0, (ST.skins.boites || 0) - 1); ST.sauverSkins();
+    return { x, nouveau };
+  }
+  function equiperSkin(x) {
+    if (x.cat === "gilet") { ST.profil.gilet = x.v; ST.sauver(); }
+    else { ST.skins.equip[x.cat] = x.rar === "d" ? null : x.id; ST.sauverSkins(); }
+    ILCA.rendu.setProfil(ST.visuelJoueur());
+  }
+  Pt.equiperSkin = equiperSkin;
+  function ouvrirBoite() {
+    if (!(ST.skins.boites > 0)) return;
+    const bx = $("boite"); bx.className = ""; bx.hidden = false; $("boiteObj").hidden = true;
+    $("bBoiteOuvrir").hidden = false; $("bBoiteOuvrir").disabled = false; $("bBoiteEquiper").hidden = true;
+    $("bBoiteOuvrir").textContent = T("Ouvrir") + (ST.skins.boites > 1 ? " (" + ST.skins.boites + ")" : "");
+    $("m_boite").hidden = false;
+  }
+  $("bBoiteOuvrir").onclick = () => {
+    if ($("boite").hidden) ouvrirBoite();   // boîte suivante
+    if (!(ST.skins.boites > 0)) return;
+    const bx = $("boite"); $("bBoiteOuvrir").disabled = true; $("bBoiteEquiper").hidden = true;
+    bx.className = "secoue";
+    setTimeout(() => {
+      const { x, nouveau } = tirerSkin(), CR = ILCA.couleursRarete || {};
+      bx.className = "ouvre"; if (navigator.vibrate) try { navigator.vibrate(x.rar === "l" ? [60, 40, 120] : 40); } catch (e) {}
+      setTimeout(() => {
+        bx.hidden = true; const o = $("boiteObj"); o.hidden = false; o.style.setProperty("--rar", CR[x.rar] || "#888");
+        o.querySelector(".pastille").style.background = couleurSkin(x);
+        $("boiteCat").textContent = nomCat(x.cat); $("boiteNom").textContent = nomSkin(x); $("boiteRar").textContent = nomRar(x.rar);
+        $("boiteTxt").textContent = nouveau ? T("Nouveau dans ta collection") + " (" + ST.skins.owned.length + " / " + (SK().liste.length - 5) + ")" : T("Déjà dans ta collection");
+        $("bBoiteEquiper").hidden = false; $("bBoiteEquiper").onclick = () => { equiperSkin(x); $("bBoiteEquiper").hidden = true; Pt.toast(T("Équipé") + " : " + nomSkin(x)); };
+        $("bBoiteOuvrir").disabled = false; $("bBoiteOuvrir").hidden = !(ST.skins.boites > 0);
+        $("bBoiteOuvrir").textContent = T("Boîte suivante") + " (" + ST.skins.boites + ")";
+        majBoutonBoite(); if (!$("m_profil").hidden) collection();
+      }, 450);
+    }, 900);
+  };
+  $("bBoiteFermer").onclick = () => { $("m_boite").hidden = true; majBoutonBoite(); };
+  function majBoutonBoite() {
+    const n = ST.skins.boites || 0, b = $("bResBoite");
+    if (b) { b.hidden = !n; b.textContent = T("Ouvrir la boîte") + (n > 1 ? " (" + n + ")" : ""); b.classList.toggle("boiteDispo", n > 0); }
+    const bp = $("bColBoite"); if (bp) { bp.hidden = !n; bp.textContent = T("Ouvrir une boîte") + " (" + n + ")"; }
+  }
+  $("bResBoite").onclick = ouvrirBoite;
+  // collection dans le profil : pastilles par catégorie, celles qu'on a sont cliquables (équiper)
+  function collection() {
+    const K = SK(), el = $("collection"); if (!K || !el) return;
+    const owned = new Set(ST.skins.owned), CR = ILCA.couleursRarete || {};
+    $("colCompte").textContent = owned.size + " / " + (K.liste.length - 5);
+    el.innerHTML = "";
+    const bp = document.createElement("button"); bp.id = "bColBoite"; bp.className = "go"; bp.onclick = ouvrirBoite; el.appendChild(bp);
+    for (const c of K.cats) {
+      const d = document.createElement("div"); d.className = "cat"; d.innerHTML = "<span></span><div class='sw'></div>"; d.firstChild.textContent = nomCat(c);
+      const eq = c === "gilet" ? null : (ST.skins.equip[c] || K.liste.find(x => x.cat === c && x.rar === "d").id);
+      for (const x of K.liste.filter(x => x.cat === c)) {
+        const b = document.createElement("button"), a = x.rar === "d" || owned.has(x.id);
+        b.style.background = a ? couleurSkin(x) : "var(--line)"; b.style.setProperty("--rar", a ? CR[x.rar] : "transparent");
+        b.title = a ? nomSkin(x) + " · " + nomRar(x.rar) : nomRar(x.rar); b.disabled = !a;
+        b.classList.toggle("on", c === "gilet" ? String(ST.profil.gilet).toLowerCase() === x.v.toLowerCase() : eq === x.id);
+        b.onclick = () => { equiperSkin(x); collection(); };
+        d.lastChild.appendChild(b);
+      }
+      el.appendChild(d);
+    }
+    majBoutonBoite();
+  }
+
   // ---------------- Classement Elo des copains (multi) ----------------
   // Les copains = les joueurs croisés en salon (gardés sur l'appareil). Notifications dans le jeu seulement (pas de push) :
   // à l'ouverture, un copain qui est passé devant toi depuis la dernière fois → message.
@@ -457,7 +536,7 @@
     $("f_poids").oninput = e => { $("o_poids").textContent = e.target.value + " kg"; };
     $("profCompte").innerHTML = p.compte ? T("Ton code secret") + " : <b class='code'>" + p.compte.code + "</b> · " + T("avec ton pseudo, il te permet de retrouver ton profil sur un autre appareil.") : T("Profil invité : il reste sur cet appareil.");
     const h = ST.historique.slice(0, 12);
-    classementCopains(true);
+    classementCopains(true); collection();
     $("histo").innerHTML = h.length ? "<table class='tl'>" + h.map(r => `<tr><td>${new Date(r.d).toLocaleDateString()}</td><td>${T(TITRES[r.mode] || r.mode)}</td><td>${(ILCA.lieux[r.lieu] || {}).nom || r.lieu}</td><td>${r.code || (r.place + " / " + r.n)}</td></tr>`).join("") + "</table>" : "<p class='small'>" + T("Aucune course pour l'instant.") + "</p>";
     montrer("m_profil");
   }
@@ -577,6 +656,7 @@
     else if (j.flotte.length > 1) h += `<p class="small">${T("Pas de réclamation.")}</p>`;
     $("resCorps").innerHTML = h;
     if (j.mode === "chrono") recordsEnLigne(j);
+    majBoutonBoite();
     const champFini = j.mode === "champ" && ST.champ && ST.champ.manches.length >= ST.champ.nb;
     const Nr = ILCA.reseau, chef = j.multi && Nr.salon && Nr.salon.prive && Nr.salon.createur === Nr.id;
     $("bResSuite").textContent = T(j.mode === "champ" ? (champFini ? "Classement final" : "Classement et manche suivante") : j.multi && !chef ? "Retour au salon" : "Relancer");

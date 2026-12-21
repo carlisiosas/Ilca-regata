@@ -1603,7 +1603,7 @@
       const st = new T.Mesh(new T.TorusGeometry(0.075, 0.018, 6, 12, Math.PI), sangleM); st.position.set(sx, 0.16, z); st.rotation.y = Math.PI / 2; pl.add(st);
     }
     // foil : mât sous la planche, fuselage, aile avant, stabilisateur
-    const zF = 0.55, hM = 0.95;
+    const zF = 0.55, hM = (ILCA.iqfoil && ILCA.iqfoil.mat) || 1.15;   // mât rallongé (Charles) : l'aile garde de la marge sous les vagues
     const mf = new T.Mesh(new T.BoxGeometry(0.018, hM, 0.13), carb); mf.position.set(0, 0.03 - hM / 2, zF); mf.castShadow = true; pl.add(mf);
     const fus = new T.Mesh(new T.CylinderGeometry(0.022, 0.016, 1.05, 8), carb); fus.rotation.x = Math.PI / 2; fus.position.set(0, 0.03 - hM, zF - 0.15); pl.add(fus);
     const aileG = new T.Shape(); aileG.moveTo(-0.42, 0); aileG.quadraticCurveTo(-0.2, -0.14, 0, -0.16); aileG.quadraticCurveTo(0.2, -0.14, 0.42, 0); aileG.quadraticCurveTo(0, 0.04, -0.42, 0);
@@ -1701,14 +1701,15 @@
     const vol = S.clamp(s.vol != null ? s.vol : (s.v > 6 && !s.chavire ? 1 : 0), 0, 1), lisse = vol * vol * (3 - 2 * vol);
     B.vol = vol;
     // en vol, le foil lisse les vagues (la planche suit la houle de loin, pas le clapot)
-    B.bobY += ((yAv + yAr) / 2 - B.bobY) * Math.min(1, dt * (12 - 10 * lisse));
-    B.pitchS += ((1 - lisse) * Math.atan2(yAv - yAr, 2.0) + lisse * 0.035 - B.pitchS) * Math.min(1, dt * 8);
+    // en vol, la planche suit parfaitement les vagues (Charles) : elle monte et descend avec l'eau, l'assiette épouse la pente
+    B.bobY += ((yAv + yAr) / 2 - B.bobY) * Math.min(1, dt * 14);
+    B.pitchS += (Math.atan2(yAv - yAr, 2.0) * (1 - 0.25 * lisse) + lisse * 0.035 - B.pitchS) * Math.min(1, dt * 10);
     const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
     const rollC = ch ? 0 : side * 0.12 * lisse;   // en vol : gîte au vent
     B.rollW += (rollC - B.rollW) * Math.min(1, dt * 4);
     B.root.position.set(s.x, B.bobY - 0.06, s.z);
     B.root.rotation.set(B.pitchS, -s.cap, B.rollW);
-    B.pl.position.y = 0.72 * lisse;
+    B.pl.position.y = ((ILCA.iqfoil && ILCA.iqfoil.hauteurVol) || 0.72) * lisse;
     if (loin && (nImg + (B.o.id || 0)) % 4 !== 0 && B._ok) return;
     B._ok = true;
     // gréement : quête arrière, inclinaison au vent selon la puissance ; à l'eau quand on tombe
@@ -1800,12 +1801,13 @@
     const sangleM = new T.MeshStandardMaterial({ color: CP.sangle, roughness: 0.8 });
     for (const z of [-0.15, 0.3]) { const st = new T.Mesh(new T.TorusGeometry(0.07, 0.016, 6, 12, Math.PI), sangleM); st.position.set(0, 0.1, z); st.rotation.y = Math.PI / 2; pl.add(st); }
     // foil : mât de 1 m, fuselage, aile avant, stabilisateur
-    const zF = 0.05, hM = 1.0;
+    const zF = 0.05, hM = KF.mat || 1.15;
     const mf = new T.Mesh(new T.BoxGeometry(0.016, hM, 0.12), carb); mf.position.set(0, 0.04 - hM / 2, zF); mf.castShadow = true; pl.add(mf);
     const fus = new T.Mesh(new T.CylinderGeometry(0.018, 0.013, 0.9, 8), carb); fus.rotation.x = Math.PI / 2; fus.position.set(0, 0.04 - hM, zF - 0.05); pl.add(fus);
     const aileG = new T.Shape(); aileG.moveTo(-0.32, 0); aileG.quadraticCurveTo(-0.15, -0.12, 0, -0.13); aileG.quadraticCurveTo(0.15, -0.12, 0.32, 0); aileG.quadraticCurveTo(0, 0.03, -0.32, 0);
     const aile = new T.Mesh(new T.ExtrudeGeometry(aileG, { depth: 0.012, bevelEnabled: false }), carb); aile.rotation.x = -Math.PI / 2; aile.position.set(0, 0.04 - hM, zF - 0.45); pl.add(aile);
     const stab = new T.Mesh(new T.ExtrudeGeometry(aileG, { depth: 0.01, bevelEnabled: false }), carb); stab.scale.set(0.55, 0.6, 1); stab.rotation.x = -Math.PI / 2; stab.position.set(0, 0.04 - hM, zF + 0.38); pl.add(stab);
+    B.foil = [mf, fus, aile, stab];
     // aile : arc à caissons (géométrie fixe), placée dans la fenêtre de vent à chaque image
     const NS = 26, NC = 6, demi = KF.envergure / 2, phiM = 1.15, Ra = demi / Math.sin(phiM), pos = [], uv = [], idx = [];
     for (let i = 0; i <= NS; i++) {
@@ -1841,13 +1843,13 @@
     const yAv = surf(s.x + fx * 0.6, s.z + fz * 0.6, t), yAr = surf(s.x - fx * 0.6, s.z - fz * 0.6, t);
     const vol = S.clamp(s.vol != null ? s.vol : (s.v > 6 && !s.chavire ? 1 : 0), 0, 1), lisse = vol * vol * (3 - 2 * vol);
     B.vol = vol;
-    B.bobY += ((yAv + yAr) / 2 - B.bobY) * Math.min(1, dt * (12 - 10 * lisse));
-    B.pitchS += ((1 - lisse) * Math.atan2(yAv - yAr, 1.2) + lisse * 0.03 - B.pitchS) * Math.min(1, dt * 8);
+    B.bobY += ((yAv + yAr) / 2 - B.bobY) * Math.min(1, dt * 14);   // suit parfaitement les vagues, aussi en vol
+    B.pitchS += (Math.atan2(yAv - yAr, 1.2) * (1 - 0.25 * lisse) + lisse * 0.03 - B.pitchS) * Math.min(1, dt * 10);
     const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
     B.rollW += ((ch ? 0 : side * 0.1 * lisse) - B.rollW) * Math.min(1, dt * 4);
     B.root.position.set(s.x, B.bobY - 0.05, s.z);
     B.root.rotation.set(B.pitchS, -s.cap, B.rollW);
-    B.pl.position.y = 0.85 * lisse;
+    B.pl.position.y = ((ILCA.foils && ILCA.foils["Formula Kite"] || {}).hauteurVol || 0.85) * lisse;
     if (loin && (nImg + (B.o.id || 0)) % 4 !== 0 && B._ok) return;
     B._ok = true;
     const KF = B.KF, P = tmpV, tc = s.tChute != null && ch ? s.tChute : (ch ? 2 : 0);
@@ -2006,10 +2008,10 @@
       tramp.rotation.x = -Math.PI / 2; tramp.position.set(0, 0.47, 0.4); pl.add(tramp);
       for (const z of [D.mat, 1.6]) { const pt = new T.Mesh(new T.BoxGeometry(D.ecart * 2, 0.1, 0.12), carb); pt.position.set(0, 0.5, z); pl.add(pt); }
       const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(0.13, 0); sh.lineTo(0.13, -1.0); sh.quadraticCurveTo(0.13, -1.25, -0.55, -1.3); sh.lineTo(-0.55, -1.2); sh.quadraticCurveTo(0, -1.12, 0, -0.95); sh.lineTo(0, 0);
-      const gJ = new T.ExtrudeGeometry(sh, { depth: 0.025, bevelEnabled: false }); gJ.rotateY(Math.PI / 2);
+      const gJ = new T.ExtrudeGeometry(sh, { depth: 0.025, bevelEnabled: false }); gJ.scale(1, (((ILCA.foils || {})["Nacra 17"] || {}).mat || 1.35) / 1.1, 1); gJ.rotateY(Math.PI / 2);   // foils en J rallongés (Charles)
       for (const sx of [-1, 1]) {
         const j = new T.Mesh(gJ, carb); j.position.set(sx * D.ecart, 0.25, -0.35); j.scale.z = 1; j.rotation.y = sx < 0 ? 0 : Math.PI; j.castShadow = true; pl.add(j);
-        const r = new T.Mesh(new T.BoxGeometry(0.02, 1.0, 0.16), carb); r.position.set(sx * D.ecart, -0.2, Lc / 2 - 0.05); pl.add(r);
+        const hR = (((ILCA.foils || {})["Nacra 17"] || {}).mat || 1.35) + 0.25; const r = new T.Mesh(new T.BoxGeometry(0.02, hR, 0.16), carb); r.position.set(sx * D.ecart, 0.3 - hR / 2, Lc / 2 - 0.05); pl.add(r);
         const t = new T.Mesh(new T.BoxGeometry(0.6, 0.015, 0.11), carb); t.position.set(sx * D.ecart, -0.7, Lc / 2 - 0.05); pl.add(t);
       }
       B.saf = new T.Group(); pl.add(B.saf);
@@ -2053,15 +2055,15 @@
     const yAv = surf(s.x + fx * D.L * 0.4, s.z + fz * D.L * 0.4, t), yAr = surf(s.x - fx * D.L * 0.4, s.z - fz * D.L * 0.4, t);
     const lw = D.cata ? D.ecart : 0.7, yTr = surf(s.x + sx * lw, s.z + sz * lw, t), yBa = surf(s.x - sx * lw, s.z - sz * lw, t);
     const vol = D.cata ? S.clamp(s.vol != null ? s.vol : 0, 0, 1) : 0, lisse = vol * vol * (3 - 2 * vol);
-    B.bobY += (0.3 * (yAv + yAr) + 0.2 * (yTr + yBa) - B.bobY) * Math.min(1, dt * (14 - 11 * lisse));
-    B.pitchS += ((1 - lisse) * Math.atan2(yAv - yAr, D.L * 0.8) + lisse * 0.02 - B.pitchS) * Math.min(1, dt * 10);
-    B.rollW += ((1 - lisse) * Math.atan2(yTr - yBa, lw * 2) - B.rollW) * Math.min(1, dt * 8);
+    B.bobY += (0.3 * (yAv + yAr) + 0.2 * (yTr + yBa) - B.bobY) * Math.min(1, dt * 14);   // en vol aussi : suit les vagues (Charles)
+    B.pitchS += (Math.atan2(yAv - yAr, D.L * 0.8) * (1 - 0.25 * lisse) + lisse * 0.02 - B.pitchS) * Math.min(1, dt * 10);
+    B.rollW += (Math.atan2(yTr - yBa, lw * 2) * (1 - 0.4 * lisse) - B.rollW) * Math.min(1, dt * 8);
     const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
     // gîte : la physique du dériveur (470) ; le cata vole à plat (un peu de gîte au vent en vol) et chavire sur le flanc
     const th = D.cata ? (ch ? side * Math.min(1.4, (s.tChute || 2) * 0.9) : -side * 0.06 * lisse) : s.th * s.coteBome;
     B.root.position.set(s.x, B.bobY - 0.04 + (ch && D.cata ? Math.min(1.2, (s.tChute || 2)) * 0.6 : 0), s.z);
     B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005), -s.cap, -th + 0.6 * B.rollW);
-    B.pl.position.y = 0.95 * lisse;
+    B.pl.position.y = (D.cata ? ((ILCA.foils && ILCA.foils["Nacra 17"] || {}).hauteurVol || 0.95) : 0.95) * lisse;
     if (loin && (nImg + (B.o.id || 0)) % 4 !== 0 && B._ok) return;
     B._ok = true;
     const yP = B.yPont, zM = D.mat, hM = D.hMat;

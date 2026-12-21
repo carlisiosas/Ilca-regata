@@ -187,6 +187,7 @@ ILCA.physique = {
 // Formula Kite : mêmes règles de vol que l'iQFoil, avec ses valeurs (l'aile fait la puissance toute seule : « Pomper » = faire un « sine » avec l'aile)
 ILCA.foils = {
   "Formula Kite": {
+    mat: 1.2, hauteurVol: 0.75, aileAvant: 0.45, suiviVague: 0.06, margeAile: 0.04, sortieMax: 0.12,   // foil : mât (m), hauteur de vol de la planche (m), aile en avant du mât (m), suivi des vagues (s), l'aile décroche si elle sort de l'eau plus de sortieMax s
     decollageAuto: 7, ventMin: 5, envolParPompe: 0.35, envolBaisse: 0.15, envolAuto: 1.0, montee: 1.5, descente: 0.5,
     decroche: 8, chute: 6, empannageVolMin: 9, chuteEmpannage: 0.06, catapulteVent: 22, catapulteTaux: 0.004,
     twaMin: 36, twaMax: 170, twaDecMin: 42, twaDecMax: 165,
@@ -194,6 +195,7 @@ ILCA.foils = {
   },
   // Nacra 17 : vole au près et au portant dès ~9 nds ; « chute » = chavirage du cata (redressage à deux, plus long)
   "Nacra 17": {
+    mat: 1.35, hauteurVol: 0.9, aileAvant: 0.35, suiviVague: 0.08, margeAile: 0.04, sortieMax: 0.12,   // foils en J : longueur sous la coque (m), hauteur de vol (m)
     decollageAuto: 9, ventMin: 7, envolParPompe: 0.25, envolBaisse: 0.15, envolAuto: 2.0, montee: 2.0, descente: 0.6,
     decroche: 10, chute: 14, empannageVolMin: 11, chuteEmpannage: 0.04, catapulteVent: 19, catapulteTaux: 0.003,
     twaMin: 38, twaMax: 165, twaDecMin: 45, twaDecMax: 160
@@ -215,7 +217,15 @@ ILCA.iqfoil = {
   empannageVolMin: 12,     // nds de vent : au-dessus, un empannage chronométré reste en vol
   chuteEmpannage: 0.1,     // risque de chute à l'empannage dans la brise (≥ 16 nds), doublé sans le bouton
   catapulteVent: 20,       // nds : au-dessus, catapulte possible au portant en vol
-  catapulteTaux: 0.006     // par s, au portant en vol, × (vent - catapulteVent) / 5
+  catapulteTaux: 0.006,    // par s, au portant en vol, × (vent - catapulteVent) / 5
+  // Charles 21/12 : en vol la planche suit parfaitement les vagues ; si l'aile sort de l'eau, elle décroche et on tombe.
+  // Mât rallongé (95 → 115 cm) pour garder de la marge sous la surface.
+  mat: 1.15,               // m : longueur du mât de foil sous la planche
+  hauteurVol: 0.72,        // m : hauteur de la planche au-dessus de l'eau en plein vol
+  aileAvant: 0.5,          // m : l'aile avant est un peu devant le mât (elle sent la vague avant la planche)
+  suiviVague: 0.06,        // s : temps de réponse de la hauteur de vol aux vagues (petit = suit parfaitement)
+  margeAile: 0.04,         // m : l'aile doit rester au moins à cette profondeur
+  sortieMax: 0.12          // s : aile hors de l'eau plus longtemps que ça → décrochage et chute
 };
 
 // Bateaux à moteur qui passent (Charles : rares, types selon le spot ; leur sillage secoue le bateau, sans le ralentir)

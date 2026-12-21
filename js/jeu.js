@@ -2087,7 +2087,7 @@
       if (e === "decollage") { toast(T("En vol !")); vibrer(40); }
       if (e === "amerrissage") vibrer(60);
       if (e === "catapulte") { toast(T("Catapulte !")); vibrer([300, 80, 300]); }
-      if (e === "chavirage" && B.foil && B.pourquoiChute !== "catapulte") toast(T("À l'eau !"));
+      if (e === "chavirage" && B.foil && B.pourquoiChute !== "catapulte") toast(T(B.pourquoiChute === "ventilation" ? "Le foil est sorti de l'eau : décroché !" : "À l'eau !"));
       if (e === "pompe" && C && P && C.etat === "course" && !C.pavO && P.statut === "course" && !B.planche) {   // planche et kite : pomper est permis
         const r = ILCA.regles.jury42(P, B, C.pavO, j.rnd);
         if (r) { bandeau(TR(r.txt)); ILCA.son.corne(1); vibrer(200); if (j.multi) ILCA.reseau.envoyer({ t: "penalite42" }); }

@@ -251,7 +251,7 @@
     const majSlalom = () => { const iq = (C.serie || ST.profil.serie) === "iQFoil", op = $("p_parcours").querySelector('[value="slalom"]');
       op.hidden = !iq; if (!iq && C.parcours === "slalom") { C.parcours = "trapeze"; $("p_parcours").value = "trapeze"; } };
     // à deux par bateau (470, Nacra 17) : seulement en multi
-    const majDuo = () => { const ok = mode === "multi" && ["470", "Nacra 17"].includes(C.serie || ST.profil.serie); $("blocDuo").hidden = !ok; if (!ok) C.duo = false; $("p_duo").value = C.duo ? "1" : "0"; };
+    const majDuo = () => { const ok = mode === "multi" && ["470", "Nacra 17", "J70", "J80"].includes(C.serie || ST.profil.serie); $("blocDuo").hidden = !ok; if (!ok) C.duo = false; $("p_duo").value = C.duo ? "1" : "0"; };
     $("p_duo").onchange = e => { C.duo = e.target.value === "1"; ST.sauver(); };
     seg("p_serie", C.serie || ST.profil.serie, v => { C.serie = v; majSlalom(); majDuo(); ST.sauver(); });
     majDuo();

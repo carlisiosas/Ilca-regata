@@ -879,7 +879,7 @@
     const CP = ILCA.couleursParcours;
     R.ligneDep = ligneEau(C.mk.C, C.mk.V, CP.ligneDepart); G.add(R.ligneDep.g);
     R.ligneArr = C.mk.A && C.mk.A2 ? ligneEau(C.mk.A, C.mk.A2, CP.ligneArrivee) : null; if (R.ligneArr) G.add(R.ligneArr.g);
-    R.classe = C.o.serie === "Nacra 17" ? "classeN17" : C.o.serie === "iQFoil" ? "classeiQ" : C.o.serie === "Formula Kite" ? "classeKite" : "classe" + (C.o.serie ? String(C.o.serie).replace(/\D/g, "") : "6");
+    R.classe = C.o.serie === "Nacra 17" ? "classeN17" : C.o.serie === "J70" ? "classeJ70" : C.o.serie === "J80" ? "classeJ80" : C.o.serie === "iQFoil" ? "classeiQ" : C.o.serie === "Formula Kite" ? "classeKite" : "classe" + (C.o.serie ? String(C.o.serie).replace(/\D/g, "") : "6");
     // laylines
     R.laylines = [0, 1].map(() => { const l = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineDashedMaterial({ color: 0xffe14a, dashSize: 6, gapSize: 4, transparent: true, opacity: 0.85 })); G.add(l); return l; });
     // repères au-dessus de la prochaine marque (deux pour une porte)
@@ -1788,7 +1788,10 @@
   // =================================================================
   const DOUBLES = {
     "470": { L: 4.7, larg: 0.84, mat: -0.55, hMat: 6.8, hBome: 0.95, bome: 2.75, foc: { tack: -2.05, pied: 1.65 }, spi: true, ecart: 0 },
-    "Nacra 17": { L: 5.25, larg: 0.22, mat: -0.35, hMat: 9.0, hBome: 1.0, bome: 2.6, foc: { tack: -2.45, pied: 1.5 }, spi: true, cata: true, ecart: 1.19 }
+    "Nacra 17": { L: 5.25, larg: 0.22, mat: -0.35, hMat: 9.0, hBome: 1.0, bome: 2.6, foc: { tack: -2.45, pied: 1.5 }, spi: true, cata: true, ecart: 1.19 },
+    // quillards de sport (spi asymétrique sur bout-dehors) ; places = position des équipiers de l'arrière vers l'avant (barreur, GV, régleur, N1, N2)
+    "J70": { L: 6.93, larg: 1.12, mat: -0.9, hMat: 9.0, hBome: 1.0, bome: 3.0, foc: { tack: -3.05, pied: 2.0 }, spi: true, asym: true, quille: true, ecart: 0, places: [2.45, 1.7, 1.0, 0.3] },
+    "J80": { L: 8.0, larg: 1.25, mat: -1.1, hMat: 10.2, hBome: 1.1, bome: 3.4, foc: { tack: -3.6, pied: 2.4 }, spi: true, asym: true, quille: true, ecart: 0, places: [3.0, 2.25, 1.55, 0.85, 0.15] }
   };
   function texVoileDouble(o, cle) {
     o = o || {};
@@ -1798,7 +1801,7 @@
     x.strokeStyle = "rgba(120,110,90,.22)"; x.lineWidth = 3;
     for (let i = 1; i < 9; i++) { x.beginPath(); x.moveTo(W, H - i * 110); x.lineTo(0, H - i * 120); x.stroke(); }
     x.fillStyle = CP.voileBande; x.font = "bold 120px system-ui,Arial,sans-serif"; x.textAlign = "center";
-    x.save(); x.scale(1, 0.62); x.fillText(cle === "Nacra 17" ? "N17" : "470", W * 0.42, H * 0.36 / 0.62); x.restore();
+    x.save(); x.scale(1, 0.62); x.fillText(cle === "Nacra 17" ? "N17" : cle, W * 0.42, H * 0.36 / 0.62); x.restore();
     const nat = String(o.nation || "FRA").slice(0, 3).toUpperCase(), num = String(o.numero || "206").slice(0, 6);
     x.font = "bold 96px system-ui,Arial,sans-serif"; x.save(); x.scale(1, 0.62); x.fillText(nat, W * 0.4, H * 0.55 / 0.62); x.fillText(num, W * 0.4, H * 0.66 / 0.62); x.restore();
     const dr = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hz = o.drapeauHoriz;
@@ -1839,7 +1842,33 @@
     const carb = new T.MeshStandardMaterial({ color: CP.foil, roughness: 0.35, metalness: 0.2 });
     const Lc = D.L;
     let yPont;
-    if (!D.cata) {
+    if (D.quille) {
+      // quillard : coque pontée, cockpit à l'arrière, quille à bulbe, safran, bout-dehors, filières
+      const w = s => s < 0.5 ? Math.max(0.03, D.larg * Math.pow(Math.sin(s / 0.5 * Math.PI / 2), 0.6)) : D.larg * (1 - 0.18 * ((s - 0.5) / 0.5) ** 2);
+      const d = s => 0.32 * Math.sin(Math.min(1, s * 1.15 + 0.05) * Math.PI * 0.85), h = s => 0.62 + 0.12 * (1 - s) ** 2;
+      pl.add(coqueLoft(Lc, w, d, h, blanc));
+      yPont = 0.66; B.w = w; B.h = h;
+      const NL = 34, pp = [], pi = [], zc0 = D.places[D.places.length - 1] + 0.3, zc1 = Lc / 2 - 0.15;
+      for (let i = 0; i <= NL; i++) { const s = i / NL, z = -Lc / 2 + s * Lc, ww = w(s) * 0.995; for (let j = 0; j <= 10; j++) { const u = j / 10 * 2 - 1; pp.push(u * ww, h(s) + 0.04 * (1 - u * u), z); } }
+      for (let i = 0; i < NL; i++) for (let j = 0; j < 10; j++) {
+        const zm = -Lc / 2 + (i + 0.5) / NL * Lc, um = ((j + 0.5) / 10) * 2 - 1, ww = w((i + 0.5) / NL);
+        if (zm > zc0 && zm < zc1 && Math.abs(um) * ww < ww - 0.3) continue;
+        const a = i * 11 + j, b = a + 11; pi.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+      const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pp, 3)); pg.setIndex(pi); pg.computeVertexNormals();
+      const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0xeef0ee, roughness: 0.65, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck);
+      const fond = new T.Mesh(new T.PlaneGeometry(D.larg * 1.3, zc1 - zc0), gris); fond.rotation.x = -Math.PI / 2; fond.position.set(0, 0.3, (zc0 + zc1) / 2); pl.add(fond);
+      const qu = new T.Mesh(new T.BoxGeometry(0.05, 1.3, 0.55), noirM); qu.position.set(0, -0.9, -0.3); pl.add(qu);
+      const bulbe = new T.Mesh(new T.SphereGeometry(0.16, 12, 8), noirM); bulbe.scale.set(1, 0.8, 4); bulbe.position.set(0, -1.55, -0.2); pl.add(bulbe);
+      const saf = new T.Mesh(new T.BoxGeometry(0.035, 1.1, 0.3), new T.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.4 })); saf.position.set(0, -0.15, Lc / 2 - 0.3); pl.add(saf); B.saf = saf;
+      const bd = new T.Mesh(new T.CylinderGeometry(0.035, 0.04, 1.6, 10), carb); bd.rotation.x = Math.PI / 2; bd.position.set(0, h(0) + 0.05, -Lc / 2 - 0.55); pl.add(bd);
+      const filM = new T.MeshStandardMaterial({ color: 0xc9ced2, metalness: 0.7, roughness: 0.3 });
+      for (const sx of [-1, 1]) {
+        const zs = [-Lc / 2 + 0.9, -0.6, 0.9, Lc / 2 - 0.35], pts = zs.map(z => new T.Vector3(sx * w((z + Lc / 2) / Lc) * 0.93, h((z + Lc / 2) / Lc) + 0.6, z));
+        zs.forEach((z, k) => { const st = new T.Mesh(unitCyl(0.012), filM); lien(st, new T.Vector3(pts[k].x, pts[k].y - 0.6, z), pts[k]); pl.add(st); });
+        for (let k = 0; k < 3; k++) { const fl = new T.Mesh(unitCyl(0.004), filM); lien(fl, pts[k], pts[k + 1]); pl.add(fl); }
+      }
+    } else if (!D.cata) {
       // 470 : coque ouverte (cockpit), plage avant, passavants, fond de cockpit, dérive, safran
       const w = s => s < 0.55 ? Math.max(0.02, D.larg * Math.pow(Math.sin(s / 0.55 * Math.PI / 2), 0.62)) : D.larg * (1 - 0.25 * ((s - 0.55) / 0.45) ** 2);
       const d = s => s < 0.5 ? 0.2 * (1 - ((s - 0.5) / 0.55) ** 2) : 0.2 - 0.1 * ((s - 0.5) / 0.5) ** 2, h = s => 0.36 + 0.12 * (1 - s) ** 2;
@@ -1899,6 +1928,8 @@
     const fB = {}, fE = {};
     riderFoil(fB, pl, o); riderFoil(fE, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }));
     B.M = fB.M; B.matGilet = fB.matGilet; B.ME = fE.M; B.matGilet2 = fE.matGilet;
+    B.autres = [];   // quillards : équipiers en plus (régleur, N1, N2)
+    for (let k = 2; k < (D.places || []).length; k++) { const f = {}; riderFoil(f, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet })); B.autres.push(f.M); f.matGilet.color = B.matGilet2.color; }
     const trapM = new T.MeshStandardMaterial({ color: 0x8d969b, roughness: 0.4 });
     B.trap = [0, 1].map(() => { const m = new T.Mesh(unitCyl(0.004), trapM); pl.add(m); return m; });
     if (o.fantome) root.traverse(q => {
@@ -1961,9 +1992,9 @@
     const SP = B.spi; SP.mesh.visible = sv > 0.02; B.tangon.visible = sv > 0.3 && !D.cata;
     if (SP.mesh.visible) {
       // amure : bout du tangon au vent (470) ou bout-dehors dans l'axe (Nacra) ; point d'écoute sous le vent ; tête en haut du mât
-      const spT = D.cata ? new T.Vector3(0, yP + 0.2, D.foc.tack - 1.2) : new T.Vector3(ws * 1.0, yP + 1.0, zM - 1.6);
-      const spH = new T.Vector3(0, yP + hM * (D.cata ? 0.95 : 0.92) * sv + yP * (1 - sv), zM - 0.25);
-      const spC = new T.Vector3(side * (D.cata ? 1.7 : 1.7), yP + (D.cata ? 0.9 : 1.2), zM + (D.cata ? 0.3 : 0.9));
+      const spT = D.asym ? new T.Vector3(0, yP + 0.25, D.foc.tack - 1.35) : D.cata ? new T.Vector3(0, yP + 0.2, D.foc.tack - 1.2) : new T.Vector3(ws * 1.0, yP + 1.0, zM - 1.6);
+      const spH = new T.Vector3(0, yP + hM * (D.cata || D.asym ? 0.95 : 0.92) * sv + yP * (1 - sv), zM - 0.25);
+      const spC = D.asym ? new T.Vector3(side * D.larg * 1.6, yP + 1.3, zM + 2.4) : new T.Vector3(side * (D.cata ? 1.7 : 1.7), yP + (D.cata ? 0.9 : 1.2), zM + (D.cata ? 0.3 : 0.9));
       if (!D.cata) lien(B.tangon, new T.Vector3(0, yP + 1.2, zM), spT);
       k = 0;
       for (let iv = 0; iv <= SP.NV; iv++) {
@@ -2000,8 +2031,23 @@
       if (trap) { const cro = tmpV[10].set(0, 0.08, -0.17).applyMatrix4(M.torse.matrix).clone(); lien(tr, cro, new T.Vector3(0, B.yH - 0.1, zM)); }
       M.bouts[0].visible = M.bouts[1].visible = false;
     };
-    poser(B.ME, zM + (D.cata ? 0.55 : 0.55), trapE, 0.6, 0);
-    poser(B.M, D.cata ? 1.25 : 1.15, trapB, 0.45, 1);
+    if (D.quille) {
+      // quillard : équipiers assis au rappel sur le bord au vent, jambes par-dessus les filières ; barreur assis à l'arrière
+      const Lc = D.L, wq = z => B.w((z + Lc / 2) / Lc), hq = z => B.h((z + Lc / 2) / Lc);
+      const liste = [B.M, B.ME].concat(B.autres);
+      liste.forEach((M, k) => {
+        const zz = D.places[k], bx = wq(zz) * 0.95, yb = hq(zz);
+        let hip, lean, pAv, pAr, hAv, hAr;
+        if (k === 0) { lean = 0.3 + 0.25 * puiss; hip = new T.Vector3(ws * (bx - 0.15), yb + 0.08, zz); pAv = new T.Vector3(ws * (bx - 0.75), 0.32, zz - 0.3); pAr = new T.Vector3(ws * (bx - 0.7), 0.32, zz + 0.1); hAv = hip.clone().add(new T.Vector3(-ws * 0.4, 0.3, -0.3)); hAr = hip.clone().add(new T.Vector3(-ws * 0.3, 0.3, 0.1)); }
+        else { lean = 0.25 + 0.45 * puiss; hip = new T.Vector3(ws * (bx + 0.05), yb + 0.1, zz); pAv = new T.Vector3(ws * (bx + 0.55), yb - 0.55, zz - 0.15); pAr = new T.Vector3(ws * (bx + 0.5), yb - 0.6, zz + 0.15); hAv = hip.clone().add(new T.Vector3(-ws * 0.1, 0.55, -0.15)); hAr = hip.clone().add(new T.Vector3(-ws * 0.2, 0.4, 0.15)); }
+        poseRider({ M }, hip, lean, Math.atan2(-side, k === 0 ? 0.5 : 0.2), pAv, pAr, hAv, hAr, side);
+        M.bouts[0].visible = M.bouts[1].visible = false;
+      });
+      B.trap[0].visible = B.trap[1].visible = false;
+    } else {
+      poser(B.ME, zM + (D.cata ? 0.55 : 0.55), trapE, 0.6, 0);
+      poser(B.M, D.cata ? 1.25 : 1.15, trapB, 0.45, 1);
+    }
   }
   // pont d'ILCA : gelcoat lisse sur les bords, antidérapant en pointes de diamant sur les passavants et l'arrière,
   // logo de classe sur la plage avant, bouchon de pont, bord du cockpit. Une seule texture partagée par toute la flotte.

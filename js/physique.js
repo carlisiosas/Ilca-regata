@@ -405,7 +405,8 @@
       const amort = P.amortissementRoulis * (1 - 1.5 * B.roulis) + P.amortissementRoulis * 4 * B.roulis * Math.abs(B.thd);
       const thdd = (Mh - Ms - P.raideurCoque * (B.th - thEau) - amort * B.thd) / P.inertieRoulis;
       B.thd += thdd * dt; B.th += B.thd * dt;
-      if (B.th * R2D > P.chavirageSousLeVent + (B.manEnCours ? 10 : 0) || B.th * R2D < -(P.chavirageAuVent + (B.manEnCours ? 15 : 0))) { B.chavire = B.th > 0 ? 1 : -1; B.evts.push("chavirage"); }
+      if (Pol.quille) B.th = clamp(B.th, -0.35, 0.55);   // quillard : la quille le redresse, il ne chavire pas
+      else if (B.th * R2D > P.chavirageSousLeVent + (B.manEnCours ? 10 : 0) || B.th * R2D < -(P.chavirageAuVent + (B.manEnCours ? 15 : 0))) { B.chavire = B.th > 0 ? 1 : -1; B.evts.push("chavirage"); }
     } else {
       const thC = B.redresse > 0 ? 0 : B.chavire * 82 * D2R;
       B.th += (thC - B.th) * Math.min(1, dt * (B.redresse > 0 ? 1.2 : 2.5)); B.thd = 0;

@@ -110,3 +110,15 @@ ILCA.polaires["iQFoil-dep"] = {
   ILCA.polaires["Nacra 17"] = { voile: 20, marinRef: 345, equipage: { poids: 130, bras: 2.65 }, spi: { twa: 100, sans: 0.85 }, foil: true, tws, twa, v: fV.map(f => vol12.map(v => r2(v * f))) };
   ILCA.polaires["Nacra 17-dep"] = { voile: 20, marinRef: 345, tws, twa, v: fD.map(f => dep12.map(v => r2(v * f))) };
 })();
+
+// J70 et J80 (Charles : équipage avec postes, « à 8 dans 2 bateaux » ; seul ou à moins = postes fusionnés) — [H] estimations
+// d'après des polaires de quillards de sport (près ~6 nds, portant sous spi asymétrique 8-9 nds à 12 nds de vent, planing dans la brise).
+// Quillard : ne chavire pas. Ligne de base 12 nds × facteur ; au près le facteur est plafonné (vitesse de coque).
+(function () {
+  const tws = [6, 8, 10, 12, 14, 16, 20, 25], twa = [0, 30, 35, 40, 45, 52, 60, 70, 80, 90, 100, 110, 120, 135, 150, 165, 180];
+  const j70 = [0, 2.5, 4.3, 5.6, 6.1, 6.4, 6.7, 7.0, 7.3, 7.5, 7.9, 8.4, 8.8, 9.0, 8.3, 7.2, 6.6];
+  const f = [0.62, 0.78, 0.9, 1, 1.08, 1.16, 1.32, 1.45], r2 = x => Math.round(x * 100) / 100;
+  const tab = (base, kP, kA) => f.map(k => base.map((v, j) => r2(v * (twa[j] <= 52 ? Math.min(k, 1.05) * kP : k * kA))));
+  ILCA.polaires["J70"] = { voile: 26, marinRef: 700, equipage: { poids: 350, bras: 2 }, quille: true, spi: { twa: 110, sans: 0.8 }, tws, twa, v: tab(j70, 1, 1) };
+  ILCA.polaires["J80"] = { voile: 31, marinRef: 900, equipage: { poids: 420, bras: 2.15 }, quille: true, spi: { twa: 110, sans: 0.8 }, tws, twa, v: tab(j70, 1.03, 0.93) };
+})();

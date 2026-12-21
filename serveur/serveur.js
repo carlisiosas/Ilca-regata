@@ -38,7 +38,9 @@ function envoyer(m, msg) { if (m && m.ws && m.ws.readyState === 1) { try { m.ws.
 function diffuser(salon, msg) { const s = JSON.stringify(msg); for (const m of salon.membres.values()) if (m.ws && m.ws.readyState === 1) { try { m.ws.send(s); } catch (e) {} } }
 function code4() { const A = "ABCDEFGHJKMNPQRSTUVWXYZ"; let c; do { c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(""); } while (salons.has(c)); return c; }
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const SERIES_DUO = ["470", "Nacra 17"];
+// bateaux en équipage (Charles) : postes des équipiers dans l'ordre d'arrivée (le 1er barre) ; s'il manque du monde, les postes sont fusionnés
+const EQUIPAGES = { "470": ["equipier"], "Nacra 17": ["equipier"], "J70": ["n1", "regleur", "gv"], "J80": ["n1", "regleur", "gv", "n2"] };
+const ACTIONS_ROLE = { equipier: ["spi", "pompe", "surf"], n1: ["spi"], n2: ["spi"], regleur: ["surf", "spi"], gv: ["choquer", "pompe"] };
 function nettoyerCfg(c) {
   const o = Object.assign({}, CFG_DEFAUT);
   if (c && typeof c === "object") for (const k in CFG_DEFAUT) if (c[k] != null) o[k] = c[k];
@@ -48,8 +50,8 @@ function nettoyerCfg(c) {
   o.equipes = [0, 2, 3, 4].includes(o.equipes | 0) ? o.equipes | 0 : 0;
   o.jeu = ["elim", "survie", "libre", "chat"].includes(o.jeu) ? o.jeu : "";   // formats drôles en multi : élimination, survie, balade libre, chat et souris
   if (o.jeu) o.manchesEau = 1;
-  o.serie = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17"].includes(o.serie) ? o.serie : "ILCA 6";   // salon = même bateau pour tous
-  o.duo = !!o.duo && SERIES_DUO.includes(o.serie);   // à deux par bateau (barreur + équipier)
+  o.serie = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17", "J70", "J80"].includes(o.serie) ? o.serie : "ILCA 6";   // salon = même bateau pour tous
+  o.duo = !!o.duo && !!EQUIPAGES[o.serie];   // en équipage (barreur + équipiers)
   o.manchesEau = Math.max(1, Math.min(5, o.manchesEau | 0)); o.pauseManches = Math.max(60, Math.min(300, +o.pauseManches || 120));
   return o;
 }
@@ -94,10 +96,18 @@ function lancer(s) {
   // à deux par bateau (Charles) : les joueurs vont par paires dans l'ordre d'arrivée ; le premier barre, le second est équipier
   // (nombre impair : le dernier navigue seul, postes fusionnés)
   const equipiers = {}, duoNoms = {};
-  for (const m of s.membres.values()) { m.equipierDe = null; m.duoCle = null; }
+  for (const m of s.membres.values()) { m.equipierDe = null; m.duoCle = null; m.roles = null; m.actions = null; }
   if (cfg.duo) {
-    const barreurs = [];
-    coureurs.forEach((m, i) => { if (i % 2 === 1) { const b = coureurs[i - 1]; equipiers[m.id] = b.id; m.equipierDe = b.id; m.duoCle = b.duoCle = "d" + b.id; duoNoms[b.id] = { pseudo2: m.pseudo, gilet2: m.gilet }; } else barreurs.push(m); });
+    const roles = EQUIPAGES[cfg.serie], n = roles.length + 1, barreurs = [];
+    for (let i = 0; i < coureurs.length; i += n) {
+      const b = coureurs[i], eq = coureurs.slice(i + 1, i + n);
+      barreurs.push(b);
+      if (!eq.length) continue;
+      b.duoCle = "d" + b.id; duoNoms[b.id] = { pseudo2: eq.map(m => m.pseudo).join(" / "), gilet2: eq[0].gilet, nEq: eq.length };
+      eq.forEach(m => { equipiers[m.id] = b.id; m.equipierDe = b.id; m.duoCle = b.duoCle; m.roles = []; });
+      roles.forEach((r, k) => eq[k % eq.length].roles.push(r));   // postes fusionnés s'il manque des équipiers
+      eq.forEach(m => { m.actions = [...new Set(m.roles.flatMap(r => ACTIONS_ROLE[r] || []))]; });
+    }
     coureurs = barreurs;
   }
   // team race : deux équipes de n (choix de chacun s'il y a de la place, sinon équilibré), complétées par des bots
@@ -131,7 +141,7 @@ function lancer(s) {
     p.bateaux.set(id, b); p.flotte.push(Object.assign({ id, bot, place: pl }, meta));
   };
   const CE = ILCA.couleursEquipes || { A: { gilet: "#1d58b0" }, B: { gilet: "#d8342b" } };
-  coureurs.forEach((m, i) => ajouter(m.id, Object.assign({ pseudo: m.pseudo + (duoNoms[m.id] ? " / " + duoNoms[m.id].pseudo2 : ""), numero: m.numero, nation: m.nation, gilet: m.equipe ? CE[m.equipe].gilet : m.gilet }, m.equipe ? { equipe: m.equipe } : {}, duoNoms[m.id] ? { equipage: true, gilet2: duoNoms[m.id].gilet2 } : {}), false, i));
+  coureurs.forEach((m, i) => ajouter(m.id, Object.assign({ pseudo: m.pseudo + (duoNoms[m.id] ? " / " + duoNoms[m.id].pseudo2 : ""), numero: m.numero, nation: m.nation, gilet: m.equipe ? CE[m.equipe].gilet : m.gilet }, m.equipe ? { equipe: m.equipe } : {}, duoNoms[m.id] ? { equipage: true, gilet2: duoNoms[m.id].gilet2, nEquipiers: duoNoms[m.id].nEq } : {}), false, i));
   // les bots gardent leur nom et leur numéro d'une manche à l'autre d'une même régate
   const metasBots = (s.serie && s.serie.bots) || [];
   for (let k = 0; k < nBots; k++) {
@@ -151,7 +161,7 @@ function lancer(s) {
 }
 function envoyerDepart(s, m) {
   const p = s.partie;
-  envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, parcours: p.C.histoParcours || [], toi: m.id, jury: m.jury, equipes: p.equipes || 0, equipierDe: (p.equipiers || {})[m.id] || null, chat: p.chat ? etatChat(p) : null });
+  envoyer(m, { t: "depart", v: VERSION, graine: p.graine, cfg: p.cfg, o: p.o, flotte: p.flotte, vent: p.vent.exporter(), cT: p.C.t, parcours: p.C.histoParcours || [], toi: m.id, jury: m.jury, equipes: p.equipes || 0, equipierDe: (p.equipiers || {})[m.id] || null, roles: m.roles || null, actions: m.actions || null, chat: p.chat ? etatChat(p) : null });
   if (s.sono) envoyer(m, Object.assign({ t: "sono" }, s.sono, { age: (Date.now() - s.sono.t0) / 1000 }));
 }
 
@@ -452,7 +462,7 @@ function recevoir(m, msg) {
     }
     case "equipier": {   // équipier → barreur : pompe, surf, spi (c'est le client du barreur qui fait avancer le bateau)
       const hId = p && p.equipiers && p.equipiers[m.id], h = hId && s.membres.get(hId);
-      if (h && ["pompe", "surf", "spi"].includes(msg.k)) envoyer(h, { t: "equipier", k: msg.k, v: msg.v });
+      if (h && (m.actions || []).includes(msg.k)) envoyer(h, { t: "equipier", k: msg.k, v: msg.v, de: m.id });
       break;
     }
     case "finirTest": if (process.env.ILCA_TEST && p && !p.fini) finPartie(s); break;   // tests automatiques seulement
@@ -510,7 +520,7 @@ function profilPropre(p) {
   if (typeof p.nation === "string") o.nation = p.nation.slice(0, 3);
   if (typeof p.gilet === "string" && /^#[0-9a-f]{6}$/i.test(p.gilet)) o.gilet = p.gilet;
   if (isFinite(p.poids)) o.poids = Math.max(40, Math.min(95, Math.round(+p.poids)));
-  if (["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17"].includes(p.serie)) o.serie = p.serie;
+  if (["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17", "J70", "J80"].includes(p.serie)) o.serie = p.serie;
   return o;
 }
 const nomPropre = n => String(n || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);

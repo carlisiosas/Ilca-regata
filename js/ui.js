@@ -77,6 +77,7 @@
   function sousTitre() {
     const L = ILCA.lieux[C.lieu] || ILCA.lieux.garda, P = ILCA.palette(L.ambiance), en = ST.profil.langue === "en";
     let txt = en && P.nomEn ? P.nomEn : P.nom;
+    { const Sa = ILCA.saisonActive && ILCA.saisonActive(); if (Sa) txt = (en ? Sa.nomEn : Sa.nom) + " · " + txt; }   // événement saisonnier
     try {
       if (C.vent === "impose" || (!L.regimes && !L.journees)) txt += " · " + C.force + " " + T("nds du") + " " + fmtDir(C.dir);
       else if (C.vent === "reel") txt += " · " + T("Conditions réelles");
@@ -262,17 +263,20 @@
     majSlalom();
     $("blocParcours").hidden = !["regate", "champ", "chrono", "multi"].includes(mode);
     $("blocFlotte").hidden = !["regate", "champ", "entr-depart", "multi"].includes(mode);
-    $("blocChamp").hidden = mode !== "champ";
+    $("blocChamp").hidden = mode !== "champ"; $("blocChampType").hidden = false;
+    { const el = $("p_champType"); el.value = C.champType || "spot"; el.onchange = e => { C.champType = e.target.value; ST.sauver(); }; }
     // team race (Charles) : 2v2, 3v3 ou 4v4, somme des places ; en solo tes équipiers sont des bots
     // modes drôles (Charles) : chat et souris, élimination (le dernier à chaque bouée sort), survie (le vent monte)
     $("blocEquipes").hidden = mode !== "regate" && mode !== "multi";
     { const el = $("p_format"), opts = [...el.options];
-      opts.forEach(o => o.hidden = mode !== "multi" && o.value === "libre");   // balade : multi seulement (en solo : Navigation libre)
+      opts.forEach(o => o.hidden = (mode !== "multi" && o.value === "libre") || (mode !== "regate" && o.value === "tour"));   // balade : multi seulement (en solo : Navigation libre) ; tour des spots : solo
       if (!C.format || (opts.find(o => o.value === C.format) || {}).hidden) C.format = "flotte";
       const maj = () => {
         C.equipes = /^team/.test(C.format) ? +C.format.slice(4) : 0;
         $("p_flotte").closest("label").hidden = mode === "regate" && (C.equipes > 0 || C.format === "chat");
-        $("blocManches").hidden = (mode !== "regate" && mode !== "multi") || ["chat", "survie", "libre"].includes(C.format);
+        $("blocManches").hidden = (mode !== "regate" && mode !== "multi") || ["chat", "survie", "libre", "tour"].includes(C.format);
+        // Tour des spots (championnat, une manche par spot) : choisi dans le format de la Compétition
+        if (mode === "regate") { $("blocChamp").hidden = C.format !== "tour"; $("blocChampType").hidden = true; }
         ST.sauver();
       };
       el.value = C.format; el.onchange = e => { C.format = e.target.value; maj(); }; setTimeout(maj, 0); }
@@ -290,9 +294,12 @@
     if (modePrep === "regate" && (C.format === "chat" || C.format === "survie")) cfg.mode = C.format;
     if (["regate", "multi"].includes(modePrep)) { cfg.jeu = ["elim", "survie", "chat", "libre"].includes(C.format) ? C.format : ""; if (cfg.jeu) cfg.manchesEau = 1; }
     if (modePrep === "multi") { multi(() => ILCA.reseau.envoyer({ t: "creer", cfg: Object.assign({}, cfg, { bots: Math.max(0, Math.min(9, C.botsMulti != null ? C.botsMulti : 3)) }) })); return; }
-    if (modePrep === "champ") {
-      if (!ST.champ || ST.champ.manches.length >= ST.champ.nb) nouveauChamp(+$("p_manches").value);
+    const tourSpots = modePrep === "regate" && C.format === "tour";
+    if (tourSpots) { C.champType = "tour"; Object.assign(cfg, { mode: "champ", format: "flotte", equipes: 0, manchesEau: 1, jeu: "" }); }
+    if (modePrep === "champ" || tourSpots) {
+      if (!ST.champ || ST.champ.manches.length >= ST.champ.nb || (tourSpots && !ST.champ.tour)) nouveauChamp(+$("p_manches").value);
       cfg.adversaires = ST.champ.adversaires; cfg.flotte = ST.champ.adversaires.length; cfg.niveau = ST.champ.niveau;
+      if (ST.champ.tour) { cfg.lieu = ST.champ.tour[ST.champ.manches.length] || cfg.lieu; cfg.journee = null; }
     }
     lancer(cfg);
   };
@@ -376,6 +383,9 @@
   function tirerSkin() {
     const K = SK(), owned = new Set(ST.skins.owned), tir = K.tirage;
     let x = null;
+    // événement saisonnier en cours : une chance de tomber sur un de ses skins (data/saisons.js)
+    const Sa = ILCA.saisonActive && ILCA.saisonActive();
+    if (Sa && Math.random() < (Sa.chance || 0.2)) { const Ls = K.liste.filter(s => s.saison === Sa.id && !owned.has(s.id)); if (Ls.length) { x = Ls[Math.floor(Math.random() * Ls.length)]; ST.skins.owned.push(x.id); ST.skins.boites = Math.max(0, (ST.skins.boites || 0) - 1); ST.sauverSkins(); return { x, nouveau: true }; } }
     for (let essai = 0; essai < 4; essai++) {
       let u = Math.random() * 100, rar = "c"; for (const k of ["l", "e", "r", "c"]) { if (u < tir[k]) { rar = k; break; } u -= tir[k]; }
       const L = K.liste.filter(s => s.rar === rar); x = L[Math.floor(Math.random() * L.length)];
@@ -687,6 +697,8 @@
     const noms = Q.noms.slice().sort(() => Math.random() - 0.5), adv = [];
     for (let i = 0; i < n; i++) adv.push({ id: "b" + (i + 1), nom: noms[i % noms.length], numero: String(100 + Math.floor(Math.random() * 219800)), nation: Q.nations[Math.floor(Math.random() * Q.nations.length)], gilet: Q.gilets[i % Q.gilets.length], niveau: Math.max(0, Math.min(1, niv + (Math.random() - 0.5) * 2 * Q.dispersion)) });
     ST.champ = { nb, niveau: C.niveau, adversaires: adv, manches: [], d: Date.now() };
+    // Tour des spots (Charles série 13) : chaque manche sur un spot différent, même flotte, classement général
+    if (C.champType === "tour") { const sp = Object.keys(ILCA.lieux).filter(k => k !== "eau-libre").sort(() => Math.random() - 0.5); ST.champ.tour = Array.from({ length: nb }, (_, i) => sp[i % sp.length]); }
     ST.sauverChamp();
   }
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -708,6 +720,7 @@
     const { lignes, retraits } = classementChamp(), n = ch.manches.length;
     const nom = id => id === "moi" ? { nom: ST.profil.nom, voile: ST.profil.nation + " " + ST.profil.numero } : (a => ({ nom: a.nom, voile: a.nation + " " + a.numero }))(ch.adversaires.find(a => a.id === id));
     let h = `<p>${n} / ${ch.nb} ${T("manches courues")} · ${T("retrait")} : ${retraits}</p>`;
+    if (ch.tour) h = `<p><b>${T("Tour des spots")}</b> : ${ch.tour.map((k, i) => (i === n ? "<b>" : "") + (i + 1) + ". " + ((ILCA.lieux[k] || {}).nom || k).split(" (")[0] + (i === n ? "</b>" : "")).join(" · ")}</p>` + h;
     h += `<table class="tl"><tr><th>#</th><th>${T("Voile")}</th><th>${T("Nom")}</th>${ch.manches.map((m, i) => `<th>M${i + 1}</th>`).join("")}<th>${T("Total")}</th><th>${T("Net")}</th></tr>` +
       lignes.map((l, k) => { const o = nom(l.id); return `<tr class="${l.id === "moi" ? "moi" : ""}"><td>${k + 1}</td><td>${o.voile}</td><td>${o.nom}</td>${l.sc.map((s, i) => `<td>${l.tri.includes(i) ? "(" : ""}${s.pts}${s.code ? " " + s.code : ""}${l.tri.includes(i) ? ")" : ""}</td>`).join("")}<td>${l.total}</td><td><b>${l.net}</b></td></tr>`; }).join("") + "</table>";
     if (n >= ch.nb) h = `<p><b>${T("Championnat terminé")} : ${T("tu finis")} ${lignes.findIndex(l => l.id === "moi") + 1} / ${lignes.length}</b></p>` + h;
@@ -715,8 +728,8 @@
     $("bChampManche").hidden = n >= ch.nb;
     montrer("m_champ");
   }
-  $("bChampManche").onclick = () => prep("champ");
-  $("bChampNouveau").onclick = () => { ST.champ = null; ST.sauverChamp(); prep("champ"); };
+  $("bChampManche").onclick = () => { const ch = ST.champ; if (ch && ch.tour && ch.tour[ch.manches.length]) { C.lieu = ch.tour[ch.manches.length]; C.journee = null; ST.sauver(); } prep(ch && ch.tour && C.format === "tour" ? "regate" : "champ"); };
+  $("bChampNouveau").onclick = () => { ST.champ = null; ST.sauverChamp(); prep(C.format === "tour" ? "regate" : "champ"); };
   $("bChampRetour").onclick = () => accueil();
 
   // ---------------- Démarrage ----------------

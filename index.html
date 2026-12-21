@@ -570,7 +570,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.51</small></h1>
+      <h1>Régate ILCA<small>v1.52</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -623,12 +623,13 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <div id="blocFlotte">
       <label class="f"><span data-t="Adversaires">Adversaires</span> <input type="range" id="p_flotte" min="5" max="10" step="1"><output id="o_flotte"></output></label>
       <label class="f" id="blocDuo" hidden><span data-t="Équipage">Équipage</span> <select id="p_duo"><option value="0" data-t="Un joueur par bateau">Un joueur par bateau</option><option value="1" data-t="En équipage">En équipage</option></select><span></span></label>
-      <label class="f" id="blocEquipes"><span data-t="Format">Format</span> <select id="p_format"><option value="flotte" data-t="Régate en flotte">Régate en flotte</option><option value="team2" data-t="Team race 2 contre 2">Team race 2 contre 2</option><option value="team3" data-t="Team race 3 contre 3">Team race 3 contre 3</option><option value="team4" data-t="Team race 4 contre 4">Team race 4 contre 4</option><option value="chat" data-t="Chat et souris">Chat et souris</option><option value="elim" data-t="Élimination">Élimination</option><option value="survie" data-t="Survie">Survie</option><option value="libre" data-t="Balade libre">Balade libre</option></select><span></span></label>
+      <label class="f" id="blocEquipes"><span data-t="Format">Format</span> <select id="p_format"><option value="flotte" data-t="Régate en flotte">Régate en flotte</option><option value="team2" data-t="Team race 2 contre 2">Team race 2 contre 2</option><option value="team3" data-t="Team race 3 contre 3">Team race 3 contre 3</option><option value="team4" data-t="Team race 4 contre 4">Team race 4 contre 4</option><option value="chat" data-t="Chat et souris">Chat et souris</option><option value="elim" data-t="Élimination">Élimination</option><option value="survie" data-t="Survie">Survie</option><option value="libre" data-t="Balade libre">Balade libre</option><option value="tour" data-t="Tour des spots (championnat)">Tour des spots (championnat)</option></select><span></span></label>
       <div id="blocManches"><label class="f"><span data-t="Manches sur l'eau">Manches sur l'eau</span> <select id="p_manchesEau"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select><span></span></label>
       <label class="f"><span data-t="Entre deux manches">Entre deux manches</span> <select id="p_pauseManches"><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option></select><span></span></label></div>
       <label class="f"><span data-t="Niveau">Niveau</span> <span class="seg" id="p_niveau"><button data-v="debutant" data-t="Débutant">Débutant</button><button data-v="club" data-t="Club">Club</button><button data-v="regatier" data-t="Régatier">Régatier</button></span><span></span></label>
       </div>
       <div id="blocChamp" hidden>
+      <label class="f" id="blocChampType"><span data-t="Type">Type</span> <select id="p_champType"><option value="spot" data-t="Même spot">Même spot</option><option value="tour" data-t="Tour des spots">Tour des spots</option></select><span></span></label>
       <label class="f"><span data-t="Manches">Manches</span> <select id="p_manches"><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>10</option></select><span></span></label>
       <p class="small" data-t="Retrait : 1 manche à partir de 4 courues, 2 à partir de 8.">Retrait : 1 manche à partir de 4 courues, 2 à partir de 8.</p>
       </div>
@@ -810,6 +811,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="data/sono.js"></script>
 <script src="data/commentateur.js"></script>
 <script src="data/skins.js"></script>
+<script src="data/saisons.js"></script>
 <script src="data/reseau.js"></script>
 <script src="data/relief-garda.js"></script>
 <script src="data/relief-le-havre.js"></script>

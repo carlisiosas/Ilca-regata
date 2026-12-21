@@ -200,7 +200,8 @@
     const d = noms[Math.round((((b.dir % 360) + 360) % 360) / 45) % 8];
     const mer = Cm.bulletinMer[f < 8 ? 0 : f < 14 ? 1 : f < 21 ? 2 : 3], tend = (Cm.bulletinTend || {})[j.vent.typeVent] || "";
     const fin = Cm.bulletinFin[Math.floor(Math.random() * Cm.bulletinFin.length)];
-    const txt = Cm.bulletin.replace("{d}", d).replace("{f}", f).replace("{r}", r).replace("{mer}", mer).replace("{tend}", tend) + " " + ((R.nuitN || 0) > 0.5 && Cm.bulletinNuit ? Cm.bulletinNuit + " " : "") + fin;
+    const Sa = ILCA.saisonActive && ILCA.saisonActive(), txtS = Sa ? (en ? Sa.bulletinEn : Sa.bulletin) || "" : "";
+    const txt = (txtS ? txtS + " " : "") + Cm.bulletin.replace("{d}", d).replace("{f}", f).replace("{r}", r).replace("{mer}", mer).replace("{tend}", tend) + " " + ((R.nuitN || 0) > 0.5 && Cm.bulletinNuit ? Cm.bulletinNuit + " " : "") + fin;
     if (ILCA.son.vhf) ILCA.son.vhf(txt, en ? "en" : "fr");
     if (ST.options.vhf !== false) bandeau(txt, "info");
   }

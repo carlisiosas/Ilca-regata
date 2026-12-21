@@ -701,6 +701,16 @@
     const toit = new T.Mesh(new T.BoxGeometry(2.3, 0.1, 3.1), mCoque); toit.position.set(0, 2.38, -0.85); g.add(toit);
     const ant = new T.Mesh(new T.CylinderGeometry(0.015, 0.02, 2.2, 5), R.wMat); ant.position.set(0.8, 3.5, -0.2); ant.rotation.x = 0.15; g.add(ant);
     const radar = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.12, 14), mCoque); radar.position.set(-0.5, 2.5, -1.3); g.add(radar);
+    // événement saisonnier : guirlande d'ampoules le long de la rambarde (data/saisons.js)
+    { const Sa = ILCA.saisonActive && ILCA.saisonActive(); if (Sa && Sa.guirlande) {
+      const bulbe = new T.SphereGeometry(0.045, 6, 4), mats = Sa.guirlande.map(c => new T.MeshBasicMaterial({ color: c })), pts = [[1.33, 3.9], [1.42, 1.5], [1.3, -1.5], [0.92, -3.3], [0.4, -4.5], [0, -4.9]];
+      let k = 0;
+      for (const sx of [-1, 1]) for (let i = 0; i < pts.length - 1; i++) for (let u = 0; u < 1; u += 0.25) {
+        const x = sx * (pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u), z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u, y = 1.72 - Math.sin(u * Math.PI) * 0.08;
+        const b = new T.Mesh(bulbe, mats[k % mats.length]); b.position.set(x, y, z); g.add(b);
+        if (k % 3 === 0) { const f = feu(Sa.guirlande[k % Sa.guirlande.length], 0.55); f.position.set(x, y, z); g.add(f); }
+        k++;
+      } } }
     // nuit : feu de mât blanc, feux de côté, projecteur de pont (data/palette.js ILCA.nuit.feux)
     { const F = (ILCA.nuit && ILCA.nuit.feux) || {};
       [[F.comite, 0.8, 4.65, -0.05, 1.2], [F.babord, -1.42, 1.25, -2.6, 1], [F.tribord, 1.42, 1.25, -2.6, 1], [F.ville, 0, 2.25, 1.0, 1.6]].forEach(([c, x, y, z, k]) => { const f = feu(c, k); f.position.set(x, y, z); g.add(f); }); }
@@ -839,6 +849,7 @@
     } else {
       const porte = /^\d+[sp]$/.test(id || "");
       const BS = ILCA.boueesSpot || {}, st = Object.assign({}, BS.defaut, BS[R.lieuCle] || {});   // forme et couleur selon le spot (data/palette.js)
+      { const Sa = ILCA.saisonActive && ILCA.saisonActive(); if (Sa && Sa.bouees) st.couleur = Sa.bouees; }   // événement saisonnier (data/saisons.js)
       const m = mat(porte ? CP.porte : st.couleur || CP.bouee), bande = mat(CP.boueeBande);
       if (st.forme === "tetra") {   // pyramide gonflable à 3 faces
         const p = new T.Mesh(new T.ConeGeometry(1.35, 2.6, 3, 1), m); p.position.y = 1.15; g.add(p);

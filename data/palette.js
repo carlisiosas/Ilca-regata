@@ -63,7 +63,7 @@
   };
 
   // Raretés des skins (boîtes) : c commun, r rare, e épique, l légendaire, d de série
-  ILCA.couleursRarete = { d: "#8E8E93", c: "#AEB4BA", r: "#2F7BF6", e: "#A350F0", l: "#F2A60C" };
+  ILCA.couleursRarete = { d: "#8E8E93", c: "#AEB4BA", r: "#2F7BF6", e: "#A350F0", l: "#F2A60C", s: "#FF375F" };   // s : saisonnier
 
   // Club-house 3D (js/clubhouse.js) : pièce, étagères, coupes, plaque du club
   ILCA.clubHouse = { fond: "#2A2420", mur: "#CFC3AE", lambris: "#5C3B22", plancher: "#7A5233", etagere: "#4A2F1B",

@@ -65,6 +65,10 @@
   // Raretés des skins (boîtes) : c commun, r rare, e épique, l légendaire, d de série
   ILCA.couleursRarete = { d: "#8E8E93", c: "#AEB4BA", r: "#2F7BF6", e: "#A350F0", l: "#F2A60C" };
 
+  // Club-house 3D (js/clubhouse.js) : pièce, étagères, coupes, plaque du club
+  ILCA.clubHouse = { fond: "#2A2420", mur: "#CFC3AE", lambris: "#5C3B22", plancher: "#7A5233", etagere: "#4A2F1B",
+    lumiereHaut: "#FFE9C7", lumiereBas: "#3A2A1E", spot: "#FFF2DC", or: "#D9A93A", argent: "#C9CED3", bronze: "#A8693A", plaque: "#1F3A2E", plaqueTexte: "#E6C36A" };
+
   // ---------- Course de nuit (pleine lune) ----------
   // debut → plein : heures entre lesquelles on passe du crépuscule à la nuit noire.
   // teinte : multiplie le ciel et la mer (plus c'est bas, plus il fait sombre). cielH / cielZ : couleurs du ciel AVANT la teinte.

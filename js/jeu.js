@@ -1283,6 +1283,7 @@
       const Pa = ILCA.partie; if (m.flotte && Pa && Pa.ajouterCopains) Pa.ajouterCopains(m.flotte.filter(f => !f.bot && f.pseudo).map(f => f.pseudo)); }
     const r = pts.moi || {};
     if (!j.jury) gagnerBoite();
+    if (!j.jury && C.flotte.length >= 3) ST.ajouterTrophee(r.place, { lieu: j.cfg.lieu, mode: "multi" });
     if (!j.jury) ST.ajouterHisto({ d: Date.now(), mode: "multi", lieu: j.cfg.lieu, place: r.place, code: r.code, n: C.flotte.length, t: j.moi.P && j.moi.P.arriveeT });
     // régate en plusieurs manches : classement général envoyé par le serveur
     if (m.general) { j.general = m.general.map(l => Object.assign({}, l, { id: j.idLocal(l.id) })); j.serieM = Array.from({ length: m.nM }); }
@@ -1311,6 +1312,7 @@
       if (j.nouveauRecord) ST.poserRecord(j.cle, P.arriveeT, j.tracePerso);
     }
     if (!j.mode.startsWith("entr")) ST.ajouterHisto({ d: Date.now(), mode: j.mode, lieu: j.cfg.lieu, place: r.place, code: r.code, n: C.flotte.length, t: P.arriveeT });
+    if (!j.mode.startsWith("entr") && j.mode !== "chrono" && C.flotte.length >= 3) ST.ajouterTrophee(r.place, { lieu: j.cfg.lieu, mode: j.mode });
     // régate en plusieurs manches enchaînées sur l'eau : entracte, le comité relance, classement général à la fin
     const nbM = j.mode === "regate" ? (+j.cfg.manchesEau || 1) : 1;
     if (nbM > 1) {

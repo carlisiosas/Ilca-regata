@@ -2780,6 +2780,9 @@
     B.skin = ids || "";
   }
   R.appliquerSkin = appliquerSkin;
+  // club-house (js/clubhouse.js) : un bateau du joueur posé dans une autre scène
+  R.modeleVitrine = (scene, o) => construireModele(scene, o);
+  R.poserVitrine = (B, s, t) => majBateau(B, s, t, 1 / 60, false);
   R.ajouterBateau = function (o) {
     const V = construireModele(R.scene, o || {});
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)

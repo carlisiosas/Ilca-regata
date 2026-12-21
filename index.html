@@ -237,6 +237,12 @@ body.replay #hud .jeu,body.replay #carte,body.replay #info{display:none!importan
 .card{background:var(--glass2);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:0 20px 60px var(--shadow),inset 0 0 0 .5px var(--line);
  border-radius:24px;padding:18px 22px 20px;width:min(100%,820px);max-height:100%;overflow:auto;touch-action:pan-y;user-select:text;-webkit-user-select:text;
  animation:monte .5s var(--spring)}
+/* club-house */
+#m_club{z-index:8}
+.clubC{width:min(100%,860px);height:100%;display:flex;flex-direction:column}
+#clubVue{position:relative;flex:1;min-height:180px;border-radius:16px;overflow:hidden}
+#clubCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#clubTxt{position:absolute;left:12px;bottom:8px;margin:0;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 /* boîtes de skins */
 #m_boite{z-index:8}
 .boiteC{width:min(100%,380px);text-align:center}
@@ -562,7 +568,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.48</small></h1>
+      <h1>Régate ILCA<small>v1.49</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -636,6 +642,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <label class="f"><span data-t="Nom">Nom</span> <input type="text" id="f_nom" maxlength="16"><span></span></label>
       <label class="f"><span data-t="Numéro de voile">Numéro de voile</span> <input type="text" id="f_numero" maxlength="6" inputmode="numeric"><span></span></label>
       <label class="f"><span data-t="Nation">Nation</span> <select id="f_nation"></select><span></span></label>
+      <label class="f"><span data-t="Club">Club</span> <input type="text" id="f_club" maxlength="24" autocomplete="off"><span></span></label>
       <label class="f"><span data-t="Poids">Poids</span> <input type="range" id="f_poids" min="40" max="95" step="1"><output id="o_poids"></output></label>
       <label class="f"><span data-t="Série préférée">Série préférée</span> <select id="f_serie"><option>ILCA 4</option><option>ILCA 6</option><option>ILCA 7</option><option>iQFoil</option><option>Formula Kite</option><option>470</option><option>Nacra 17</option><option>J70</option><option>J80</option></select><span></span></label>
       <div style="display:grid;grid-template-columns:8.5em 1fr;gap:8px;align-items:center;margin:5px 0;font-size:13.5px"><span data-t="Gilet">Gilet</span><div class="pal" id="f_gilet"></div></div>
@@ -646,8 +653,11 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <p class="small" data-t="Les fantômes et les championnats sont gardés sur cet appareil. L'Elo et les records du contre-la-montre sont en ligne.">Les fantômes et les championnats sont gardés sur cet appareil. L'Elo et les records du contre-la-montre sont en ligne.</p>
       <h2><span data-t="Collection">Collection</span> <small id="colCompte"></small></h2>
       <div id="collection"></div>
+      <button id="bClubHouse" data-t="Club-house">Club-house</button>
       <h2 data-t="Classement des copains">Classement des copains</h2>
       <div id="profClassement"></div>
+      <h2 data-t="Classement des clubs">Classement des clubs</h2>
+      <div id="profClubs"></div>
       <h2 data-t="Dernières courses">Dernières courses</h2>
       <div id="histo"></div>
     </div>
@@ -721,6 +731,11 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <div class="ov" id="m_boite" hidden><div class="card boiteC">
   <div id="boiteScene"><div id="boite"><i></i><b></b></div><div id="boiteObj" hidden><span class="pastille"></span><small id="boiteCat"></small><strong id="boiteNom"></strong><em id="boiteRar"></em><p class="small" id="boiteTxt"></p></div></div>
   <div class="row"><button class="go" id="bBoiteOuvrir" data-t="Ouvrir">Ouvrir</button><button id="bBoiteEquiper" data-t="Équiper" hidden>Équiper</button><button id="bBoiteFermer" data-t="Fermer">Fermer</button></div>
+</div></div>
+
+<div class="ov" id="m_club" hidden><div class="card clubC">
+  <h1><span id="clubTitre">Club-house</span><span class="sp"></span><button class="go" id="bClubFermer" data-t="Fermer">Fermer</button></h1>
+  <div id="clubVue"><canvas id="clubCanvas"></canvas><p class="small" id="clubTxt"></p></div>
 </div></div>
 
 <div class="ov" id="m_res" hidden><div class="card">
@@ -816,5 +831,6 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/reseau.js"></script>
 <script src="js/jeu.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/clubhouse.js"></script>
 </body>
 </html>

@@ -465,6 +465,12 @@
     const me = L.find(x => x.nom.toLowerCase() === moi);
     if (me) { for (const x of L) { const k = x.nom.toLowerCase(); if (k !== moi && x.elo > me.elo && avant[k] != null && avant[k] <= (avant[moi] != null ? avant[moi] : me.elo)) Pt.toast(x.nom + " " + T("est passé devant toi au classement") + " (" + x.elo + ")"); } }
     try { localStorage.setItem("ilca-copains-vu", JSON.stringify(Object.fromEntries(L.map(x => [x.nom.toLowerCase(), x.elo])))); } catch (e) {}
+    if (afficher && $("profClubs")) {
+      const C2 = r.clubs || [], mc = (ST.profil.club || "").toLowerCase(), ec = $("profClubs");
+      ec.innerHTML = C2.length ? "<table class='tl'><tr><th>#</th><th>" + T("Club") + "</th><th>Elo</th><th>" + T("Membres") + "</th><th>" + T("Victoires") + "</th></tr>" + C2.map((x, i) => `<tr class="${x.club.toLowerCase() === mc ? "moi" : ""}"><td>${i + 1}</td><td></td><td>${x.elo}</td><td>${x.membres}</td><td>${x.v}</td></tr>`).join("") + "</table>"
+        : "<p class='small'>" + T("Indique ton club dans le profil : il entre au classement après une course en multijoueur.") + "</p>";
+      ec.querySelectorAll("tr").forEach((tr, i) => { if (i) tr.children[1].textContent = C2[i - 1].club; });
+    }
     if (!afficher || !el) return;
     el.innerHTML = L.length ? "<table class='tl'><tr><th>#</th><th>" + T("Nom") + "</th><th>Elo</th><th>" + T("Courses") + "</th><th>" + T("Victoires") + "</th></tr>" + L.map((x, i) => `<tr class="${x.nom.toLowerCase() === moi ? "moi" : ""}"><td>${i + 1}</td><td></td><td>${x.elo}</td><td>${x.n}</td><td>${x.v}</td></tr>`).join("") + "</table>"
       : "<p class='small'>" + T("Fais une course en multijoueur pour entrer au classement.") + "</p>";
@@ -527,6 +533,7 @@
   // ---------------- Profil ----------------
   function profil() {
     const p = ST.profil;
+    $("f_club").value = p.club || "";
     $("f_nom").value = p.nom; $("f_numero").value = p.numero; $("f_poids").value = p.poids; $("o_poids").textContent = p.poids + " kg"; $("f_serie").value = p.serie;
     const sel = $("f_nation"); sel.innerHTML = "";
     Object.keys(ST.NATIONS).forEach(k => { const o = document.createElement("option"); o.value = o.textContent = k; sel.appendChild(o); });
@@ -545,6 +552,7 @@
     p.nom = $("f_nom").value.trim().slice(0, 16) || "Moi"; if (p.nom !== "Moi") p.pseudoChoisi = true;
     p.numero = ($("f_numero").value.replace(/\D/g, "") || "206").slice(0, 6);
     p.nation = $("f_nation").value; p.poids = +$("f_poids").value; p.serie = $("f_serie").value;
+    p.club = $("f_club").value.replace(/[<>]/g, "").trim().slice(0, 24);
     ST.sauver(); ILCA.rendu.setProfil(ST.visuelJoueur()); syncCompte();
     if (menuPrec === "m_pause") montrer("m_pause"); else accueil();
   };

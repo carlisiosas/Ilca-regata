@@ -43,6 +43,8 @@ ILCA.physique = {
   perteOuverture: 0.3,       // perte de puissance quand la voile s'ouvre toute seule [H]
   chavirageSousLeVent: 42,   // degrés
   chavirageAuVent: 40,       // degrés
+  // quillards (J70, J80) : couple de la quille (N·m × sin gîte), inertie en roulis (× celle du dériveur), gîte où il se couche à plat, s couché, s pour se relever [H]
+  quillard: { raideur: 600, inertie: 3, chavirage: 75, couche: 2, relevage: 2 },
   chavirageRotation: 8,      // °/s : dessalé, la coque pivote pour se mettre en travers, mât au vent [H]
   redressageRotation: 35,    // °/s : en se relevant, le bateau lofe vers redressageTwa [H]
   redressageTwa: 70,         // degrés de vent réel quand le bateau est relevé (bon plein / travers, voile qui faseye) [H]

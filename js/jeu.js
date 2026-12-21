@@ -79,7 +79,7 @@
       let xs = mc.x - u.x * 40 - pp.x * 15, zs = mc.z - u.z * 40 - pp.z * 15;
       if (!estEau(xs, zs)) { xs = x0; zs = z0; }
       j.semi = { Z: ILCA.semirigide.creer({ x: xs, z: zs, cap: wdir * D2R }), V: R.ajouterSemi() };
-      j.gaz = 0; j.cible = null; placerGaz(0);
+      j.gazB = j.gazT = 0; j.cible = null; placerGaz(0, 0);
     }
     j.ralenti = null; j.tRalenti = -99; if ($("ralLab")) $("ralLab").hidden = true;
     j.podium = null; if (R.retirerPodium) R.retirerPodium(); if ($("podium")) { $("podium").hidden = true; document.body.classList.remove("podiumOn"); }
@@ -329,7 +329,7 @@
       if (k === "Escape" || k === "KeyP") ILCA.ui.pause();
       if (k === "KeyM") toggleCarte();
       if (k === "KeyS") toggleSon();
-      if (k === "Space" && !e.repeat) { J.gaz = 0; placerGaz(0); }
+      if (k === "Space" && !e.repeat) { J.gazB = J.gazT = 0; placerGaz(0, 0); }
       if (k === "KeyR" && !e.repeat) drapeauJury("rouge");
       if (k === "KeyV" && !e.repeat) drapeauJury("vert");
       if (k === "KeyN" && !e.repeat) cibleSuivante();
@@ -1431,11 +1431,13 @@
     const j = J, Z = j.semi.Z, vent = j.vent, SR = ILCA.semirigide;
     const tactile = zoneB.actif && barreTouch != null;
     const vol = tactile ? Math.sign(barreTouch) * Math.pow(Math.abs(barreTouch), 1.25) : barreKey;
-    if (keys.ArrowUp || keys.ArrowDown) { j.gaz = clamp(j.gaz + (keys.ArrowUp ? 1 : -1) * dt * 0.8, -1, 1); placerGaz(j.gaz); }
+    if (keys.ArrowUp || keys.ArrowDown) {   // flèches : les deux manettes ensemble (on les ramène d'abord au même cran)
+      const g = clamp(0.5 * (j.gazB + j.gazT) + (keys.ArrowUp ? 1 : -1) * dt * 0.8, -1, 1); j.gazB = j.gazT = g; placerGaz(g, g);
+    }
     const trim = (trimTenu > 0 || keys.KeyE ? 1 : 0) - (trimTenu < 0 || keys.KeyD ? 1 : 0);
     if (!j.tMerF || j.t - j.tMerF > 1) { j.merF = SR.merFormee(j.mer); j.tMerF = j.t; }
     const px = Z.x, pz = Z.z;
-    SR.pas(Z, { gaz: j.gaz, volant: vol, trim }, dt, { surface: R.surface, t: j.t + dt, mer: j.merF, courant: vent.courant(Z.x, Z.z) });
+    SR.pas(Z, { gazB: j.gazB, gazT: j.gazT, volant: vol, trim }, dt, { surface: R.surface, t: j.t + dt, mer: j.merF, courant: vent.courant(Z.x, Z.z) });
     // terre : on s'arrête
     if (!estEau(Z.x + Math.sin(Z.cap) * 3.4, Z.z - Math.cos(Z.cap) * 3.4)) { Z.x = px; Z.z = pz; Z.v = Math.min(Z.v, 0) * 0.5; }
     // voiliers, comité, bouées : le semi-rigide rebondit dessus, eux ne bougent pas
@@ -1728,23 +1730,39 @@
     }
     if (Z.drapeau && j.t - (q.tDrap || -9) > 6) { Z.drapeau = 0; R.drapeauSemi(q.V, 0); }
   }
-  // manette de hors-bord vue de côté : levier qui pivote, poussé vers l'avant = marche avant, vers l'arrière = marche arrière
-  const ANG_GAZ = 55;
-  function placerGaz(g) {
+  // figures du zod : nP tours en tangage (+ = backflip, étrave qui monte), nR tours en roulis (tonneaux)
+  function nomFigure(nP, nR) {
+    const mult = n => n >= 3 ? T("Triple") + " " : n === 2 ? T("Double") + " " : "";
+    const p = nP ? mult(Math.abs(nP)) + (nP > 0 ? "backflip" : "frontflip") : "", r = nR ? mult(Math.abs(nR)) + T("tonneau") : "";
+    const t = p && r ? p + " + " + r : p || r; return t.charAt(0).toUpperCase() + t.slice(1) + " !";
+  }
+  // deux manettes de hors-bord (bâbord B, tribord T) vues de la barre : poussée vers le haut = marche avant, en bas = marche arrière,
+  // cran du point mort au milieu. Un doigt par manette (multi-touch) ; un doigt entre les deux les prend ensemble.
+  const COURSE_GAZ = 66, Y0_GAZ = 95;
+  const txtGaz = g => g > 0.01 ? Math.round(g * 100) + " %" : g < -0.01 ? T("AR") + " " + Math.round(-g * 100) : T("N");
+  function placerGaz(gB, gT) {
     const el = $("jGaz"); if (!el) return;
-    el.querySelector("#jLevier").setAttribute("transform", "rotate(" + (g * ANG_GAZ).toFixed(1) + " 50 150)");
-    el.classList.toggle("ar", g < -0.01); el.classList.toggle("av", g > 0.01);
-    const t = el.querySelector("#jGazV"); if (t) t.textContent = g > 0.01 ? Math.round(g * 100) + " %" : g < -0.01 ? T("AR") + " " + Math.round(-g * 100) + " %" : T("N");
+    for (const [id, g] of [["jLevB", gB], ["jLevT", gT]]) {
+      const l = el.querySelector("#" + id); l.setAttribute("transform", "translate(0 " + (-g * COURSE_GAZ).toFixed(1) + ")");
+      l.classList.toggle("ar", g < -0.01); l.classList.toggle("av", g > 0.01);
+    }
+    const t = el.querySelector("#jGazV");
+    if (t) t.textContent = Math.abs(gB - gT) < 0.02 ? txtGaz(gB) : "B " + txtGaz(gB) + " · T " + txtGaz(gT);
   }
   {
-    const el = $("jGaz"); let id = null;
-    const lire = e => {   // angle du doigt autour du pivot de la manette (cran du point mort au milieu)
-      const r = el.getBoundingClientRect(), px = r.left + r.width * 0.5, py = r.top + r.height * 0.75;
-      let g = clamp(Math.atan2(e.clientX - px, py - e.clientY) * 180 / Math.PI / ANG_GAZ, -1, 1); if (Math.abs(g) < 0.1) g = 0; return g;
+    const el = $("jGaz"), svg = el.querySelector("svg"), doigts = new Map();
+    const lire = e => {   // position du doigt dans le dessin : x choisit la manette, y donne les gaz
+      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+      let g = clamp((Y0_GAZ - q.y) / COURSE_GAZ, -1, 1); if (Math.abs(g) < 0.08) g = 0; return { x: q.x, g };
     };
-    el.addEventListener("pointerdown", e => { id = e.pointerId; el.setPointerCapture(id); if (J) { J.gaz = lire(e); placerGaz(J.gaz); } e.preventDefault(); });
-    el.addEventListener("pointermove", e => { if (e.pointerId !== id || !J) return; J.gaz = lire(e); placerGaz(J.gaz); });
-    const fin = e => { if (e.pointerId === id) id = null; };   // la manette reste où on l'a laissée
+    const appliquer = (m, g) => { if (!J) return; if (m !== "T") J.gazB = g; if (m !== "B") J.gazT = g; placerGaz(J.gazB, J.gazT); };
+    el.addEventListener("pointerdown", e => {
+      const { x, g } = lire(e), m = x < 50 ? "B" : x > 70 ? "T" : "BT";
+      doigts.set(e.pointerId, m); el.setPointerCapture(e.pointerId); appliquer(m, g); e.preventDefault();
+    });
+    el.addEventListener("pointermove", e => { const m = doigts.get(e.pointerId); if (m) appliquer(m, lire(e).g); });
+    const fin = e => doigts.delete(e.pointerId);   // les manettes restent où on les a laissées
     el.addEventListener("pointerup", fin); el.addEventListener("pointercancel", fin);
     for (const [bid, sg] of [["bTrimH", 1], ["bTrimB", -1]]) {
       const b = $(bid); let pid = null;
@@ -1794,7 +1812,7 @@
   function moteursJury() {
     const j = J; if (!j || !j.jury || !j.semi) return;
     const Z = j.semi.Z; Z.eteint = !Z.eteint;
-    if (!Z.eteint) ILCA.son.demarreur(); else { j.gaz = 0; placerGaz(0); }
+    if (!Z.eteint) ILCA.son.demarreur(); else { j.gazB = j.gazT = 0; placerGaz(0, 0); }
     $("bMoteurT").textContent = T(Z.eteint ? "Démarrer" : "Couper moteurs"); $("bMoteur").classList.toggle("on", !!Z.eteint);
     toast(T(Z.eteint ? "Moteurs coupés" : "Moteurs démarrés"));
   }
@@ -2172,7 +2190,10 @@
       semis.push(j.semi);
       R.maj(j.semi.Z, tR, dtV, { aide: ST.options.mode === "aide", vue, mer: ST.options.mer, orbite: orb, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: null, joueur: j.semi.Z, visuelCible: j.semi.V, cacherJoueur: true, camEch: 1.6, autres, semis });
       const e = j.cible && j.parId[j.cible]; R.marquerCible(e ? e.s : null);
-      for (const ev of j.semi.Z.evts) { if (ev.k === "choc" && ev.f > 3) vibrer(Math.min(80, 15 + ev.f * 8)); if (ev.k === "touche") { vibrer(120); ILCA.son.contact(0.8); } }
+      for (const ev of j.semi.Z.evts) { if (ev.k === "choc" && ev.f > 3) vibrer(Math.min(80, 15 + ev.f * 8)); if (ev.k === "touche") { vibrer(120); ILCA.son.contact(0.8); }
+        if (ev.k === "retournement") { toast(T("Zod retourné !")); vibrer([250, 80, 250]); ILCA.son.contact(1); } if (ev.k === "remisEndroit") toast(T("Remis à l'endroit"));
+        if (ev.k === "figure") { toast(nomFigure(ev.nP, ev.nR)); vibrer([30, 40, 60]); ILCA.son.ding(Math.min(3, Math.abs(ev.nP) + Math.abs(ev.nR))); }
+        if (ev.k === "figureRatee") toast(T("Figure ratée : retourné !")); }
     } else if (j.podium) podiumImage(j, dtR, tR, autres, semis);
     else {
       const tv = R.VUES[vue] && R.VUES[vue].tv && j.C && !vit ? realisateur(j, dtV) : null;

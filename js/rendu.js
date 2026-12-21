@@ -2733,8 +2733,10 @@
   R.majSemi = function (V, Z, t, dt) {
     const fx = Math.sin(Z.cap), fz = -Math.cos(Z.cap), sx = Math.cos(Z.cap), sz = Math.sin(Z.cap);
     V.bobY = Z.y + 0.9;
-    V.root.position.set(Z.x, Z.y, Z.z);
-    V.root.rotation.set(Z.p, -Z.cap, -Z.th);
+    // retourné (v1.63) : bascule en arrière (axe p) ou sur le côté (axe t) ; la coque retournée flotte sur ses boudins
+    const kR = Z.ret ? Z.ret * Z.ret * (3 - 2 * Z.ret) : 0, sR = Z.retSens || 1;
+    V.root.position.set(Z.x, Z.y + kR * 0.75 + Math.sin(Math.PI * kR) * 1.4, Z.z);
+    V.root.rotation.set(Z.p + (Z.figP || 0) + (Z.retAxe === "p" ? sR * kR * Math.PI : 0), -Z.cap, -Z.th - (Z.figR || 0) - (Z.retAxe === "t" ? sR * kR * Math.PI : 0));   // + figures en l'air
     V.volant.rotation.z = -Z.volant * 3 * Math.PI;   // 1,5 tour de chaque côté
     V.manette.rotation.x = -Z.gaz * 0.7;
     for (const m of V.moteurs) { const D0 = ILCA.semirigideData || {}, tr0 = D0.trimRelevage || 0.75, kT = Math.min(1, Z.trim / tr0), kR = Math.max(0, (Z.trim - tr0) / (1 - tr0));

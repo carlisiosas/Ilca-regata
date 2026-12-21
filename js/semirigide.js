@@ -39,8 +39,12 @@
   function pasHorizontal(Z, inp, dt, env) {
     const P = D(), mer = env.mer || 0;
     Z.volant += (clamp(inp.volant || 0, -1, 1) - Z.volant) * Math.min(1, dt * (P.reponseVolant || 10));
-    Z.gaz += ((Z.eteint ? 0 : clamp(inp.gaz || 0, -1, 1)) - Z.gaz) * Math.min(1, dt / (P.reponseGaz || 0.35));   // moteurs coupés : plus de poussée
-    if (inp.trim) Z.trim = clamp(Z.trim + inp.trim * (P.vitesseTrim || 0.45) * dt, 0, 1);
+    // deux hors-bord (Charles 21/12) : gaz bâbord et tribord séparés (inp.gazB / inp.gazT) ; sinon les deux ensemble (inp.gaz)
+    const gB = inp.gazB != null ? inp.gazB : inp.gaz || 0, gT = inp.gazT != null ? inp.gazT : inp.gaz || 0, kG = Math.min(1, dt / (P.reponseGaz || 0.35));
+    Z.gazB = (Z.gazB || 0) + ((Z.eteint ? 0 : clamp(gB, -1, 1)) - (Z.gazB || 0)) * kG;
+    Z.gazT = (Z.gazT || 0) + ((Z.eteint ? 0 : clamp(gT, -1, 1)) - (Z.gazT || 0)) * kG;
+    Z.gaz = 0.5 * (Z.gazB + Z.gazT);   // moteurs coupés : plus de poussée
+    if (inp.trim && !Z.vol) Z.trim = clamp(Z.trim + inp.trim * (P.vitesseTrim || 0.45) * dt, 0, 1);
     const av = Math.abs(Z.v), plane = Z.plane = sst(P.vDejauge0, P.vDejauge1, av);
     const topt = clamp(P.trimOpt + P.trimOptVagues * mer, 0, 1), dm = Z.dm = Z.trim - topt;
     const air = Z.vol;
@@ -61,10 +65,12 @@
 
     // lacet : la coque tourne d'autant mieux qu'elle avance ; à l'arrêt c'est le jet des hélices
     const sgn = av > 0.6 ? Math.sign(Z.v) : (Z.gaz < -0.05 ? -1 : 1);
+    // poussée différentielle : bâbord en avant et tribord en arrière, l'étrave part à tribord ; sur place il pivote sur lui-même
+    const diff = (Z.gazB - Z.gazT) * grip * (P.lacetDiff || 0.7) / (1 + av * (P.lacetDiffVitesse || 0.12));
     if (!air) {
       let wMax = Math.min(P.lacetMax, P.lacetVitesse * av + P.lacetGaz * Math.abs(Z.gaz) * grip, (P.accelLaterale || 0.9) * g / Math.max(av, 0.1));
       wMax *= 1 - 0.5 * Z.ventil;
-      Z.omega += (Z.volant * wMax * sgn - Z.omega) * Math.min(1, dt / (P.reponseLacet || 0.22));
+      Z.omega += (Z.volant * wMax * sgn + diff - Z.omega) * Math.min(1, dt / (P.reponseLacet || 0.22));
     } else Z.omega *= 1 - dt * 0.5;   // en l'air : il continue de tourner sur sa lancée
     Z.cap = wrapPi(Z.cap + Z.omega * dt);
 
@@ -137,14 +143,55 @@
     const prof = (P.profondeurHelice || 0.45) - 0.1 * Z.trim - (P.relevageHelice || 0.7) * kTilt;
     const out = clamp(-(ws - (Z.y - Lr * sp) + prof) / 0.12, 0, 1);
     Z.propOut += (out - Z.propOut) * Math.min(1, dt * 20);
+    // RETOURNEMENT (Charles 21/12 : « donne la possibilité de retourner tous les bateaux, aussi le zod ») :
+    // en l'air, étrave qui monte encore à fond de tangage et à grande vitesse = le vent passe sous la coque, il part en arrière ;
+    // virage serré et rapide dans une vague prise de travers = il se couche et passe sur le côté.
+    if (!Z.retourne && !Z.eteint && !Z.figOn) {
+      const R = P.retournement || {}, av2 = Math.abs(Z.v);
+      if (!cb && !cs && Z.p >= (R.tangage || 0.17) && Z.trim >= (R.trimMin || 0.6) && Z.tVol > (R.volMin || 0.3) && av2 > (R.vitesseSaut || 15)) retourner(Z, "p", 1);   // trim trop sorti sur un gros saut : il décolle de l'avant et part sur le dos
+      else if ((cb || cs) && Math.abs(Z.thV + thW) > (R.roulis || 0.55) && av2 > (R.vitesseRoulis || 9)) retourner(Z, "t", Math.sign(Z.thV + thW));
+    }
     // en l'air
     const vol = !cb && !cs;
     if (vol && !Z.vol) Z.tVol = 0;
     if (vol) Z.tVol += dt;
     if (!vol && Z.vol && Z.tVol > 0.25) Z.evts.push({ k: "saut", d: Z.tVol });
+    if (!vol && Z.vol) atterrir(Z);
     Z.vol = vol; Z.cb = cb; Z.cs = cs; Z.db = db; Z.ds = ds;
   }
 
+  // FIGURES (Charles 21/12 : « pouvoir faire des figures en zod, backflip etc ») : en l'air, trim haut = backflip, trim bas = frontflip,
+  // volant à fond = tonneau. Le premier appui donne un coup d'élan vers le haut (un vrai saut) ; il faut retomber à plat, sinon il se retourne.
+  function pasFigure(Z, inp, h) {
+    const F = D().figures || {};
+    if (!Z.vol || Z.retourne) return;
+    const ip = inp.trim || 0, ir = Math.abs(inp.volant || 0) > 0.6 ? Math.sign(inp.volant) : 0;
+    if ((ip || ir) && !Z.figKick && Math.abs(Z.v) > (F.vitesseMin || 9)) { Z.figKick = true; Z.figOn = true; Z.vy += F.impulsion || 4.5; }
+    if (Z.figOn) {
+      const w = F.rotation || 7.5, T2 = 2 * Math.PI;
+      // commande lâchée : la rotation se finit toute seule vers le tour complet le plus proche (plus facile, plus drôle)
+      const finir = (a, i) => { if (i) return a + i * w * h; const c = T2 * Math.round(a / T2), d = c - a; return Math.abs(d) < w * h ? c : a + Math.sign(d) * w * h; };
+      Z.figP = finir(Z.figP || 0, ip); Z.figR = finir(Z.figR || 0, ir);
+    }
+  }
+  function atterrir(Z) {
+    Z.figKick = false; if (!Z.figOn) return;
+    const F = D().figures || {}, T2 = 2 * Math.PI, w = a => a - T2 * Math.round(a / T2);
+    const rP = w(Z.figP || 0), rR = w(Z.figR || 0), nP = Math.round((Z.figP || 0) / T2), nR = Math.round((Z.figR || 0) / T2), tol = F.tolerance || 0.7;
+    Z.figOn = false; Z.figP = 0; Z.figR = 0;
+    if (Math.abs(rP) < tol && Math.abs(rR) < tol) { if (nP || nR) Z.evts.push({ k: "figure", nP, nR }); }
+    else { const axe = Math.abs(rP) >= Math.abs(rR) ? "p" : "t", r = axe === "p" ? rP : -rR; retourner(Z, axe, Math.sign(r) || 1); Z.ret = Math.min(1, Math.abs(r) / Math.PI); Z.evts.push({ k: "figureRatee" }); }
+  }
+  function retourner(Z, axe, sens) { Z.retourne = true; Z.retAxe = axe; Z.retSens = sens || 1; Z.ret = Z.ret || 0; Z.tRet = 0; Z.evts.push({ k: "retournement", axe }); }
+  // retourné : moteurs noyés, il dérive et s'arrête ; au bout de retournement.duree s on le remet à l'endroit (bascule inverse), moteurs relancés
+  function pasRetourne(Z, dt) {
+    const R = (D().retournement) || {};
+    Z.tRet += dt;
+    const dRet = R.duree || 4, tB = R.bascule || 0.7, tR = R.remise || 1.4;
+    if (Z.tRet < tB + dRet) Z.ret = Math.min(1, Z.ret + dt / tB);
+    else { Z.ret = Math.max(0, Z.ret - dt / tR); if (Z.ret === 0) { Z.retourne = false; Z.evts.push({ k: "remisEndroit" }); } }
+    Z.v *= Math.exp(-dt * (Z.ret > 0.5 ? 2.5 : 0.8)); Z.omega *= Math.exp(-dt * 3); Z.gaz = 0; Z.rpm += (0 - Z.rpm) * Math.min(1, dt * 4);
+  }
   function choc(Z, vr, avant, autreDedans, incid, P) {
     if (vr >= -P.chocMin) return;
     const f = -vr;
@@ -169,9 +216,10 @@
   function pas(Z, inp, dt, env) {
     if (!(dt > 0)) return;
     const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), h = dt / n, t0 = (env.t != null ? env.t : Z.t + dt) - dt;
-    for (let i = 0; i < n; i++) { pasHorizontal(Z, inp, h, env); pasVertical(Z, h, env, t0 + (i + 1) * h); }
+    const inpR = Z.retourne ? { gaz: 0, gazB: 0, gazT: 0, volant: 0, trim: 0 } : inp;   // retourné : plus de commandes
+    for (let i = 0; i < n; i++) { pasHorizontal(Z, inpR, h, env); pasFigure(Z, inpR, h); pasVertical(Z, h, env, t0 + (i + 1) * h); if (Z.retourne) pasRetourne(Z, h); }
     Z.t = t0 + dt;
-    regime(Z, dt);
+    if (!Z.retourne) regime(Z, dt);
     Z.choc *= Math.exp(-dt * 8);
   }
 
@@ -181,6 +229,7 @@
     if (!(dt > 0)) return;
     const P = D(), cap0 = Z.cap, x0 = Z.x, z0 = Z.z, prem = !Z.init;
     Z.x = e.x; Z.z = e.z; Z.cap = e.cap; Z.v = e.v; Z.trim = e.trim; Z.gaz = e.gaz; Z.volant = e.volant; Z.drapeau = e.drapeau || 0;
+    Z.ret = Math.abs(e.ret || 0); Z.retSens = Math.sign(e.ret || 0) || 1; Z.retAxe = e.retAxe ? "t" : "p"; Z.retourne = Z.ret > 0; Z.figP = e.figP || 0; Z.figR = e.figR || 0;
     if (!prem) {
       Z.omega += (wrapPi(Z.cap - cap0) / dt - Z.omega) * Math.min(1, dt / 0.25);
       Z.vx += ((Z.x - x0) / dt - Z.vx) * Math.min(1, dt / 0.2); Z.vz += ((Z.z - z0) / dt - Z.vz) * Math.min(1, dt / 0.2);
@@ -214,8 +263,8 @@
     if (dt > 0) { s.vx = (s.x - x0) / dt; s.vz = (s.z - z0) / dt; s.v = Math.hypot(s.vx, s.vz); s.sog = s.v; }
     s.ecoute = 0; s.barre = 0; s.th = (s.th || 0) * 0.9; s.thd = 0; s.omega = 0; s.surf = 0; s.remorque = true;
   }
-  function etatReseau(Z) { return [r2(Z.x), r2(Z.z), r3(Z.cap), r2(Z.v), r2(Z.trim), r2(Z.gaz), r2(Z.volant), Z.drapeau || 0, Z.eteint ? 1 : 0]; }
-  function lireReseau(a) { return { x: +a[0] || 0, z: +a[1] || 0, cap: +a[2] || 0, v: +a[3] || 0, trim: clamp(+a[4] || 0, 0, 1), gaz: clamp(+a[5] || 0, -1, 1), volant: clamp(+a[6] || 0, -1, 1), drapeau: a[7] | 0, eteint: !!(a[8] | 0) }; }
+  function etatReseau(Z) { return [r2(Z.x), r2(Z.z), r3(Z.cap), r2(Z.v), r2(Z.trim), r2(Z.gaz), r2(Z.volant), Z.drapeau || 0, Z.eteint ? 1 : 0, Z.retourne ? r2(Z.ret * (Z.retSens || 1)) : 0, Z.retAxe === "t" ? 1 : 0, r2(Z.figP || 0), r2(Z.figR || 0)]; }
+  function lireReseau(a) { return { x: +a[0] || 0, z: +a[1] || 0, cap: +a[2] || 0, v: +a[3] || 0, trim: clamp(+a[4] || 0, 0, 1), gaz: clamp(+a[5] || 0, -1, 1), volant: clamp(+a[6] || 0, -1, 1), drapeau: a[7] | 0, eteint: !!(a[8] | 0), ret: clamp(+a[9] || 0, -1, 1), retAxe: a[10] | 0, figP: +a[11] || 0, figR: +a[12] || 0 }; }
 
-  ILCA.semirigide = { creer, pas, suivre, merFormee, etatReseau, lireReseau, remorquer };
+  ILCA.semirigide = { creer, pas, suivre, merFormee, etatReseau, lireReseau, remorquer, retourner };
 })(typeof window !== "undefined" ? window : globalThis);

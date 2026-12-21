@@ -65,4 +65,11 @@ ILCA.semirigideData = {
   juryIA: { distance: 45, cote: 22, porteeDrapeau: 60, delaiJoueur: 6, delaiBot: 3, abandon: 40 },
   // remorquage par le jury : bateaux pris à moins de portee m de l'arrière, jusqu'à max, en train, remorques de corde m
   remorque: { portee: 25, max: 6, corde: 8, accrocheSemi: 3.3, accrocheVoilier: 2.1 },
+  // retournement (Charles 21/12) : saut étrave haute à grande vitesse (tangage rad, m/s) ou virage serré dans une vague de travers (roulis rad) ;
+  // bascule en s, temps retourné en s, remise à l'endroit en s [H]
+  // deux moteurs : lacet donné par la différence de gaz (rad/s à fond, à l'arrêt), réduit avec la vitesse [H]
+  lacetDiff: 0.7, lacetDiffVitesse: 0.12,
+  // figures : vitesse mini (m/s), coup d'élan vertical (m/s), rotation (rad/s), tolérance à l'atterrissage (rad) [H]
+  figures: { vitesseMin: 9, impulsion: 6, rotation: 7.5, tolerance: 0.8 },
+  retournement: { tangage: 0.17, trimMin: 0.6, volMin: 0.15, vitesseSaut: 15, roulis: 0.36, vitesseRoulis: 18, bascule: 0.7, duree: 4, remise: 1.4 },
 };

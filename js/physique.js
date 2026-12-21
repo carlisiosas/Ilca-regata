@@ -419,11 +419,16 @@
       B.roulis = (P.roulisPortant || 0) * clamp((vent.force - (P.roulisVentMin || 15)) / 8, 0, 1.5) * clamp((Math.abs(TWA) - 150) / 20, 0, 1)
         * clamp((B.bome - 72) / 14, 0, 1) * (1 + 1.5 * Math.max(0, ideHB - Rg.halebas)) * (B.surf > 0.5 ? 0.6 : 1);
       const amort = P.amortissementRoulis * (1 - 1.5 * B.roulis) + P.amortissementRoulis * 4 * B.roulis * Math.abs(B.thd);
-      const thdd = (Mh - Ms - P.raideurCoque * (B.th - thEau) - amort * B.thd) / P.inertieRoulis;
+      // quillard (J70, J80) : la quille ajoute un couple de redressement qui grandit avec la gîte (data : P.quillard).
+      // Il se couche dans les grosses risées et peut se coucher à plat (« chavirer ») si on insiste ; la quille le relève ensuite.
+      const QL = Pol.quille ? (P.quillard || {}) : null;
+      const Mq = QL ? (QL.raideur || 6000) * Math.sin(B.th) : 0;
+      const thdd = (Mh - Ms - P.raideurCoque * (B.th - thEau) - Mq - amort * B.thd) / (P.inertieRoulis * (QL ? (QL.inertie || 3) : 1));
       B.thd += thdd * dt; B.th += B.thd * dt;
-      if (Pol.quille) B.th = clamp(B.th, -0.35, 0.55);   // quillard : la quille le redresse, il ne chavire pas
+      if (QL) { if (Math.abs(B.th) * R2D > (QL.chavirage || 75)) { B.chavire = B.th > 0 ? 1 : -1; B.tChav = B.t; B.evts.push("chavirage"); } }
       else if (B.th * R2D > P.chavirageSousLeVent + (B.manEnCours ? 10 : 0) || B.th * R2D < -(P.chavirageAuVent + (B.manEnCours ? 15 : 0))) { B.chavire = B.th > 0 ? 1 : -1; B.evts.push("chavirage"); }
     } else {
+      if (Pol.quille && !(B.redresse > 0) && B.t - (B.tChav || 0) > ((P.quillard || {}).couche || 2)) B.redresse = (P.quillard || {}).relevage || 2;   // quillard couché : la quille le relève tout seul
       const thC = B.redresse > 0 ? 0 : B.chavire * 82 * D2R;
       B.th += (thC - B.th) * Math.min(1, dt * (B.redresse > 0 ? 1.2 : 2.5)); B.thd = 0;
       // dessalé, le gréement couché dans l'eau freine comme une ancre : la coque pivote et se met en travers, mât au vent.

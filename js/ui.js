@@ -870,6 +870,7 @@
       $("charg").hidden = true; jouer();
       if (m.spect) Pt.bandeau(T("Tu regardes la course en direct. « Regarder » change de bateau, la bulle envoie une réaction."), "info");
       if (m.jury) Pt.bandeau(T("Tu es le jury : pouce à gauche = volant, manette des gaz et trim à droite. Vise un bateau et montre le drapeau rouge (360°) ou vert (pas de pénalité)."), "info");
+      if (m.jury) setTimeout(() => Pt.bandeau(T("En l'air : trim haut ou bas = flip, volant à fond = tonneau. Deux manettes : un doigt sur chaque, ou entre les deux pour les deux."), "info"), 9000);
     });
     N.sur("erreur", m => { $("charg").hidden = true; if (!$("m_code").hidden || /code|Salon/.test(m.txt)) { montrer("m_code"); $("codeErreur").textContent = TR(m.txt); } else Pt.toast(TR(m.txt)); });
     $("bSalonQuitter").onclick = () => { N.envoyer({ t: "quitter" }); N.deconnecter(); quitter(); };

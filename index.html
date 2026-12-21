@@ -399,15 +399,16 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 #jTrim small{font-size:10px;color:var(--ink2);line-height:1}
 #jTrimJ{width:8px;height:min(15vh,64px);border-radius:4px;background:var(--fill);position:relative;overflow:hidden}
 #jTrimJ i{position:absolute;left:0;right:0;bottom:0;background:var(--ink);border-radius:4px}
-#jGaz{position:relative;width:min(26vh,108px);height:min(52vh,210px);border-radius:28px;touch-action:none;display:flex;flex-direction:column;align-items:center;padding:4px 4px 6px}
+#jGaz{position:relative;width:min(30vh,124px);height:min(52vh,210px);border-radius:28px;touch-action:none;display:flex;flex-direction:column;align-items:center;padding:6px 4px 6px}
 #jGaz svg{flex:1;width:100%;overflow:visible}
-#jGaz .arc{fill:none;stroke:var(--fill2);stroke-width:4;stroke-dasharray:3 5}
+#jGaz .rail{fill:none;stroke:var(--levier);stroke-width:7;stroke-linecap:round}
+#jGaz .pont{stroke:var(--fill2);stroke-width:3;stroke-dasharray:3 4}
 #jGaz .cran{stroke:var(--ink2);stroke-width:3;stroke-linecap:round}
 #jGaz text{font:600 11px var(--font);fill:var(--ink2);text-anchor:middle}
-#jGaz .bras{stroke:var(--levier);stroke-width:9;stroke-linecap:round}
+#jGaz text.m{font-weight:700;fill:var(--ink)}
 #jGaz .poign{fill:var(--poigneeGaz);filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
 #jGaz .bouton{fill:var(--boitierManette)}
-#jGaz.av .poign{fill:var(--poigneeGazAv)}
+#jGaz .lev.av .poign{fill:var(--poigneeGazAv)}
 #jTachy{position:fixed;left:calc(var(--m) + var(--sl) + 100px);bottom:calc(14px + var(--sb));width:96px;height:96px;pointer-events:none;filter:drop-shadow(0 2px 6px var(--shadow))}
 #jTachy .fond{fill:var(--tachyFond);stroke:var(--levier);stroke-width:4}
 #jTachy .grad{stroke:var(--tachyGrad);stroke-width:2.5;stroke-linecap:round}
@@ -417,8 +418,6 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 #jTachy text{font:700 15px var(--font);fill:var(--tachyGrad);text-anchor:middle}
 #jTachy .u{font:600 8px var(--font);opacity:.75}
 #jTachy .n{font:600 7px var(--font);opacity:.8}
-#jGaz .boitier{fill:var(--boitierManette);stroke:var(--line)}
-#jGaz .pivot{fill:var(--levier)}
 #jGaz small{font-size:11px;font-weight:600;color:var(--ink)}
 #juryPanel{position:absolute;left:50%;top:64px;transform:translateX(-50%);padding:12px 16px;border-radius:18px;max-width:min(92vw,460px);z-index:7;font-size:14px}
 #juryPanel .row{display:flex;gap:8px;margin-top:8px}
@@ -575,10 +574,12 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
         <div id="jTrimJ"><i></i></div><small>Trim</small><small id="jTrimV"></small>
         <button id="bTrimB" title="Trim : baisser les moteurs (D)" aria-label="Baisser les moteurs"><svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
-      <div id="jGaz" class="v" aria-label="Manette des gaz"><svg viewBox="0 0 100 200">
-        <path class="arc" d="M 7.4 89.4 A 74 74 0 0 1 92.6 89.4"/><text x="9" y="78">AR</text><text x="91" y="78">AV</text><path class="cran" d="M50 70v10"/>
-        <g id="jLevier"><path class="bras" d="M50 150V58"/><rect class="poign" x="36" y="38" width="28" height="26" rx="10"/><rect class="bouton" x="45" y="44" width="10" height="8" rx="2"/></g>
-        <rect class="boitier" x="24" y="140" width="52" height="46" rx="12"/><circle class="pivot" cx="50" cy="150" r="7"/></svg><small id="jGazV">N</small></div>
+      <div id="jGaz" class="v" aria-label="Manettes des gaz bâbord et tribord"><svg viewBox="0 0 120 200">
+        <text x="60" y="13">AV</text><text x="60" y="186">AR</text>
+        <path class="rail" d="M34 26V164M86 26V164"/><path class="pont" d="M34 95H86"/><path class="cran" d="M24 95h20M76 95h20"/>
+        <g id="jLevB" class="lev"><rect class="poign" x="17" y="83" width="34" height="24" rx="9"/><rect class="bouton" x="29" y="91" width="10" height="8" rx="2"/></g>
+        <g id="jLevT" class="lev"><rect class="poign" x="69" y="83" width="34" height="24" rx="9"/><rect class="bouton" x="81" y="91" width="10" height="8" rx="2"/></g>
+        <text class="m" x="34" y="200">B</text><text class="m" x="86" y="200">T</text></svg><small id="jGazV">N</small></div>
     </div>
   </div>
   <div class="hud" id="toast"></div>
@@ -612,7 +613,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.62</small></h1>
+      <h1>Régate ILCA<small>v1.63</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>

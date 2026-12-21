@@ -418,7 +418,7 @@ function recevoir(m, msg) {
       break;
     }
     case "penalite42": { const b = p && p.bateaux.get(m.id); if (b && b.P.statut === "course") b.P.penalite += 1; break; }
-    case "semi": if (p && m.jury && Array.isArray(msg.e)) { const e = msg.e.slice(0, 9).map(Number); if (e.every(isFinite)) m.semi = e; } break;
+    case "semi": if (p && m.jury && Array.isArray(msg.e)) { const e = msg.e.slice(0, 13).map(Number); if (e.every(isFinite)) m.semi = e; } break;
     case "drapeau": {   // drapeau rouge (pénalité, un 360°) ou vert (pas de pénalité) montré par le jury à un bateau, avec un coup de sifflet
       const b = p && m.jury && p.bateaux.get(msg.cible); if (!b) break;
       const now = Date.now(); if (now - (m.tDrapeau || 0) < 800) break; m.tDrapeau = now;

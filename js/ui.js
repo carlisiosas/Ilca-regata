@@ -558,6 +558,7 @@
       try {
         if (mode === "compte") {
           if (!/^\d{4}$/.test(code)) { $("bvMsg").textContent = T("Le code a 4 chiffres."); return; }
+          if (nom.toLowerCase() === "admin") { ILCA.idees.admin(code); return; }   // compte admin : écran d'administration (js/idees.js)
           const r = await appelCompte({ a: "ouvrir", nom, code });
           Object.assign(p, r.profil || {}, { nom: r.nom, pseudoChoisi: true, compte: { nom: r.nom, code } }); ST.sauver(); vitrine(); fini();
         } else {

@@ -590,6 +590,7 @@ function routeCompte(req, res) {
     const nom = nomPropre(q.nom), min = nom.toLowerCase();
     if (q.a === "creer") {
       if (nom.length < 2) return fin(400, { erreur: "Pseudo trop court." });
+      if (min === "admin") return fin(409, { erreur: "Ce pseudo est réservé." });
       if (!codeOk(q.code)) return fin(400, { erreur: "Le code a 4 chiffres." });
       if (comptes[min]) return fin(409, { erreur: "Ce pseudo est déjà pris." });
       comptes[min] = { nom, h: hashCode(min, q.code), profil: profilPropre(q.profil), cree: now, vu: now }; sauverComptes();
@@ -603,6 +604,7 @@ function routeCompte(req, res) {
     if (q.a === "maj") {
       if (nom && min !== cle) {   // changement de pseudo : il doit être libre
         if (nom.length < 2) return fin(400, { erreur: "Pseudo trop court." });
+        if (min === "admin") return fin(409, { erreur: "Ce pseudo est réservé." });
         if (comptes[min]) return fin(409, { erreur: "Ce pseudo est déjà pris." });
         delete comptes[cle]; c.nom = nom; c.h = hashCode(min, q.code); comptes[min] = c;
       }
@@ -731,8 +733,11 @@ function routeClub(req, res, url) {
     sauverCL(); return fin(200, { ok: true });
   });
 }
+// idées des joueurs, présence et compte admin (serveur/admin.js)
+const ADMIN = require("./admin.js")({ dossier: DOSSIER_DONNEES, log, hashCode, codeOk, bloque, rate, nomPropre, series: SERIES_OK, salons, comptes: () => comptes, classement: () => CL });
 const serveurHttp = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || "/").split("?")[0]);
+  if (ADMIN.routes[p]) { ADMIN.routes[p](req, res, req.url || "/"); return; }
   if (p === "/compte") { routeCompte(req, res); return; }
   if (p === "/classement") { routeClassement(req, res, req.url || "/"); return; }
   if (p === "/club") { routeClub(req, res, req.url || "/"); return; }

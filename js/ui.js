@@ -25,7 +25,7 @@
     const UI = ILCA.interface, mode = ST.options.theme || "auto";
     const sombre = mode === "sombre" || (mode === "auto" && !!(mqSombre && mqSombre.matches));
     const c = UI[sombre ? "sombre" : "clair"], st = document.documentElement.style;
-    const v = { "--acc": UI.accent, "--acc-ink": UI.accentTexte, "--bad": UI.alerte, "--glass": c.verre, "--glass2": c.verreFort, "--ink": c.texte, "--ink2": c.texte2,
+    const v = { "--acc": UI.accent, "--acc-ink": UI.accentTexte, "--bad": UI.alerte, "--babord": UI.penonVent, "--tribord": UI.penonSous, "--glass": c.verre, "--glass2": c.verreFort, "--ink": c.texte, "--ink2": c.texte2,
       "--line": c.trait, "--fill": c.remplissage, "--fill2": c.remplissageFort, "--knob": c.bouton, "--shadow": c.ombre, "--scrim": c.voile, "--grad": c.degrade, "--txtBtn": c.texte };
     for (const k in v) st.setProperty(k, v[k]);
     st.setProperty("--chev", `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${c.texte2}' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>`)}")`);

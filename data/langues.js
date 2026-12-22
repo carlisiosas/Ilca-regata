@@ -83,6 +83,7 @@ window.ILCA = window.ILCA || {};
     [/^Parcours remouillé au (\d+)°$/, "Course re-laid at $1°"], [/^Aperçu affalé : attention dans une minute$/, "Postponement down: warning in one minute"],
     [/^Signal d'attention$/, "Warning signal"], [/^Pavillon O : pompage autorisé$/, "Flag O: pumping allowed"], [/^Préparatoire : pavillon (.+)$/, "Preparatory: flag $1"],
     [/^Une minute$/, "One minute"], [/^Changement de parcours \(pavillon C\) : bouée (.+) déplacée au (\d+)°$/, "Course change (flag C): mark $1 moved to $2°"],
+    [/^Rappel général ! Nouveau départ sous pavillon noir$/, "General recall! New start under black flag"],
     [/^Pavillon Y : gilets obligatoires$/, "Flag Y: lifejackets required"], [/^Rappel général ! Nouveau départ sous pavillon (.+)$/, "General recall! New start under flag $1"],
     [/^Rappel individuel \(pavillon X\)$/, "Individual recall (flag X)"], [/^Hors temps limite \(DNF\)$/, "Outside time limit (DNF)"], [/^Retour fait : repars$/, "Returned: go!"],
     [/^Mauvais côté : la bouée (.+) se laisse à bâbord$/, "Wrong side: leave mark $1 to port"], [/^Mauvais côté : la bouée (.+) se laisse à tribord$/, "Wrong side: leave mark $1 to starboard"],

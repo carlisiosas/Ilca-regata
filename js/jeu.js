@@ -17,6 +17,7 @@
   // cfg = copie de ST.course + mode ; reel = conditions réelles (ou null)
   // ---------------------------------------------------------------
   function construire(cfg, reel) {
+    ILCA.carte.fermer();
     { const en = document.getElementById("entracte"); if (en) en.hidden = true; }   // entracte de la régate précédente
     const base = ILCA.lieux[cfg.lieu] || ILCA.lieux.garda;
     const lieu = Object.assign({}, base);
@@ -669,13 +670,14 @@
   function bandeau(txt, cls) { const b = $("band"); b.textContent = txt; b.className = "hud jeu " + (cls || ""); b.hidden = false; clearTimeout(bandeau.h); bandeau.h = setTimeout(() => b.hidden = true, 7000); }
   function hailIn(txt) { const b = $("hailIn"); b.textContent = txt; b.hidden = false; clearTimeout(hailIn.h); hailIn.h = setTimeout(() => b.hidden = true, 2200); }
   function changerVue() { ST.options.vue = (ST.options.vue + 1) % R.VUES.length; ST.sauver(); toast(T(R.VUES[ST.options.vue].nom)); }
-  function toggleCarte() { ST.options.carteVisible = !ST.options.carteVisible; ST.sauver(); $("carte").hidden = !ST.options.carteVisible; }
+  const hex = c => typeof c === "number" ? "#" + c.toString(16).padStart(6, "0") : c || "#ccc";
+  function toggleCarte() { ILCA.carte.ouvrir(); }   // grande carte (js/carte.js)
   function toggleSon() { ST.options.son = !ST.options.son; if (ST.options.son) ILCA.son.demarrer(); majSon(); ST.sauver(); }
   function majSon() { $("bSon").textContent = ST.options.son ? "🔊" : "🔇"; ILCA.son.couper(!ST.options.son); }
   $("bCam").onclick = changerVue; $("bCarte").onclick = toggleCarte; $("bSon").onclick = toggleSon;
   $("bPause").onclick = () => ILCA.ui.pause();
   $("bRight").onclick = () => { if (J && J.moi.s.chavire && !J.moi.s.redresse) J.moi.s.redresse = 3.5; };
-  majSon(); $("carte").hidden = !ST.options.carteVisible;
+  majSon();
 
   // Compas (bande en haut)
   const cc = $("compass"), cx = cc.getContext("2d");
@@ -730,81 +732,6 @@
     };
     draw(34, st.auVent, U.penonVent || "#FF453A"); draw(68, st.sousVent, U.penonSous || "#30D158");
   }
-  // Carte : marques, bateaux, terre, vent (nord en haut)
-  const kc = $("carte"), kx = kc.getContext("2d");
-  let fondCarte = null, fondCle = "";
-  const hex = c => typeof c === "number" ? "#" + c.toString(16).padStart(6, "0") : c || "#ccc";
-  function dessineCarte() {
-    const j = J, W = kc.width, H = kc.height, B = j.jury && j.semi ? j.semi.Z : j.moi.s;
-    let pts = [{ x: B.x, z: B.z }];
-    const zoneJeu = j.surv ? { c: j.surv.centre, r: MSURV().zone } : j.chat ? { c: j.chat.centre, r: MCHAT().zone } : null;   // modes sans parcours : la zone
-    if (j.C && !j.C.libre && !(j.equipeT && ILCA.equipeJeu.cartePort(j))) pts = pts.concat(Object.values(j.C.mk));
-    if (j.equipeT) pts = pts.concat(ILCA.equipeJeu.pointsCarte(j));
-    if (zoneJeu) pts.push({ x: zoneJeu.c.x - zoneJeu.r, z: zoneJeu.c.z - zoneJeu.r }, { x: zoneJeu.c.x + zoneJeu.r, z: zoneJeu.c.z + zoneJeu.r });
-    const x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), z0 = Math.min(...pts.map(p => p.z)), z1 = Math.max(...pts.map(p => p.z));
-    const ext = Math.max(x1 - x0, z1 - z0, 500) * 1.25, cxm = (x0 + x1) / 2, czm = (z0 + z1) / 2;
-    const sc = W / ext, X = x => W / 2 + (x - cxm) * sc, Z = z => H / 2 + (z - czm) * sc;
-    const cle = Math.round(cxm / 100) + "," + Math.round(czm / 100) + "," + Math.round(ext / 100);
-    if (cle !== fondCle) {
-      fondCle = cle; fondCarte = document.createElement("canvas"); fondCarte.width = 48; fondCarte.height = 48;
-      const g = fondCarte.getContext("2d"), N = 48;
-      for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) {
-        const x = cxm + ((i + 0.5) / N - 0.5) * ext, z = czm + ((k + 0.5) / N - 0.5) * ext;
-        if (!estEau(x, z)) { g.fillStyle = (ILCA.themeUI || {}).carteTerre || "rgba(150,165,130,.85)"; g.fillRect(i, k, 1, 1); }
-      }
-    }
-    kx.clearRect(0, 0, W, H);
-    kx.drawImage(fondCarte, 0, 0, W, H);
-    if (zoneJeu) { kx.strokeStyle = (ILCA.themeUI || {}).carteTrait || "rgba(255,255,255,.7)"; kx.lineWidth = 2; kx.setLineDash([4, 3]); kx.beginPath(); kx.arc(X(zoneJeu.c.x), Z(zoneJeu.c.z), zoneJeu.r * sc, 0, 6.2832); kx.stroke(); kx.setLineDash([]); }
-    if (j.C && !j.C.libre) {
-      const C = j.C;
-      kx.strokeStyle = (ILCA.themeUI || {}).carteTrait || "rgba(255,255,255,.7)"; kx.lineWidth = 2; kx.setLineDash([4, 3]);
-      kx.beginPath(); kx.moveTo(X(C.mk.C.x), Z(C.mk.C.z)); kx.lineTo(X(C.mk.V.x), Z(C.mk.V.z)); kx.stroke();
-      kx.strokeStyle = "rgba(110,180,255,.8)"; kx.beginPath(); kx.moveTo(X(C.mk.A.x), Z(C.mk.A.z)); kx.lineTo(X(C.mk.A2.x), Z(C.mk.A2.z)); kx.stroke();
-      kx.setLineDash([]);
-      // parcours (Charles) : de la ligne de départ à l'arrivée, bouée après bouée, avec une flèche par bord ; bord en cours en couleur
-      {
-        const U = ILCA.themeUI || {}, mil = (a, b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
-        const pt = L => L.type === "bouee" ? C.mk[L.m] : (L.a && L.b && C.mk[L.a] && C.mk[L.b]) ? mil(C.mk[L.a], C.mk[L.b]) : null;
-        let prev = mil(C.mk.C, C.mk.V); const vus = {}, iCour = j.moi.P ? j.moi.P.i : -1;
-        C.legs.forEach((L, i) => {
-          const q = pt(L); if (!q || !prev) { prev = q || prev; return; }
-          const cle = Math.round(prev.x) + "," + Math.round(prev.z) + ">" + Math.round(q.x) + "," + Math.round(q.z), cour = i === iCour;
-          if (!vus[cle] || cour) {
-            vus[cle] = 1;
-            const ax = X(prev.x), az = Z(prev.z), bx = X(q.x), bz = Z(q.z), dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
-            kx.strokeStyle = cour ? (U.accent || "#E4570B") : (U.carteParcours || U.texte2 || "rgba(255,255,255,.55)"); kx.lineWidth = cour ? 2.2 : 1.4;
-            kx.beginPath(); kx.moveTo(ax + ux * 6, az + uz * 6); kx.lineTo(bx - ux * 6, bz - uz * 6); kx.stroke();
-            const mx = ax + dx * 0.55, mz = az + dz * 0.55, f = 6;   // flèche au milieu du bord
-            kx.fillStyle = kx.strokeStyle; kx.beginPath(); kx.moveTo(mx + ux * f, mz + uz * f); kx.lineTo(mx - ux * f * 0.6 - uz * f * 0.7, mz - uz * f * 0.6 + ux * f * 0.7); kx.lineTo(mx - ux * f * 0.6 + uz * f * 0.7, mz - uz * f * 0.6 - ux * f * 0.7); kx.closePath(); kx.fill();
-          }
-          prev = q;
-        });
-      }
-      const cb = j.moi.P ? ILCA.course.cible(C, j.moi.P) : null;
-      for (const id in C.mk) {
-        const m = C.mk[id], bat = m.type === "comite" || m.type === "arrivee";
-        const U = ILCA.themeUI || {};
-        kx.fillStyle = bat ? (U.texte || "#fff") : m.type === "viseur" ? (U.accent || "#E4570B") : "#ffd21a";   // bouées jaunes comme en vrai
-        kx.beginPath(); kx.arc(X(m.x), Z(m.z), bat ? 4 : 3.5, 0, 7); kx.fill();
-        if (cb && cb.m === id) { kx.strokeStyle = U.accent || "#E4570B"; kx.lineWidth = 2; kx.beginPath(); kx.arc(X(m.x), Z(m.z), 8, 0, 7); kx.stroke(); }
-      }
-    }
-    for (const e of j.flotte) {
-      if (e.joueur) continue;
-      kx.fillStyle = hex(e.gilet); kx.globalAlpha = e.P && e.P.statut !== "course" ? 0.4 : 0.95;
-      kx.beginPath(); kx.arc(X(e.s.x), Z(e.s.z), 2.6, 0, 7); kx.fill(); kx.globalAlpha = 1;
-    }
-    if (j.equipeT) ILCA.equipeJeu.carte(j, kx, X, Z);
-    if (j.fantome && j.fantome.s) { kx.fillStyle = "rgba(255,255,255,.6)"; kx.beginPath(); kx.arc(X(j.fantome.s.x), Z(j.fantome.s.z), 3, 0, 7); kx.fill(); }
-    kx.save(); kx.translate(X(B.x), Z(B.z)); kx.rotate(B.cap);
-    kx.fillStyle = (ILCA.themeUI || {}).accent || "#E4570B"; kx.beginPath(); kx.moveTo(0, -8); kx.lineTo(5, 6); kx.lineTo(-5, 6); kx.closePath(); kx.fill(); kx.restore();
-    const wd = j.ventLocal.dir * D2R;
-    kx.save(); kx.translate(W - 20, 20); kx.rotate(wd + Math.PI);
-    kx.strokeStyle = (ILCA.themeUI || {}).texte2 || "#ccc"; kx.lineWidth = 3; kx.beginPath(); kx.moveTo(0, -12); kx.lineTo(0, 12); kx.moveTo(-6, 5); kx.lineTo(0, 12); kx.lineTo(6, 5); kx.stroke(); kx.restore();
-    kx.fillStyle = (ILCA.themeUI || {}).texte || "#fff"; kx.font = "600 15px -apple-system,system-ui"; kx.fillText("N", 10, 20);
-  }
-
   // ---------------------------------------------------------------
   // HUD texte
   // ---------------------------------------------------------------
@@ -1464,7 +1391,7 @@
   // ---------------------------------------------------------------
   // Boucle
   // ---------------------------------------------------------------
-  let last = performance.now(), acc = 0, tHud = 0, tCarte = 0, tAppels = 0, tRegl = 0, tTrace = 0;
+  let last = performance.now(), acc = 0, tHud = 0, tAppels = 0, tRegl = 0, tTrace = 0;
   const DT = 1 / 120;
   // ---------------------------------------------------------------
   // Jury : semi-rigide (volant = pouce à gauche, manette des gaz et trim à droite, drapeaux rouge / vert)
@@ -2291,10 +2218,10 @@
     }
     volumeSono(j);
     for (const q of semis) q.Z.evts.length = 0;
-    tHud += dt; tCarte += dt;
+    tHud += dt;
     if (tHud > 0.1) { tHud = 0; if (j.com && !j.pause) majCommentaire(); if (j.equipeT) { ILCA.equipeJeu.hud(j); dessineCompas(j.semi.Z); } else if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); if (j.chat) majChatHud(); if (j.surv) majSurvieHud(); majIdeal(); dessineCompas(B); } }
     if (j.jury && j.semi) $("jVolSvg").style.transform = "rotate(" + (j.semi.Z.volant * 540).toFixed(1) + "deg)";   // comme un vrai volant : 1,5 tour de chaque côté
-    if (tCarte > 0.25 && ST.options.carteVisible) { tCarte = 0; dessineCarte(); }
+    if (!j.vitrine && j.mode !== "vitrine") { ILCA.carte.maj(j, dt); ILCA.carte.balise(j); }
     // penons seulement au près : ailleurs la voile se règle seule, ils ne serviraient à rien (Charles)
     const aT = j.jury ? 999 : Math.abs(B.TWA), pres = pc.hidden ? aT < (ILCA.physique.penonsPresMax || 62) : aT < (ILCA.physique.penonsPresMax || 62) + 8;
     if (pc.hidden === pres) pc.hidden = !pres;

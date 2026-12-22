@@ -286,11 +286,11 @@
     placerGaz();
   }
   function ecrire(id, t) { const e = $(id); if (e.textContent !== t) e.textContent = t; }
-  // carte : ponton, F50 et point visé. X, Z : mètres -> pixels
-  function carte(j, g, X, Z) {
-    const E = j.eq.E, C = D.couleurs, P = E.ponton, f = AV(P.cap), s = j.eq.f50.s, v = EQ.visee(E, j.semi.Z, s);
-    g.strokeStyle = C.ponton; g.lineWidth = 3; g.beginPath(); g.moveTo(X(P.x - f.x * 30), Z(P.z - f.z * 30)); g.lineTo(X(P.x + f.x * 30), Z(P.z + f.z * 30)); g.stroke();
-    if (v) { g.strokeStyle = C.cible; g.lineWidth = 2; g.beginPath(); g.arc(X(v.x), Z(v.z), 7, 0, 7); g.stroke(); }
+  // carte : ponton et point visé. P : mètres -> pixels, o : pixels par point d'écran
+  function carte(j, g, P, o) {
+    const E = j.eq.E, C = D.couleurs, Q = E.ponton, f = AV(Q.cap), v = EQ.visee(E, j.semi.Z, j.eq.f50.s), a = P(Q.x - f.x * 30, Q.z - f.z * 30), b = P(Q.x + f.x * 30, Q.z + f.z * 30);
+    g.strokeStyle = C.ponton; g.lineWidth = 3.5 * o; g.lineCap = "round"; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    if (v) { const q = P(v.x, v.z); g.strokeStyle = C.cible; g.lineWidth = 2.2 * o; g.beginPath(); g.arc(q[0], q[1], (7 + Math.sin(performance.now() / 260) * 1.2) * o, 0, 7); g.stroke(); }
   }
   const pointsCarte = j => { const E = j.eq.E, L = [j.eq.f50.s]; if (["prendre", "sortir", "rentrer", "reprendre", "accoster", "convoi"].includes(E.etape)) L.push(E.port, E.largage); return L; };
   // pendant la sortie et le retour, la carte se resserre sur le port

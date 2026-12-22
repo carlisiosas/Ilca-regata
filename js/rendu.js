@@ -878,60 +878,102 @@
       m.position.set(u.x + Math.sin(t * 1.3 + u.ph) * 0.3, u.y, u.z + Math.cos(t * 1.1 + u.ph) * 0.3); m.rotation.set(t * u.vr, t * u.vr * 0.7, u.ph); }
   };
 
-  // Bouées gonflables (Charles : grosses, colorées, visibles de loin même dans les vagues)
-  function boueeParcours(type, id) {
+  // Bouées gonflables : grosses, colorées, numéro peint tout autour, coutures, anses et sangles (les mêmes numéros que sur la carte)
+  const texBouees = {};
+  function texBouee(col, txt, forme) {
+    const cle = [col, txt, forme].join("|"); if (texBouees[cle]) return texBouees[cle];
+    const CP = ILCA.couleursParcours, c = document.createElement("canvas"), W = c.width = 1024, H = c.height = 512, x = c.getContext("2d");
+    x.fillStyle = col; x.fillRect(0, 0, W, H);
+    const om = x.createLinearGradient(0, 0, 0, H); om.addColorStop(0, "rgba(255,255,255,.16)"); om.addColorStop(0.5, "rgba(255,255,255,0)"); om.addColorStop(1, "rgba(0,0,0,.26)"); x.fillStyle = om; x.fillRect(0, 0, W, H);
+    const n = forme === "tetra" ? 3 : 4, L = W / n, bandeH = forme === "tetra" ? [0.44, 0.84] : forme === "sphere" ? [0.3, 0.68] : [0.2, 0.74];
+    x.fillStyle = CP.boueeBande; x.fillRect(0, H * bandeH[0], W, H * (bandeH[1] - bandeH[0]));   // large bande blanche : le numéro ressort de loin
+    x.fillStyle = "rgba(0,0,0,.14)"; x.fillRect(0, H * bandeH[1], W, 5); x.fillRect(0, H * bandeH[0] - 4, W, 4);
+    // coutures verticales, avec leur double piqûre
+    for (let q = 0; q < n * 2; q++) { const X = q * L / 2; x.fillStyle = "rgba(0,0,0,.13)"; x.fillRect(X - 2, 0, 4, H); x.fillStyle = "rgba(255,255,255,.2)"; x.fillRect(X + 3, 0, 2, H); }
+    // traces de sel et d'eau en bas
+    for (let q = 0; q < 90; q++) { x.fillStyle = "rgba(20,45,50," + (0.04 + Math.random() * 0.08).toFixed(2) + ")"; const X = Math.random() * W, h = H * (0.03 + Math.random() * 0.09); x.fillRect(X, H - h, 3 + Math.random() * 16, h); }
+    x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = CP.chiffre;
+    const hB = H * (bandeH[1] - bandeH[0]), yB = H * (bandeH[0] + bandeH[1]) / 2;
+    if (txt) for (let q = 0; q < n; q++) { const lg = txt.length > 1 ? 0.62 : 0.98; x.save(); x.translate((q + 0.5) * L, yB + hB * 0.04); x.scale(forme === "tetra" ? 0.95 : 0.82, 1); x.font = "900 " + Math.round(hB * lg) + "px Arial Black,Arial,sans-serif"; x.fillText(txt, 0, 0); x.restore(); }
+    else { const cb = 32; for (let a = 0; a < W / cb; a++) for (let b = 0; b < Math.floor(hB / cb); b++) if ((a + b) % 2) x.fillRect(a * cb, H * bandeH[0] + b * cb, cb, cb); }   // bouée d'arrivée : damier
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; texBouees[cle] = t; return t;
+  }
+  function boueeParcours(type, id, m0) {
     const g = new T.Group(), CP = ILCA.couleursParcours;
     const mat = col => new T.MeshStandardMaterial({ color: new T.Color(col).convertSRGBToLinear(), emissive: new T.Color(col).convertSRGBToLinear(), emissiveIntensity: 0.25, roughness: 0.5 });   // couleurs vraies (palette.js)
+    const peint = (col, txt, forme) => { const t = texBouee(col, txt, forme); return new T.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new T.Color(0xffffff), emissiveIntensity: 0.25, roughness: 0.42 }); };
+    const sangle = R.matSangle || (R.matSangle = new T.MeshStandardMaterial({ color: 0x15191c, roughness: 0.85 })), numero = ILCA.carte ? ILCA.carte.numero(m0 || { type, nom: id }) : id, coul = ILCA.carte ? ILCA.carte.couleurMarque(id, m0 || { type }) : CP.bouee;
     if (type === "viseur") {
-      const m = mat(CP.viseur);
-      const c = new T.Mesh(new T.CylinderGeometry(0.55, 0.65, 1.3, 20), m); c.position.y = 0.45; g.add(c);
-      const mt = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 2.6, 6), R.wMat); mt.position.y = 2.2; g.add(mt);
-      const o = pavillon("orange", 0.8, 0.55); o.position.y = 3.2; g.add(o); g.userData.orange = o;
+      // bout de ligne : bouée boudin et mât à pavillon (orange au départ, bleu à l'arrivée)
+      const m = peint(coul, id === "A2" ? "" : " ", "cylindre");
+      const c = new T.Mesh(new T.CylinderGeometry(0.6, 0.66, 1.35, 28), m); c.position.y = 0.5; g.add(c);
+      const d = new T.Mesh(new T.SphereGeometry(0.6, 28, 8, 0, 6.2832, 0, Math.PI / 2), mat(coul)); d.position.y = 1.17; d.scale.y = 0.4; g.add(d);
+      const mt = new T.Mesh(new T.CylinderGeometry(0.03, 0.035, 3.2, 8), R.wMat); mt.position.y = 2.6; g.add(mt);
+      const o = pavillon(id === "A2" ? "bleu" : "orange", 1.05, 0.72); o.position.y = 3.75; g.add(o); g.userData.orange = o;
     } else {
-      const porte = /^\d+[sp]$/.test(id || "");
-      const BS = ILCA.boueesSpot || {}, st = Object.assign({}, BS.defaut, BS[R.lieuCle] || {});   // forme et couleur selon le spot (data/palette.js)
-      { const Sa = ILCA.saisonActive && ILCA.saisonActive(); if (Sa && Sa.bouees) st.couleur = Sa.bouees; }   // événement saisonnier (data/saisons.js)
-      const m = mat(porte ? CP.porte : st.couleur || CP.bouee), bande = mat(CP.boueeBande);
-      if (st.forme === "tetra") {   // pyramide gonflable à 3 faces
-        const p = new T.Mesh(new T.ConeGeometry(1.35, 2.6, 3, 1), m); p.position.y = 1.15; g.add(p);
-        const b = new T.Mesh(new T.CylinderGeometry(0.72, 0.91, 0.36, 3, 1, true), bande); b.position.y = 0.9; g.add(b);   // bande blanche qui suit la pente
+      const BS = ILCA.boueesSpot || {}, st = Object.assign({}, BS.defaut, BS[R.lieuCle] || {}), m = peint(coul, numero, st.forme || "cylindre"), uni = mat(coul);   // forme selon le spot (data/palette.js)
+      if (st.forme === "tetra") {   // pyramide gonflable à 3 faces, boudins aux arêtes
+        const geo = new T.ConeGeometry(1.5, 2.8, 3, 1, true).toNonIndexed(); geo.computeVertexNormals(); const p = new T.Mesh(geo, m); p.position.y = 1.2; g.add(p);
+        const som = new T.Vector3(0, 2.6, 0), B = [0, 1, 2].map(q => { const a = q * 2.0944; return new T.Vector3(Math.sin(a) * 1.5, -0.2, Math.cos(a) * 1.5); });
+        const boudin = (a, b, r1, r2) => { const l = a.distanceTo(b), q = new T.Mesh(new T.CylinderGeometry(r2, r1, l, 10), uni); q.position.copy(a).lerp(b, 0.5); q.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(q); };
+        for (let q = 0; q < 3; q++) { boudin(B[q], som, 0.16, 0.09); boudin(B[q], B[(q + 1) % 3], 0.16, 0.16); const b = new T.Mesh(new T.SphereGeometry(0.17, 10, 8), uni); b.position.copy(B[q]); g.add(b); }
+        const t = new T.Mesh(new T.SphereGeometry(0.13, 10, 8), uni); t.position.copy(som); g.add(t);
       } else if (st.forme === "sphere") {   // bouée ronde
-        const p = new T.Mesh(new T.SphereGeometry(1.15, 28, 18), m); p.position.y = 0.95; g.add(p);
-        const b = new T.Mesh(new T.CylinderGeometry(1.14, 1.14, 0.3, 28, 1, true), bande); b.position.y = 1.2; g.add(b);
+        const p = new T.Mesh(new T.SphereGeometry(1.25, 36, 22), m); p.position.y = 0.95; g.add(p);
+        const a = new T.Mesh(new T.TorusGeometry(0.2, 0.05, 8, 16), sangle); a.position.y = 2.24; g.add(a);
       } else {
-      // cylindre gonflé : corps + dôme arrondi + boudin en bas
-      const c = new T.Mesh(new T.CylinderGeometry(1.0, 1.05, 2.0, 32), m); c.position.y = 1.0; g.add(c);
-      const top = new T.Mesh(new T.SphereGeometry(1.0, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), m); top.position.y = 2.0; top.scale.y = 0.45; g.add(top);
-      const tore = new T.Mesh(new T.TorusGeometry(1.05, 0.14, 10, 32), m); tore.rotation.x = Math.PI / 2; tore.position.y = 0.05; g.add(tore);
-      const b = new T.Mesh(new T.CylinderGeometry(1.012, 1.02, 0.32, 32, 1, true), bande); b.position.y = 1.35; g.add(b);
+        // cylindre gonflé : corps + dôme arrondi + boudin en bas
+        const c = new T.Mesh(new T.CylinderGeometry(1.05, 1.1, 2.1, 36, 1, true), m); c.position.y = 1.05; g.add(c);
+        const top = new T.Mesh(new T.SphereGeometry(1.05, 36, 12, 0, Math.PI * 2, 0, Math.PI / 2), uni); top.position.y = 2.1; top.scale.y = 0.42; g.add(top);
+        for (const [y, r] of [[0.05, 0.16], [2.08, 0.07]]) { const b = new T.Mesh(new T.TorusGeometry(y > 1 ? 1.04 : 1.1, r, 10, 36), uni); b.rotation.x = Math.PI / 2; b.position.y = y; g.add(b); }
+        const a = new T.Mesh(new T.TorusGeometry(0.22, 0.05, 8, 16), sangle); a.position.y = 2.56; g.add(a);
       }
+      for (let q = 0; q < 3; q++) { const a = q * 2.0944 + 0.5, r = st.forme === "tetra" ? 0.95 : 1.12, b = new T.Mesh(new T.BoxGeometry(0.09, 0.34, 0.07), sangle); b.position.set(Math.sin(a) * r, 0.22, Math.cos(a) * r); b.rotation.y = a; g.add(b); }   // points d'ancrage
     }
     g.traverse(q => { if (q.isMesh) q.castShadow = true; });
     // nuit : bouée lumineuse (feu à éclats au sommet, matière qui luit)
-    { const F = (ILCA.nuit && ILCA.nuit.feux) || {}, f = feu(F.bouee, 1.15); f.position.y = type === "viseur" ? 3.9 : 2.75; g.add(f); g.userData.feu = f;
+    { const F = (ILCA.nuit && ILCA.nuit.feux) || {}, f = feu(F.bouee, 1.15); f.position.y = type === "viseur" ? 4.35 : 2.95; g.add(f); g.userData.feu = f;
       g.userData.mats = []; g.traverse(q => { if (q.isMesh && q.material.emissive && q.material !== R.wMat && !g.userData.mats.includes(q.material)) g.userData.mats.push(q.material); }); }
     return g;
   }
-  // Ligne pointillée posée sur l'eau (suit les vagues), faite de tirets plats bien visibles
-  function ligneEau(a, b, col) {
-    const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(6, Math.round(L / 5));
-    const g = new T.Group(), mat = new T.MeshBasicMaterial({ color: col, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    const geo = new T.PlaneGeometry(0.55, 3.0); geo.rotateX(-Math.PI / 2);
-    const ang = Math.atan2(b.x - a.x, b.z - a.z), tirets = [];
-    for (let i = 0; i < n; i++) {
-      const u = (i + 0.5) / n, m = new T.Mesh(geo, mat);
-      m.userData.x = a.x + (b.x - a.x) * u; m.userData.z = a.z + (b.z - a.z) * u; m.rotation.y = ang; m.renderOrder = 2;
-      g.add(m); tirets.push(m);
-    }
-    return { g, mat, maj(t, op) { g.visible = op > 0.3; if (!g.visible) return; mat.color.set(col).multiplyScalar(1 - 0.7 * (R.nuitN || 0)); const h = R.surface || R.hauteur; for (const m of tirets) m.position.set(m.userData.x, h(m.userData.x, m.userData.z, t) + 0.18, m.userData.z); } };
+  // Ligne posée sur l'eau : un seul ruban qui épouse les vagues, deux couleurs en damier (un seul appel de dessin)
+  function ligneEau(a, b, c1, c2) {
+    const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(4, Math.round(L / 2.4)), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, l = 0.62, pos = new Float32Array(n * 2 * 6 * 3), col = new Float32Array(n * 2 * 6 * 4), cs = [new T.Color(c1), new T.Color(c2)], ys = new Float32Array(n + 1);
+    let q = 0, qc = 0; const S6 = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]], idx = [];
+    for (let i = 0; i < n; i++) for (let r = 0; r < 2; r++) for (const [e, f] of S6) { const d = (i + e) * L / n, w = (r - 1 + f) * l; pos[q] = a.x + ux * d - uz * w; pos[q + 2] = a.z + uz * d + ux * w; idx.push(i + e); q += 3; const c = cs[(i + r) % 2]; col[qc++] = c.r; col[qc++] = c.g; col[qc++] = c.b; col[qc++] = 1; }
+    const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(pos, 3)); geo.setAttribute("color", new T.BufferAttribute(col, 4));
+    const mat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), g = new T.Mesh(geo, mat); g.frustumCulled = false; g.renderOrder = 2;
+    return { g, mat, maj(t, op) { g.visible = op > 0.02; if (!g.visible) return; mat.opacity = Math.min(0.95, op); mat.color.setScalar(1 - 0.6 * (R.nuitN || 0)); const h = R.surface || R.hauteur; for (let i = 0; i <= n; i++) ys[i] = h(a.x + ux * i * L / n, a.z + uz * i * L / n, t) + 0.16; for (let i = 0; i < idx.length; i++) pos[i * 3 + 1] = ys[idx[i]]; geo.attributes.position.needsUpdate = true; } };
   }
-  // Repère de la prochaine marque : anneau flottant + flèche qui pointe la bouée
+  // Repère de la prochaine marque : colonne de lumière douce au-dessus de la bouée et onde qui s'élargit sur l'eau
   function repere() {
     const CP = ILCA.couleursParcours, g = new T.Group();
-    const mat = new T.MeshBasicMaterial({ color: CP.repere, transparent: true, opacity: 0.9, depthWrite: false });
-    const an = new T.Mesh(new T.TorusGeometry(2.2, 0.16, 8, 40), mat); an.rotation.x = Math.PI / 2; g.add(an);
-    const fl = new T.Mesh(new T.ConeGeometry(0.9, 1.8, 4), mat); fl.rotation.x = Math.PI; fl.position.y = 1.6; g.add(fl);
-    g.userData.an = an; g.renderOrder = 3; return g;
+    const geo = new T.CylinderGeometry(0.22, 0.5, 6, 14, 1, true), n = geo.attributes.position.count, c = new Float32Array(n * 4), k = new T.Color(CP.repere);
+    for (let i = 0; i < n; i++) { c[i * 4] = k.r; c[i * 4 + 1] = k.g; c[i * 4 + 2] = k.b; c[i * 4 + 3] = geo.attributes.position.getY(i) > 0 ? 0 : 0.85; }
+    geo.setAttribute("color", new T.BufferAttribute(c, 4)); geo.translate(0, 5.4, 0);
+    const col = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false })); col.renderOrder = 3; g.add(col);
+    const an = new T.Mesh(new T.RingGeometry(0.93, 1, 48, 1), new T.MeshBasicMaterial({ color: CP.repere, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); an.rotation.x = -Math.PI / 2; an.renderOrder = 2; g.add(an);
+    g.userData.an = an; return g;
+  }
+  // Chevrons sur l'eau : le chemin à suivre autour de la marque, du bon côté (un seul appel de dessin)
+  const NCH = 26;
+  function chevrons() {
+    const n = NCH * 12, geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute("color", new T.BufferAttribute(new Float32Array(n * 4), 4));
+    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -5 })); m.frustumCulled = false; m.renderOrder = 2; m.visible = false; return m;
+  }
+  function cheminMarque(C, i, ech) {   // points { x, z, ax, az, u } tous les 5 m : approche, arrondi, sortie
+    const L = C.legs[i], O = [], mil = (a, b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }), ctr = l => !l ? null : l.type === "bouee" ? C.mk[l.m] : l.type === "depart" ? mil(C.mk.C, C.mk.V) : mil(C.mk[l.a], C.mk[l.b]);
+    if (!L || i < 1) return O; const A = ctr(C.legs[i - 1]), B = ctr(L), D = ctr(C.legs[i + 1]), nr = (a, b) => { const x = b.x - a.x, z = b.z - a.z, l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l }; };
+    const d1 = nr(A, B), d2 = D ? nr(B, D) : d1, r = 8 * ech, pas = 5 * ech, tour = (m, s, av, ap) => {   // s = 1 : laissée à bâbord
+      const P = [], dr = d => ({ x: -d.z, z: d.x }), a = dr(d1), b = dr(d2), a1 = Math.atan2(s * a.z, s * a.x), a2 = Math.atan2(s * b.z, s * b.x); let da = a2 - a1; da = s > 0 ? -((-da % 6.2832 + 6.2832) % 6.2832) : (da % 6.2832 + 6.2832) % 6.2832; if (Math.abs(da) > 4.4) da = 0;
+      for (let q = av; q > 0; q -= pas) P.push({ x: m.x + s * a.x * r - d1.x * q, z: m.z + s * a.z * r - d1.z * q, ax: d1.x, az: d1.z });
+      const n = Math.max(1, Math.round(Math.abs(da) * r / pas)); for (let q = 0; q <= n; q++) { const g = a1 + da * q / n, sg = da < 0 ? 1 : -1; P.push({ x: m.x + Math.cos(g) * r, z: m.z + Math.sin(g) * r, ax: Math.sin(g) * sg, az: -Math.cos(g) * sg }); }
+      const f = da ? b : a, df = da ? d2 : d1; for (let q = pas; q <= ap; q += pas) P.push({ x: m.x + s * f.x * r + df.x * q, z: m.z + s * f.z * r + df.z * q, ax: df.x, az: df.z });
+      return P; };
+    if (L.type === "bouee") O.push(...tour(B, L.cote < 0 ? 1 : -1, 25 * ech, 15 * ech));
+    else { for (let q = -20 * ech; q <= (L.type === "arrivee" ? 15 : 0) * ech; q += pas) O.push({ x: B.x + d1.x * q, z: B.z + d1.z * q, ax: d1.x, az: d1.z });
+      if (L.type === "porte") for (const id of [L.a, L.b]) { const m = C.mk[id], s = (m.x - B.x) * -d1.z + (m.z - B.z) * d1.x > 0 ? -1 : 1; O.push(...tour(m, s, 0, 5 * ech)); } }
+    const n = Math.min(NCH, O.length); O.length = n; O.forEach((q, k) => { q.u = k; }); return O;
   }
   R.setCourse = function (C) {
     if (R.courseG) { R.scene.remove(R.courseG); R.retirerFeux(R.courseG); jeterGeo(R.courseG); }
@@ -939,7 +981,7 @@
     for (const id in C.mk) {
       const m = C.mk[id];
       const bat = m.type === "comite" || m.type === "arrivee";
-      const o = bat ? bateauComite() : boueeParcours(m.type, id);
+      const o = bat ? bateauComite() : boueeParcours(m.type, id, m);
       o.position.set(m.x, 0, m.z);
       if (bat) {
         o.rotation.y = Math.atan2(C.u.x, C.u.z);   // étrave face au vent
@@ -954,8 +996,8 @@
     }
     // lignes de départ et d'arrivée : pointillés sur l'eau qui apparaissent quand on s'approche
     const CP = ILCA.couleursParcours;
-    R.ligneDep = ligneEau(C.mk.C, C.mk.V, CP.ligneDepart); G.add(R.ligneDep.g);
-    R.ligneArr = C.mk.A && C.mk.A2 ? ligneEau(C.mk.A, C.mk.A2, CP.ligneArrivee) : null; if (R.ligneArr) G.add(R.ligneArr.g);
+    R.ligneDep = ligneEau(C.mk.C, C.mk.V, CP.ligneDepart, CP.ligneDepart2); G.add(R.ligneDep.g); R.chev = chevrons(); R.chevCle = ""; G.add(R.chev);
+    R.ligneArr = C.mk.A && C.mk.A2 ? ligneEau(C.mk.A, C.mk.A2, CP.ligneDepart, CP.ligneArrivee2) : null; if (R.ligneArr) G.add(R.ligneArr.g);
     R.classe = C.o.serie === "Nacra 17" ? "classeN17" : C.o.serie === "J70" ? "classeJ70" : C.o.serie === "J80" ? "classeJ80" : C.o.serie === "iQFoil" ? "classeiQ" : C.o.serie === "Formula Kite" ? "classeKite" : "classe" + (C.o.serie ? String(C.o.serie).replace(/\D/g, "") : "6");
     // laylines
     R.laylines = [0, 1].map(() => { const l = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineDashedMaterial({ color: 0xffe14a, dashSize: 6, gapSize: 4, transparent: true, opacity: 0.85 })); G.add(l); return l; });
@@ -1006,19 +1048,35 @@
       }
     }
     const cb = ILCA.course.cible(C, P), leg = C.legs[P.i], sb = opts.bateau || { x: 0, z: 0 };
-    // pointillés : visibles en approchant (fondu entre 260 et 140 m du milieu de la ligne)
-    const proche = (a, b) => { const d = Math.hypot((a.x + b.x) / 2 - sb.x, (a.z + b.z) / 2 - sb.z); return S.clamp((260 - d) / 120, 0, 1); };
+    // lignes : visibles en approchant (fondu entre 420 et 260 m du milieu de la ligne)
+    const proche = (a, b) => { const d = Math.hypot((a.x + b.x) / 2 - sb.x, (a.z + b.z) / 2 - sb.z); return S.clamp((420 * (opts.echelle || 1) - d) / 160, 0, 1); };
     R.ligneDep.maj(t, C.etat !== "fini" && (!leg || leg.type === "depart") ? proche(C.mk.C, C.mk.V) : 0);
     if (R.ligneArr) R.ligneArr.maj(t, leg && leg.type === "arrivee" ? proche(C.mk.A, C.mk.A2) : 0);
     // repères : au-dessus de la bouée visée, ou des deux bouées de la porte
     const pts = !cb || !leg || leg.type === "depart" ? [] : leg.type === "porte" ? [C.mk[leg.a], C.mk[leg.b]] : leg.type === "bouee" ? [C.mk[leg.m]] : [];
+    const nuit = 1 - 0.35 * (R.nuitN || 0), ech = opts.echelle || 1;
     R.reperes.forEach((r, i) => {
       const m = pts[i]; r.visible = !!m; if (!m) return;
-      const d = Math.hypot(m.x - sb.x, m.z - sb.z), e = (opts.echelle || 1) * Math.max(1, d / 55);   // grossit au loin pour rester visible
-      r.position.set(m.x, R.hauteur(m.x, m.z, t) + (4.4 + Math.sin(t * 2.2) * 0.35) * e, m.z); r.scale.setScalar(e); r.userData.an.rotation.z = t * 0.8;
+      const d = Math.hypot(m.x - sb.x, m.z - sb.z), e = ech * Math.max(1, d / 62), k = (t * 0.45 + i * 0.5) % 1;   // grossit au loin pour rester visible
+      r.position.set(m.x, R.hauteur(m.x, m.z, t), m.z); r.children[0].scale.set(e, e, e); r.children[0].material.opacity = (0.75 + 0.15 * Math.sin(t * 2.4)) * nuit;
+      r.userData.an.scale.setScalar((1.6 + k * 5) * Math.min(e, ech * 2.5)); r.userData.an.position.y = 0.25; r.userData.an.material.opacity = (1 - k) * 0.8 * nuit;
     });
+    // chevrons : à l'approche de la marque seulement, une vague de lumière court dans le sens de la route
+    { const ch = R.chev, dM = cb ? Math.hypot(cb.x - sb.x, cb.z - sb.z) : 1e9, op = leg && leg.type !== "depart" && P.statut === "course" && C.etat !== "procedure" ? S.clamp((190 * ech - dM) / (70 * ech), 0, 1) : 0; ch.visible = op > 0.02;
+      if (ch.visible) {
+        const cle = [C.version || 0, P.i, leg.m || leg.a, ech.toFixed(2), Math.round(cb.x), Math.round(cb.z)].join(); if (cle !== R.chevCle) { R.chevCle = cle; R.chevL = cheminMarque(C, P.i, ech); }
+        const p = ch.geometry.attributes.position, c = ch.geometry.attributes.color, a = p.array, b = c.array, k = new T.Color(ILCA.couleursParcours.fleche), cam = R.cam; let q = 0, qc = 0; a.fill(0); b.fill(0);
+        for (const f of R.chevL) {
+          // chevron flottant tourné vers la caméra : pointe en haut = tout droit, à gauche = on tourne à gauche (lisible au ras de l'eau)
+          const dx = f.x - cam.position.x, dz = f.z - cam.position.z, D = Math.hypot(dx, dz) || 1, vx = dx / D, vz = dz / D, dr = f.ax * -vz + f.az * vx, av = f.ax * vx + f.az * vz, n = Math.hypot(dr, av) || 1, cx = dr / n, cy = av / n;
+          const h = R.surface(f.x, f.z, t) + 1.05 * ech, tl = ech * S.clamp(D / 30, 0.75, 1.6), al = op * S.clamp((D - 5 * ech) / (6 * ech), 0, 1) * (0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.cos(f.u * 0.8 - t * 5.5), 3)) * nuit;
+          const pt = (u, v) => { const X = (u * cy + v * cx) * tl, Y = (v * cy - u * cx) * tl * 0.8; a[q++] = f.x - vz * X; a[q++] = h + Y; a[q++] = f.z + vx * X; b[qc++] = k.r; b[qc++] = k.g; b[qc++] = k.b; b[qc++] = al; };
+          for (const sg of [-1, 1]) { pt(0, 0.42); pt(sg * 0.62, -0.12); pt(sg * 0.62, -0.46); pt(0, 0.42); pt(sg * 0.62, -0.46); pt(0, 0.08); }
+        }
+        p.needsUpdate = c.needsUpdate = true;
+      } }
     // bouées : un peu plus grosses de loin pour rester visibles dans les vagues
-    for (const b of R.bouees) if (b.userData.type === "bouee") { const d = Math.hypot(b.userData.x - sb.x, b.userData.z - sb.z); b.scale.setScalar((opts.echelle || 1) * Math.max(1, d / 80)); }
+    for (const b of R.bouees) if (b.userData.type === "bouee") { const d = Math.hypot(b.userData.x - sb.x, b.userData.z - sb.z); b.scale.setScalar((opts.echelle || 1) * Math.max(1, Math.pow(d / 60, 0.75))); }
     // laylines vers la prochaine bouée
     const show = opts.aide && leg && leg.type === "bouee" && opts.ventA;
     R.laylines.forEach(l => l.visible = !!show);

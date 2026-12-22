@@ -73,7 +73,7 @@ body.expert #spdBox{padding:6px 12px}
 #portant .alerte{background:var(--bad);color:#fff;animation:clig .6s steps(2) infinite}
 @keyframes clig{50%{opacity:.45}}
 #classt,#entrS,#tele{border-radius:16px;padding:7px 11px;font-size:12px}
-#classt{min-width:140px}
+#classt{min-width:118px;max-height:max(88px,calc(100vh - 300px - var(--st) - var(--sb)));overflow:hidden}
 #classt div{display:flex;gap:7px;white-space:nowrap;line-height:1.5;align-items:center}
 #classt .eq{width:8px;height:8px;border-radius:50%;flex:none}
 .eqRes{display:flex;gap:10px;margin:6px 0 10px}
@@ -84,7 +84,7 @@ body.expert #spdBox{padding:6px 12px}
 #classt div span{flex:1;overflow:hidden;text-overflow:ellipsis}
 #classt div i{font-style:normal;color:var(--ink2)}
 #classt div.moi,#classt div.moi b{color:var(--acc);font-weight:700}
-#entrS{max-width:38vw;line-height:1.4}
+#entrS{top:calc(112px + var(--st));right:calc(var(--m) + var(--sr));max-width:172px;line-height:1.35;pointer-events:none}
 #entrS b{font-weight:700}
 #tele table{border-collapse:collapse;font-size:11px}
 #tele td{padding:0 4px 0 0;white-space:nowrap;color:var(--ink2)}
@@ -109,13 +109,29 @@ body:not(.calib) #tele{display:none}
 #rRang .ec{margin-left:7px;font-size:.78em;font-variant-numeric:tabular-nums}
 #rRang .ec.av{color:var(--acc)}
 /* option « sans affichage » : compas, penons et montre seulement */
-body.sansHud #spdBox,body.sansHud #portant,body.sansHud #classt,body.sansHud #tele,body.sansHud #rNext,body.sansHud #carte,body.sansHud #bCarte,body.sansHud #entrS,body.sansHud #rRang,body.sansHud #rRang+.sep{display:none!important}
+body.sansHud #spdBox,body.sansHud #portant,body.sansHud #classt,body.sansHud #tele,body.sansHud #rNext,body.sansHud #carte,body.sansHud #carteG,body.sansHud #balise,body.sansHud #bCarte,body.sansHud #entrS,body.sansHud #rRang,body.sansHud #rRang+.sep{display:none!important}
 #rT{min-width:3.2em;text-align:right}
 #rT.chaud{color:var(--acc)}
 #rFlags{display:flex;gap:3px}
 #rFlags:empty{display:none}
 #tr2{top:calc(66px + var(--st));right:calc(var(--m) + var(--sr));display:flex;gap:8px}
-#carte{top:calc(112px + var(--st));right:calc(var(--m) + var(--sr));width:110px;height:110px;border-radius:18px;pointer-events:none}
+/* mini-carte (sous la vitesse), grande carte au centre entre les commandes, balise de la prochaine marque : js/carte.js */
+#tl>#carte{width:138px;height:min(150px,calc(100vh - 244px - var(--st) - var(--sb)));min-height:96px;border-radius:18px;pointer-events:auto;cursor:pointer;padding:0;background:none}
+#classt{top:calc(112px + var(--st));right:calc(var(--m) + var(--sr));pointer-events:none}
+#carteG{top:calc(8px + var(--st));bottom:calc(8px + var(--sb));left:50%;transform:translateX(-50%);width:min(calc(100vh - 16px),calc(100vw - 460px));min-width:300px;border-radius:24px;overflow:hidden;z-index:5;padding:0;box-shadow:0 18px 50px var(--shadow)}
+#carteGc{display:block;width:100%;height:100%;cursor:pointer}
+#carteB{position:absolute;left:10px;top:10px;display:flex;gap:7px}
+#carteB button.on{background:var(--ink);color:var(--glass2)}
+#balise{left:0;top:0;display:flex;align-items:center;gap:7px;padding:4px 11px 4px 5px;height:32px;border-radius:16px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;z-index:2;will-change:transform}
+#balise[hidden]{display:none}
+#balN{min-width:23px;height:23px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#12222b;padding:0 5px}
+#balN:empty{width:23px;padding:0}#balN.damier{background:conic-gradient(#fff 25%,#111 0 50%,#fff 0 75%,#111 0) 0 0/9px 9px!important}
+#balF{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#balise.bab #balF{color:var(--babord)}#balise.tri #balF{color:var(--tribord)}
+#balA{position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--glass2);filter:drop-shadow(0 1px 1px var(--shadow))}
+#balise.g #balA,#balise.d #balA{top:50%;margin:-8px 0 0;border-width:8px;border-top-color:transparent}
+#balise.g #balA{left:-17px;border-right-color:var(--acc)}#balise.d #balA{left:auto;right:-17px;border-left-color:var(--acc)}
+#balise.g,#balise.d{box-shadow:inset 0 0 0 2px var(--acc),0 6px 20px var(--shadow)}
 .pv{display:inline-block;width:20px;height:13px;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .pv.cl{width:auto;padding:0 3px;background:#fff;color:#1d3f8f;font-size:9px;line-height:13px;font-weight:800}
 .pv.P{background:radial-gradient(#fff 0 0) center/8px 5px no-repeat,#1f4fbf}
@@ -132,7 +148,7 @@ body.sansHud #spdBox,body.sansHud #portant,body.sansHud #classt,body.sansHud #te
 #entracte{top:calc(56px + var(--st));left:50%;transform:translateX(-50%);min-width:220px;max-width:min(70vw,420px);border-radius:16px;padding:10px 14px;font-size:13px;text-align:center;pointer-events:none;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:var(--ink)}
 #entT{font-weight:700;font-size:14px}#entC{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin:2px 0 6px}
 #entTab{width:100%;font-size:12px;border-collapse:collapse}#entTab td{padding:1px 4px;text-align:left}#entTab td:last-child{text-align:right}#entTab tr.moi{font-weight:700}
-#band{top:calc(100px + var(--st));left:50%;transform:translateX(-50%);max-width:min(64vw,560px);border-radius:16px;padding:8px 14px;font-size:13px;font-weight:600;text-align:center;pointer-events:none;
+#band{z-index:3;top:calc(100px + var(--st));left:50%;transform:translateX(-50%);max-width:min(64vw,560px);border-radius:16px;padding:8px 14px;font-size:13px;font-weight:600;text-align:center;pointer-events:none;
  background:var(--bad);color:#fff;box-shadow:0 8px 24px var(--shadow);animation:pop .5s var(--spring)}
 #band.info{background:var(--glass2);color:var(--ink);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
 #tvLab{bottom:calc(52px + var(--sb));left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;letter-spacing:.04em;padding:3px 10px;border-radius:10px;background:var(--glass2);color:var(--ink);pointer-events:none}
@@ -232,7 +248,7 @@ body:not(.manuel) #bQuick{display:none}
 #rep select{width:auto;max-width:9em;min-height:40px}
 #repT{font-size:13px;font-weight:600;min-width:4.5em;text-align:center}
 #traces{position:fixed;inset:0;width:100%;height:100%;display:block;background:#0c2e42;z-index:2}
-body.replay #hud .jeu,body.replay #carte,body.replay #info{display:none!important}
+body.replay #hud .jeu,body.replay #carte,body.replay #carteG,body.replay #balise,body.replay #info{display:none!important}
 
 /* ---------- feuilles (menus) ---------- */
 .ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--scrim);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
@@ -374,7 +390,6 @@ details.plus[open] summary::after{transform:rotate(45deg)}
 #salonListe .pl button{padding:6px 12px;font-size:13px}#salonListe .pl button.on{background:var(--acc);color:var(--acc-ink)}
 /* équipe technique : joystick, gaz, action, indications */
 body.equipeT #classt,body.equipeT #race,body.equipeT #bAbandon,body.equipeT #zbTrace{display:none!important}
-body.equipeT #carte{right:auto;left:calc(var(--m) + var(--sl));top:calc(82px + var(--st))}
 #eqHud{inset:0}#eqHud[hidden],#eqTop[hidden],#eqAide[hidden]{display:none}
 body:not(.equipeT) #eqTop,body:not(.equipeT) #eqAide{display:none}
 #eqTop{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;padding:7px 14px;border-radius:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -408,6 +423,7 @@ body:not(.equipeT) #eqTop,body:not(.equipeT) #eqAide{display:none}
 #eqRT{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}#eqRB{color:var(--ink2);font-size:13px}#eqRC{list-style:none;margin:10px auto;padding:0;display:inline-flex;flex-direction:column;gap:6px;text-align:left;font-size:15px}#eqRC li{display:flex;align-items:center;gap:9px;color:var(--ink2)}#eqRC li.ok{color:var(--ink)}
 @media (prefers-reduced-motion:reduce){#eqAct.pret,#eqVol button.pret,#eqREt i{animation:none}}
 /* jury : semi-rigide */
+@media (max-height:520px){body.jury #classt{display:none!important}}
 body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,body.jury #portant,body.jury #hails,body.jury #tele{display:none!important}
 #juryHud{inset:0}
 #jVol{position:fixed;left:calc(var(--m) + var(--sl));bottom:calc(14px + var(--sb));width:88px;height:88px;pointer-events:none;opacity:.9}
@@ -537,8 +553,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <div class="hud" id="tl">
     <div class="v jeu" id="spdBox"><div class="aide" id="spd">0.0 <small>nds</small></div><div id="info"></div></div>
     <div class="aide jeu" id="portant"></div>
-    <div class="v jeu" id="classt" hidden></div>
-    <div class="v jeu" id="entrS" hidden></div>
+    <canvas class="v" id="carte" role="img" aria-label="Mini-carte" title="Carte (M)"></canvas>
     <div class="v jeu" id="tele"><table><tbody id="tt"></tbody></table></div>
   </div>
   <div class="hud jeu" id="top">
@@ -559,13 +574,17 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
     <button id="bRec" class="petit jeu" title="Clip" aria-label="Clip"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle class="pt" cx="12" cy="12" r="3.2" fill="currentColor"/></svg><span id="recT"></span></button>
     <button id="bCarte" class="petit" title="Carte (M)" aria-label="Carte"><svg class="i" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
   </div>
+  <div class="hud v jeu" id="classt" hidden></div>
+  <div class="hud v jeu" id="entrS" hidden></div>
   <div class="hud v" id="clipMenu" hidden>
     <span class="seg" id="mFmt"><button data-v="v">9:16</button><button data-v="h">16:9</button></span>
     <span class="seg" id="mType"><button data-v="video" data-t="Vidéo">Vidéo</button><button data-v="gif">GIF</button></span>
     <button class="go" id="bClipRec"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg><span>REC</span></button>
     <button id="bClip15" data-t="Garder les 15 dernières s">Garder les 15 dernières s</button>
   </div>
-  <canvas class="hud v" id="carte" width="220" height="220"></canvas>
+  <div class="hud v" id="carteG" hidden><canvas id="carteGc" role="img" aria-label="Carte du parcours"></canvas>
+    <div id="carteB"><button id="carteNord" class="petit" title="Nord en haut" aria-label="Nord en haut"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l5 9H7z" fill="currentColor"/><path d="M12 21l5-9H7z"/></svg></button><button id="carteOeil" class="petit" title="Mini-carte" aria-label="Mini-carte"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><rect x="5.5" y="6.5" width="7" height="6" rx="1.2" fill="currentColor"/></svg></button><button id="carteX" class="petit" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+  <div class="hud v jeu" id="balise" hidden><i id="balA"></i><b id="balN"></b><span id="balD"></span><svg id="balF" viewBox="0 0 24 24"><path d="M18 20v-7a6 6 0 0 0-6-6H7"/><path d="M11 2.5L6 7l5 4.5"/></svg></div>
 
   <div class="hud jeu" id="acts">
     <button id="bTours" hidden><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg><span data-t="Faire mon 360°">Faire mon 360°</span></button>
@@ -676,7 +695,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.79</small></h1>
+      <h1>Régate ILCA<small>v1.80</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -986,6 +1005,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/rendu.js"></script>
 <script src="js/replay.js"></script>
 <script src="js/reseau.js"></script>
+<script src="js/carte.js"></script>
 <script src="js/jeu.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/equipejeu.js"></script>

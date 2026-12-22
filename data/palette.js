@@ -151,6 +151,14 @@
     }
   };
 
+  // Carte (js/carte.js) : fond marin foncé pour que la route et les bouées ressortent, même au soleil
+  ILCA.couleursCarte = {
+    large: "#0B2E40", eau: "#11455A", cote: "#2F8793", rive: "#F1E3BE", terre: "#B9AE84", hauteur: "#6F7F55",
+    grille: "rgba(255,255,255,.07)", texte: "#F4FAFB", halo: "rgba(5,24,34,.75)", chiffre: "#12222B",
+    encours: "#FF6A2B", lueur: "rgba(255,106,43,.28)", suivant: "rgba(255,255,255,.85)", apres: "rgba(255,255,255,.34)", trace: "#FFFFFF",
+    ligne: "#FFFFFF", depart: "#FF6A2B", damier: "#10181D", comite: "#F4FAFB", vent: "#8FE0FF", nord: "#FF5A4A", courant: "#7CF0C4"
+  };
+
   // Parcours : bouées gonflables, repère de la prochaine marque, lignes sur l'eau
   ILCA.couleursParcours = {
     ecumeBouee: 0xf2f6f7,   // couronne d'écume autour des bouées
@@ -158,6 +166,10 @@
     boueeBande: "#FFFFFF",   // bande blanche autour de la bouée
     porte: "#FFD21A",        // bouées de la porte (jaune)
     viseur: "#FFD21A",
+    arrivee: "#3D8BFF",      // bouée d'arrivée (bleue, comme le pavillon bleu)
+    chiffre: "#14212A",      // numéros peints sur les bouées
+    fleche: "#FFD84D",       // chevrons sur l'eau qui montrent de quel côté tourner
+    ligneDepart2: "#FF6A2B", ligneArrivee2: "#10181D",   // deuxième couleur des lignes (départ blanc et orange, arrivée en damier)
     repere: "#E4570B",       // anneau et flèche au-dessus de la prochaine marque
     ligneDepart: "#FFFFFF",
     ligneArrivee: "#6FB6FF",

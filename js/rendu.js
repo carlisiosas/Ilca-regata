@@ -317,7 +317,7 @@
     // ---------- Mer : mêmes grandes vagues que la physique + petites vagues de vent (image seulement) ----------
     const NS = 12;
     const mkWaterMat = (loin) => new T.ShaderMaterial({
-      defines: { QUAL: 2, NRIS: 24 },   // niveau de qualité (R.setQualite) : effets coupés en basse
+      defines: { QUAL: 2, NRIS: 24, MERFX: ILCA.effetsMer && ILCA.effetsMer.ecume > 0 ? 1 : 0 },   // niveau de qualité (R.setQualite) : effets coupés en basse
       uniforms: {
         uT: { value: 0 }, uW: { value: Array.from({ length: MAXO }, () => new T.Vector4()) },
         uP: { value: Array.from({ length: MAXO }, () => new T.Vector4()) },
@@ -325,7 +325,8 @@
         uAmpTot: { value: 0.3 }, uCam: { value: new T.Vector3() }, uSun: { value: sunDir }, uFog: { value: fogCol }, uFogNF: { value: new T.Vector3(900, 16000, 0.92) },
         uFoam: { value: 0.3 }, uMerFx: { value: (ILCA.effetsMer && ILCA.effetsMer.ecume) || 0 }, uChop: { value: 1 }, uG: { value: Array.from({ length: 24 }, () => new T.Vector4(0, 0, 1, 0)) },
         uHole: { value: new T.Vector3(0, 0, 99) }, uLoin: { value: loin ? 1 : 0 }, uWind: { value: new T.Vector2(0, 1) }, uFlux: { value: new T.Vector2(0, 0) },
-        uDeep: { value: new T.Color() }, uScat: { value: new T.Color() }, uCouv: { value: 0.3 },
+        uDeep: { value: new T.Color() }, uScat: { value: new T.Color() }, uCreux: { value: new T.Color() }, uCorps: { value: new T.Color() }, uCrete: { value: new T.Color() },
+        uBeau: { value: new T.Vector4(1, 1, 1, 1) }, uBeau2: { value: new T.Vector4(0.45, 0.1, 0.6, 0.5) }, uCouv: { value: 0.3 },
         uDet: { value: R.texDet },
         uRid: { value: 1 }, uFA: { value: R.texFA }, uFAs: { value: R.texFAs }, uFB: { value: R.texFB },
         uFP: { value: new T.Vector4(37, 1, 0.5, 0) }, uFQ: { value: new T.Vector4(5.9, 0.5, 0, 0) }, uNG: { value: 0.9 },
@@ -368,7 +369,7 @@
           vW=P;vN=normalize(N);vJ=J;vH=P.y/max(uAmpTot,.05);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
       fragmentShader: GLSL_NOISE + GLSL_SKY + `
-        uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uFogNF,uHole,uDeep,uScat,uEcume;uniform vec2 uWind,uFlux;
+        uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uFogNF,uHole,uDeep,uScat,uCreux,uCorps,uCrete,uEcume;uniform vec4 uBeau,uBeau2;uniform float uAmpTot;uniform vec2 uWind,uFlux;
         varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;
         vec2 wv(vec2 p,vec2 d,float k,float a){float ph=k*dot(d,p)-sqrt(9.81*k)*uT;return d*k*a*cos(ph);}
         void main(){
@@ -421,7 +422,7 @@
             vec2 t5=texture2D(uDet,vec2(pw.x*.9+pw.y*.43,pw.y*.9-pw.x*.43)/.42-vec2(uT*.8,uT*.1)).xy-.5;
             vec2 t6=texture2D(uDet,vec2(pw.x*.9-pw.y*.43,pw.y*.9+pw.x*.43)/.23-vec2(uT*1.15,-uT*.15)).xy-.5;
             float patte=.35+.9*smoothstep(.3,.8,ns(pw*vec2(.10,.28)-vec2(uT*.7,0.)));
-            gl+=(t5*.16+t6*.11)*patte*pres*uRid*(1.+1.2*max(gs,0.)-.6*max(-gs,0.));
+            gl+=(t5*.16+t6*.11)*uBeau2.z*patte*pres*uRid*(1.+1.2*max(gs,0.)-.6*max(-gs,0.));
           }
           vec2 g=gl.x*wd+gl.y*wp;
           // sillage persistant : écume (r) et eau lissée (v) peintes par les bateaux, qui s'effacent en quelques secondes
@@ -484,14 +485,17 @@
            float rang=.45+1.1*ns(vec2(dot(p,wd)*.045,dot(p,wp)*.012)-vec2(uT*.05,0.))*(.6+.8*ns(p*.006+3.1));
            float far=smoothstep(25.,260.,dist)*(1.-smoothstep(.04,.4,V.y))*(1.-.7*smoothstep(3000.,12000.,dist));
            N=normalize(N+vec3(vh.x,0.,vh.y)*sqrt(mss)*${(ILCA.merLoin && ILCA.merLoin.masquage || 1.4).toFixed(2)}*far*mix(1.,rang,smoothstep(.3,1.,far)*.8));}
-          float cosV=max(dot(N,V),0.);
+          // grande forme de la vague (sans les rides) : c'est elle qui porte la couleur, la transparence et la moitié du reflet
+          vec3 Nm=normalize(vN+vec3(-gW.x,0.,-gW.y)+vec3(-sF.x,0.,-sF.y)*uNG*.55);
+          vec3 Ns=normalize(mix(Nm,N,.5));
+          float cosV=max(dot(Ns,V),0.);
           float fr=.02+.98*pow(1.-cosV,5.);
-          fr=mix(fr,min(fr,.6),smoothstep(500.,4000.,dist));
+          float kAmp=smoothstep(.12,.75,uAmpTot),capR=mix(mix(.62,uBeau2.x,kAmp),.9,uNuit);fr=capR*(1.-exp(-fr/capR));   // le ciel ne recouvre jamais la couleur de l'eau
           float gR=smoothstep(0.,.4,gs),gM=smoothstep(0.,.4,-gs);   // une risée de +5 nds est déjà bien marquée
           fr*=1.-.5*gR+.2*gM;
           fr=mix(fr,min(fr,.16),gR);   // eau mate : plus de miroir de l'horizon dans la risée   // risée : eau mate qui reflète moins le ciel (plus sombre) ; molle : plus brillante (Charles : les risées doivent être foncées, pas blanches)
-          vec3 Rf=reflect(-V,N);Rf.y=abs(Rf.y)+.02;
-          vec3 Rn=normalize(Rf);vec3 skc=skyCol(Rn,uSun);
+          vec3 Rf=reflect(-V,N);vec3 Rs=reflect(-V,Ns);Rf.y=abs(Rf.y)+.02;
+          vec3 Rn=normalize(vec3(Rs.x,abs(Rs.y)+uBeau2.y*(1.-.9*uNuit),Rs.z));vec3 skc=skyCol(Rn,uSun);
           // les nuages du ciel se reflètent (une seule couche de bruit : le reflet est flou de toute façon)
           #if QUAL>0
           {float epr;float clr=nuageBas(Rn.xz/(Rn.y+.08)*1.4+uNuage.xy,epr)*smoothstep(0.,.18-.12*uCouches.x,Rn.y);
@@ -515,7 +519,11 @@
           #endif
           // corps de l'eau : bleu profond, éclairci en crête quand le soleil passe à travers
           float sunUp=clamp(uSun.y*1.6,.25,1.);
-          vec3 body=uDeep*(.55+.6*sunUp)*(1.-.4*gR+.25*gM)*(1.-.45*ombre);
+          // trois couleurs de la palette : creux sombre, corps de l'eau, crête lumineuse (vidéo de surf de Charles, 22/12)
+          float haut=(vH*1.25+(.5-vJ*.5)*.8)*(.3+.7*kAmp);   // petite mer : peu d'écart entre creux et crêtes (sinon des taches)
+          float lum=(.5+.62*sunUp)*(1.-.58*gR+.2*gM)*(1.-.4*ombre);
+          vec3 body=mix(uCreux,uCorps,smoothstep(-.8,.45,haut)*(.75+.25*fade)+.12*(1.-fade))*lum;
+          body=mix(body,vec3(dot(body,vec3(.3,.5,.2)))*vec3(.55,.85,1.3),uNuit*.8);
           // près des côtes : eau peu profonde plus claire, fond deviné et caustiques qui dansent (distance à la terre)
           if(uCoteOn>.5){vec2 cuv=(p-uCoteP.xy)/uCoteP.zw;
             if(cuv.x>0.&&cuv.y>0.&&cuv.x<1.&&cuv.y<1.){float dC=texture2D(uCote,cuv).r*2550.,sh=1.-smoothstep(10.,200.,dC);
@@ -525,17 +533,27 @@
                 #endif
                 body=mix(body,uScat*(1.8+.6*sunUp),sh*.48)+uScat*cau*sh*sh*sh*sunUp*1.1*(1.-ombre);}}}
           // ciel couvert : l'eau perd sa couleur et tire vers le vert-gris (vidéo de Charles dans la brise)
-          body=mix(body,vec3(dot(body,vec3(.3,.5,.2)))*vec3(.86,1.,.94),uCouv*.55);
-          float back=pow(max(dot(normalize(vec3(-V.x,.15,-V.z)),uSun),0.),3.);
-          body+=uScat*clamp(vH*.5+.3,0.,1.)*(.2+.5*back)*sunUp*(1.-.45*uCouv);
-          // subsurface : le soleil traverse les crêtes fines quand on le regarde à contre-jour.
-          // Plus fort sur les crêtes hautes et les faces raides tournées vers nous, et soleil bas.
-          vec3 Ls=normalize(vec3(uSun.x,.0001,uSun.z)),Vh=normalize(vec3(-V.x,.0001,-V.z)),Nh=vec3(N.x,0.,N.z);
-          float bk=pow(max(dot(Vh,Ls),0.),2.5);
-          float crH=smoothstep(-.1,.9,vH);
-          float face=clamp(dot(Nh,-Ls)*2.2,0.,1.)*clamp((1.-N.y)*6.,0.,1.);
-          float sss=bk*crH*crH*(.25+.75*face)*smoothstep(0.,.08,uSun.y)*(1.15-.5*sunUp)*(1.-.55*uCouv)*(.3+.7*fade);
-          body+=uScat*min(uSol,vec3(1.3))*sss*3.*uSSS;
+          body=mix(body,vec3(dot(body,vec3(.3,.5,.2)))*vec3(.86,1.,.94),uCouv*.22);
+          // lumière à travers la crête : l'eau y est mince, elle s'allume en turquoise. Partout un peu, beaucoup à contre-jour,
+          // surtout sur la face tournée vers nous, avec des coulées claires qui montent le long de la face
+          vec3 Ls=normalize(vec3(uSun.x,.0001,uSun.z)),Vh=normalize(vec3(-V.x,.0001,-V.z));
+          float bk=pow(max(dot(Vh,Ls),0.),2.);
+          float mince=smoothstep(.05,.95,haut+.18*(ns(p*.21)-.5));
+          float face=clamp(-dot(Nm.xz,Vh.xz)*3.5+.35,0.,1.);
+          float coul=ns(vec2(dot(p,wp)*1.15,dot(p,wd)*.16-uT*.12))*.6+ns(vec2(dot(p,wp)*2.9+4.,dot(p,wd)*.33-uT*.2))*.4;
+          coul=mix(1.,.45+1.15*smoothstep(.25,.8,coul),1.-smoothstep(40.,260.,dist));
+          float jour=smoothstep(-.02,.1,uSun.y)*(1.-.35*uCouv);
+          float trans=mince*(.3+.7*face)*coul*(.42+.9*bk)*(.45+.55*fade)*jour*(1.-.35*gR)*(1.-.3*uChaud)*(.3+.7*kAmp)*uBeau.x;
+          vec3 cC=mix(uCrete,vec3(dot(uCrete,vec3(.33)))*vec3(.6,.85,1.15),uNuit*.8)*mix(vec3(1.),min(uSol,vec3(1.4)),.45*(1.-uNuit))*(1.-.5*uNuit);
+          body=mix(body,cC*lum,clamp(trans,0.,.92))+cC*max(trans-.6,0.)*.55;
+          // ligne de crête : liseré clair tout en haut
+          body+=cC*smoothstep(.75,1.25,haut)*.22*jour*fade*uBeau.x;
+          // eau un peu brassée par la brise : marbrures claires et douces, de près seulement
+          if(dist<160.){float ma=smoothstep(.5,.82,fbm(p*vec2(1.5)+N.xz*1.2+wd*uT*.12))*(.4+.6*ns(p*9.1+3.));
+            body+=uCrete*lum*ma*.3*(.25+.75*smoothstep(-.4,.7,haut))*(.3+.7*smoothstep(.05,.45,uFoam))*(1.-smoothstep(50.,160.,dist))*(1.-.75*uNuit)*uBeau.w;}
+          // rides qui prennent la lumière du soleil : relief doux, chaud côté soleil, froid côté ombre
+          float relief=dot(N-Nm,normalize(uSun+vec3(0.,.25,0.)));
+          body*=1.+clamp(relief*5.,-.45,1.1)*uBeau.w*(1.-.5*uCouv);
           body+=uScat*.25*slick*sunUp;   // eau brassée du sillage : plus claire, turquoise
           vec3 c=mix(body,sk*.92,fr);
           // reflet du soleil : net de près, étalé au loin et dans la brise
@@ -544,6 +562,10 @@
           // reflet du soleil : seulement sur sa vraie traînée (avant, chaque petite facette s'allumait = points blancs partout),
           // plus large quand la mer est formée, et une traînée dorée quand le soleil est bas
           c+=(uSol*(pow(sd,mix(2600.,420.,rough))*5.+pow(sd,mix(160.,40.,rough))*.17*(1.-.6*gR))+uSolBas*pow(sd,18.)*uChaud*.55)*smoothstep(0.,.1,uSun.y)*(1.-.35*uCouv)*(1.-ombre);
+          // nappe de lumière crème sous le soleil, brisée par les rides (large, douce)
+          {float sl=max(dot(normalize(vec3(Rf.x,Rf.y*.6,Rf.z)),normalize(vec3(uSun.x,uSun.y*.6,uSun.z))),0.);
+           float np=ns(p*1.9+wd*uT*.5)*.6+ns(p*4.7-wd*uT*.4)*.4;
+           c+=(mix(uSol,uSolBas,.35*uChaud)*pow(sl,26.)*.2+uCrete*pow(sl,9.)*.1*(1.-.6*uChaud))*uBeau.y*(.15+1.6*smoothstep(.38,.72,np))*smoothstep(0.,.1,uSun.y)*(1.-.6*uCouv)*(1.-ombre)*(1.-.6*gR);}
           // qualité haute : paillettes qui scintillent sur la traînée du soleil
           #if QUAL>1
           {float gl=ns(p*7.3+uT*vec2(1.7,.9))*ns(p*11.1-uT*vec2(.8,1.5));
@@ -551,6 +573,9 @@
           #endif
           // écume : crêtes qui déferlent, moutons dans la brise, traînées dans le lit du vent
           float fn=fbm(p*.55+wd*uT*.3);
+          // dentelle : bulles et trous dans l'écume, plus dense au cœur
+          float lace=smoothstep(.35,.65,ns(p*7.3+uT*.3)*.65+ns(p*15.7-uT*.2)*.35);
+          #if MERFX
           float crest=smoothstep(.84+.06*uFoam,.52,vJ+fn*.16);   // crêtes des grandes vagues qui déferlent (plus tôt dans la brise)
           // moutons : petites taches blanches nettes qui naissent et meurent sur les crêtes du clapot
           // allongés le long de la crête (perpendiculaires au vent), bords nets et déchiquetés
@@ -558,8 +583,6 @@
           float mc=fbm(qm)+.22*ns(p*4.1+uT*.6)-.11,mv=fbm(p*.07-wp*uT*.02+3.7);
           float seuil=.87-.2*uFoam-.03*max(gs,0.);   // Charles 23h47 : un peu moins de mousse
           float mm=mc*(.8+.4*mv);
-          // dentelle : bulles et trous dans l'écume, plus dense au cœur
-          float lace=smoothstep(.35,.65,ns(p*7.3+uT*.3)*.65+ns(p*15.7-uT*.2)*.35);
           float coeur=smoothstep(seuil+.02,seuil+.09,mm);
           float moutons=smoothstep(seuil,seuil+.08,mm)*(.35+.65*max(coeur,lace))*smoothstep(-.3,.5,vH)*smoothstep(.05,.3,uFoam);
           moutons+=smoothstep(seuil-.07,seuil,mm)*.18*smoothstep(.05,.3,uFoam)*smoothstep(.4,.7,ns(p*2.7));
@@ -567,15 +590,29 @@
           #if QUAL>0
           trainees=smoothstep(.68,.9,fbm(vec2(dot(p,wd)*.04,dot(p,wp)*1.6)))*smoothstep(.2,.7,uFoam)*.3*smoothstep(.3,.7,fbm(p*.6));
           #endif
+          #endif
           float tex=smoothstep(.35,.75,fbm(p*2.3+vec2(uT*.4,0.)));
           // écume de la mer FFT : née où la vague se replie, elle reste en dentelle derrière la crête qui avance (on la voit déferler)
           float fFFT=fJ*(.35+.65*lace)*(.45+.55*tex);
+#if MERFX
           float foam=clamp(fFFT+(crest*(.2+.8*uFoam)*(.25+.75*lace)*.4+trainees)*(.45+.55*tex)+moutons*.45*(.3+.7*lace)*(.75+.25*tex),0.,1.)*(.4+.6*fade)*uMerFx;   // Charles 20/12 : pas d'écume de mer, seulement celle des bateaux
+          #else
+          float foam=0.;
+          #endif
           // écume du sillage : se défait en dentelle en vieillissant (la valeur baisse, les trous s'agrandissent)
           float bul=smoothstep(.25,.75,ns(p*3.3+uT*.12)*.6+ns(p*9.1-uT*.25)*.4);
           float fTr=(smoothstep(.06,.45,trF)*(.3+.7*bul)*(.55+.45*lace)+fK*(.5+.5*lace))*.85;
           foam=max(foam,clamp(fTr,0.,1.));
-          c=mix(c,uEcume*(.75+.25*sunUp),foam*.9);
+          // (vidéo de surf) crêtes laiteuses : bulles sous la surface, puis fine dentelle crème tout en haut ; rien sous ~10 nds
+          {float brise=smoothstep(.12,.6,uFoam)*uBeau.z*(1.-.5*smoothstep(200.,900.,dist));
+           float cr=smoothstep(.45,1.05,haut+.7*(fn-.5)+.35*fJ);
+           float lait=cr*brise;
+           c=mix(c,(uCrete*.75+uEcume*.12)*lum,lait*.5);
+           foam=max(foam,smoothstep(.45,.95,cr*(.45+.8*tex))*(.25+.75*lace)*brise*.6);}
+          // éclats fins : les rides de la face éclairée accrochent un filet de lumière chaude
+          {float ec=smoothstep(.10,.30,relief)*(1.-smoothstep(30.,220.,dist))*(1.-.6*uCouv)*jour*(1.-.5*gR);c+=(uCrete*.35+uSol*.18)*lum*ec*uBeau.w;}
+          vec3 cEc=uEcume*mix(vec3(1.),min(uSol,vec3(1.15)),.35);   // écume chaude, éclairée par le soleil
+          c=mix(c,cEc*(.62+.3*sunUp),foam*.9);
           c*=uNuitT;   // nuit (la traînée de la lune reste, uSol est fort)
           // brume vers l'horizon
           c=mix(c,uFog,smoothstep(uFogNF.x,uFogNF.y,dist)*uFogNF.z);
@@ -1024,7 +1061,13 @@
     const P = R.pal = ILCA.palette(cle);
     const U = R.UA, k = P.eauIntensite || 1;
     const deep = hexLin(P.eauProfonde).multiplyScalar(0.42 * k), scat = hexLin(P.eauClaire).multiplyScalar(0.3 * k);
-    for (const m of R.waterMats || []) { m.uniforms.uDeep.value.copy(deep); m.uniforms.uScat.value.copy(scat); }
+    const B = ILCA.beauteVagues || {}, kv = (B.lumiere || 1) * k;
+    for (const m of R.waterMats || []) {
+      const u = m.uniforms; u.uDeep.value.copy(deep); u.uScat.value.copy(scat);
+      hexLin(P.vagueCreux || P.eauProfonde, u.uCreux.value).multiplyScalar(kv); hexLin(P.vagueCorps || P.eauProfonde, u.uCorps.value).multiplyScalar(kv); hexLin(P.vagueCrete || P.eauClaire, u.uCrete.value).multiplyScalar(kv);
+      u.uBeau.value.set(B.transparence != null ? B.transparence : 1, B.nappeSoleil != null ? B.nappeSoleil : 1, B.ecumeCretes != null ? B.ecumeCretes : 1, B.relief != null ? B.relief : 1);
+      u.uBeau2.value.set(B.reflet || 0.45, B.refletHaut != null ? B.refletHaut : 0.1, B.ridesPres != null ? B.ridesPres : 0.6, 0);
+    }
     hexEcran(P.eauClaire, U.uEauBas.value).lerp(hexEcran(P.eauProfonde), 0.5);
     hexEcran(P.ecume, U.uEcume.value);
     { const E = Object.assign({}, ILCA.etalonnage || {}, P.etalonnage || {});

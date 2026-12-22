@@ -11,6 +11,7 @@
     mediterranee: {
       nom: "Méditerranée", nomEn: "Mediterranean",
       // soleil fort, eau turquoise, côte calcaire
+      vagueCreux: "#06293C", vagueCorps: "#0B6A7E", vagueCrete: "#2FD3C4",   // vagues : creux, corps, crête traversée par la lumière
       eauProfonde: "#0A4D68", eauClaire: "#1FA4B6", ciel: "#8FD3F4", horizon: "#F7E3C4",
       cote: "#E8DCC8", batiments: "#F2E8D8", vegetation: "#8C8A68", roche: "#E2D8C6", soleil: "#FFD58A", ecume: "#F7FBFC",
       soleilHauteur: 70,      // degrés au plus haut de la journée
@@ -23,6 +24,7 @@
     manche: {
       nom: "Bretagne / Manche", nomEn: "Brittany / Channel",
       // lumière changeante, eau vert-gris, granit
+      vagueCreux: "#082A33", vagueCorps: "#1A6A6E", vagueCrete: "#66D0B8",   // vagues : creux, corps, crête traversée par la lumière
       eauProfonde: "#1E3A44", eauClaire: "#4C7A78", ciel: "#B8C7CE", horizon: "#DDE3E3",
       cote: "#6E6A62", batiments: "#D9D6CF", vegetation: "#4E5E45", roche: "#7C776E", soleil: "#F2EBDD", ecume: "#EEF3F2",
       soleilHauteur: 58, soleilForce: 0.95, brume: 0.55, nuages: 0.55, eauIntensite: 0.85,
@@ -31,6 +33,7 @@
     atlantique: {
       nom: "Atlantique", nomEn: "Atlantic",
       // grand ciel, eau bleu océan, dunes
+      vagueCreux: "#072744", vagueCorps: "#10628A", vagueCrete: "#38C4C8",   // vagues : creux, corps, crête traversée par la lumière
       eauProfonde: "#12355B", eauClaire: "#3A7CA5", ciel: "#9CC9E3", horizon: "#F3E9D2",
       cote: "#D9C9A3", batiments: "#F3EFE6", vegetation: "#5E6B45", roche: "#B8AD95", soleil: "#FFE2A8", ecume: "#F5F9FB",
       soleilHauteur: 62, soleilForce: 1.1, brume: 0.35, nuages: 0.3, eauIntensite: 0.95,
@@ -39,6 +42,7 @@
     lacAlpin: {
       nom: "Lac alpin", nomEn: "Alpine lake",
       // eau émeraude, montagnes, lumière nette
+      vagueCreux: "#073534", vagueCorps: "#11695F", vagueCrete: "#46CFAA",   // vagues : creux, corps, crête traversée par la lumière
       eauProfonde: "#0F4C4A", eauClaire: "#2E8B7F", ciel: "#A7D8F0", horizon: "#E6EEF2",
       cote: "#4F6B4A", batiments: "#EDE3CF", vegetation: "#4A5A40", roche: "#8F8C82", soleil: "#FFF1C9", ecume: "#F4FAF8",
       soleilHauteur: 66, soleilForce: 1.15, brume: 0.15, nuages: 0.12, eauIntensite: 0.95,
@@ -47,6 +51,7 @@
     merDuNord: {
       nom: "Mer du Nord", nomEn: "North Sea",
       // ciel bas, ambiance froide, eau grise
+      vagueCreux: "#122B33", vagueCorps: "#30585F", vagueCrete: "#86B8AC",   // vagues : creux, corps, crête traversée par la lumière
       eauProfonde: "#233038", eauClaire: "#56676F", ciel: "#C3CBD0", horizon: "#E4E7E8",
       cote: "#8A8F86", batiments: "#A9826C", vegetation: "#59624F", roche: "#8E9089", soleil: "#EDEFF0", ecume: "#EEF1F2",
       soleilHauteur: 50, soleilForce: 0.85, brume: 0.7, nuages: 0.75, eauIntensite: 0.8,

@@ -38,6 +38,19 @@ ILCA.cielReglages = { nuagesBas: 0 };
 // masquage = combien les faces des vagues tournées vers la caméra dominent au loin (0 = miroir plat)
 ILCA.merLoin = { masquage: 1.6, detail: 0.45 };   // detail = rides reprises à l échelle de la distance
 
+// Beauté des vagues (Charles 22/12, d'après la vidéo d'un jeu de surf) : couleur et lumière seulement, la forme et les rangées ne changent pas.
+// Couleurs par plan d'eau : data/palette.js vagueCreux / vagueCorps / vagueCrete.
+ILCA.beauteVagues = {
+  lumiere: 0.62,       // clarté générale de l'eau
+  transparence: 1,     // turquoise dans les crêtes traversées par la lumière (0 = aucun)
+  nappeSoleil: 1,      // nappe crème sous le soleil
+  ecumeCretes: 1,      // crêtes laiteuses et dentelle d'écume dans la brise (0 = aucune écume de mer)
+  relief: 1,           // rides qui prennent la lumière
+  reflet: 0.34,        // part maximale du ciel dans l'eau (avant : jusqu'à 1, eau grise et « métal brossé »)
+  refletHaut: 0.32,    // le reflet prend un ciel un peu plus haut que l'horizon (plus bleu)
+  ridesPres: 0.55      // petites rides tout près (1 = comme avant)
+};
+
 // Clips à partager (js/clip.js) : vidéo ou GIF, 9:16 (story) ou 16:9
 ILCA.clipCfg = {
   duree: 15,                 // s : « 15 dernières s » et clip du replay en vidéo

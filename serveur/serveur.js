@@ -13,7 +13,7 @@ const path = require("path"), http = require("http"), fs = require("fs"), crypto
 const { WebSocketServer } = require("ws");
 
 const RACINE = path.join(__dirname, "..");
-const MODULES = ["data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js"]
+const MODULES = ["data/nouveautes.js", "data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js"]
   .concat(fs.readdirSync(path.join(RACINE, "data")).filter(f => f.startsWith("relief-")).map(f => "data/" + f))
   .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/semirigide.js"]);
 for (const f of MODULES) require(path.join(RACINE, f));
@@ -692,7 +692,7 @@ function routeClassement(req, res, url) {
 }
 const SERIES_OK = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17", "J70", "J80", "AC40", "AC75", "F50"];
 // idées des joueurs, présence et compte admin (serveur/admin.js)
-const ADMIN = require("./admin.js")({ dossier: DOSSIER_DONNEES, log, hashCode, codeOk, bloque, rate, nomPropre, series: SERIES_OK, salons, comptes: () => comptes, classement: () => CL });
+const ADMIN = require("./admin.js")({ version: ILCA.version, dossier: DOSSIER_DONNEES, log, hashCode, codeOk, bloque, rate, nomPropre, series: SERIES_OK, salons, comptes: () => comptes, classement: () => CL });
 const serveurHttp = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || "/").split("?")[0]);
   if (ADMIN.routes[p]) { ADMIN.routes[p](req, res, req.url || "/"); return; }

@@ -48,7 +48,7 @@
 
   // ---------------------------------------------------------------- administration
   let code = "", E = null, onglet = "live", tim = null;
-  const ONG = { live: ["En ce moment", "Right now"], stats: ["Statistiques", "Statistics"], idees: ["Demandes", "Requests"], code: ["Code", "Code"] };
+  const ONG = { live: ["En ce moment", "Right now"], msg: ["Messages", "Messages"], stats: ["Statistiques", "Statistics"], idees: ["Demandes", "Requests"], code: ["Code", "Code"] };
   const OU = { menu: ["dans les menus", "in the menus"], solo: ["en solo", "solo"], multi: ["en multi", "multiplayer"] };
   async function charger(corps) { $("admMsg").textContent = ""; E = await appel("/admin", Object.assign({ a: "etat", code }, corps || {})); vueAdmin(); }
   function vueAdmin() {
@@ -61,6 +61,8 @@
     if (onglet === "live") {
       if (E.presents.length) table([L("Joueur", "Player"), L("Où", "Where"), L("Bateau", "Boat"), L("Depuis", "For")], E.presents.map(p => [p.nom, OU[p.ou][en() ? 1 : 0], p.serie || "", p.min + " min"])); else el(c, "p", "small", L("Personne ne joue en ce moment.", "Nobody is playing right now."));
       if (E.salons.length) { el(c, "h2", "", L("Salons ouverts", "Open rooms")); table([L("Salon", "Room"), L("Bateau", "Boat"), L("Lieu", "Place"), L("Joueurs", "Players")], E.salons.map(s => [s.code + (s.prive ? "" : L(" (rapide)", " (quick)")) + (s.phase === "course" ? L(", en course", ", racing") : ""), s.serie, s.lieu, s.joueurs.join(", ")])); }
+    } else if (onglet === "msg") {
+      vueMessages(c);
     } else if (onglet === "stats") {
       const T0 = E.jours.reduce((a, d) => { a.c += d.courses || 0; a.m += d.multi || 0; for (const k in d.series || {}) a.s[k] = (a.s[k] || 0) + d.series[k]; return a; }, { c: 0, m: 0, s: {} });
       const g = el(c, "div", "admG"); [[E.jours[0] ? E.jours[0].joueurs : 0, L("joueurs le dernier jour", "players on the last day")], [E.appareils, L("joueurs en tout", "players overall")], [T0.c, L("courses en 30 jours", "races in 30 days")], [T0.m, L("dont multi", "of which multiplayer")], [E.comptes, L("comptes créés", "accounts")]].forEach(([n, t]) => { const d = el(g, "div"); el(d, "b", "", n); el(d, "small", "", t); });
@@ -81,6 +83,26 @@
     }
     c.scrollTop = haut;
   }
+  // message à tous les joueurs : arrive dans la minute chez ceux qui jouent, à la prochaine ouverture chez les autres
+  const brouillon = { txt: "", duree: 24, course: false };
+  function vueMessages(c) {
+    const t = el(c, "textarea"); t.maxLength = 200; t.value = brouillon.txt; t.placeholder = L("Écris à tous les joueurs (200 signes)", "Write to every player (200 characters)"); t.oninput = () => { brouillon.txt = t.value; }; t.onkeydown = e => e.stopPropagation();
+    const l = el(c, "div", "admL"), D = [[1, "1 h", "1 h"], [24, "24 h", "24 h"], [168, "7 jours", "7 days"], [0, "Jusqu'à ce que je le retire", "Until I remove it"]], bs = el(l, "div", "admA"); bs.style.margin = 0;
+    D.forEach(([h, fr, a]) => { const b = el(bs, "button", brouillon.duree === h ? "on" : "", L(fr, a)); b.onclick = () => { brouillon.duree = h; [...bs.children].forEach(x => x.classList.toggle("on", x === b)); }; });
+    const la = el(l, "label"), k = el(la, "input"); k.type = "checkbox"; k.checked = brouillon.course; k.onchange = () => { brouillon.course = k.checked; }; el(la, "span", "", L("Afficher aussi pendant une course", "Also show during a race"));
+    const r = el(c, "div", "row"), b = el(r, "button", "go", L("Envoyer à tout le monde", "Send to everyone")); b.id = "bAdmEnvoi";
+    b.onclick = async () => {
+      if (!brouillon.txt.trim()) return t.focus();
+      if (!b.dataset.sur) { b.dataset.sur = 1; b.textContent = L("Confirmer l'envoi", "Confirm"); setTimeout(() => { delete b.dataset.sur; b.textContent = L("Envoyer à tout le monde", "Send to everyone"); }, 4000); return; }
+      b.disabled = true; try { await charger({ a: "message", txt: brouillon.txt, duree: brouillon.duree, course: brouillon.course }); brouillon.txt = ""; vueAdmin(); $("admMsg").textContent = L("Message envoyé.", "Message sent."); } catch (e) { b.disabled = false; err(e); }
+    };
+    el(c, "h2", "", L("Affichés en ce moment", "Showing now")); if (!(E.messages || []).length) el(c, "p", "small", L("Aucun message affiché.", "No message showing."));
+    for (const m of E.messages || []) {
+      const d = el(el(c, "div", "idee"), "div", "txt"), h = m.fin ? (m.fin - Date.now()) / 3600000 : 0; el(d, "p", "", m.txt);
+      el(d, "small", "", quand(m.t) + " · " + L("vu par " + m.vus + (m.vus > 1 ? " joueurs" : " joueur"), "seen by " + m.vus) + " · " + (m.fin ? L("encore ", "") + (h < 1 ? Math.max(1, Math.round(h * 60)) + " min" : h < 48 ? Math.round(h) + " h" : Math.round(h / 24) + L(" jours", " days")) + L("", " left") : L("jusqu'à ce que tu le retires", "until you remove it")));
+      const x = el(el(d, "div", "admA"), "button", "", L("Retirer", "Remove")); x.onclick = () => charger({ a: "retirer", id: m.id }).catch(err);
+    }
+  }
   const err = e => { $("admMsg").textContent = e.message; };
   function fermerAdmin() { $("m_admin").hidden = true; E = null; code = ""; clearInterval(tim); }
   async function admin(c) {
@@ -100,12 +122,12 @@
   function ping(evt) {
     const u = ILCA.serveurMulti && url("/ping"); if (!u || document.hidden) return; tPing = Date.now();
     const j = ILCA.jeu && ILCA.jeu.partie, menu = !j || !$("m_accueil").hidden;
-    fetch(u, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qui, nom: ST.profil.nom, ou: menu ? "menu" : j.multi ? "multi" : "solo", serie: menu ? "" : j.serie, evt }) }).catch(() => {});
+    fetch(u, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qui, nom: ST.profil.nom, ou: menu ? "menu" : j.multi ? "multi" : "solo", serie: menu ? "" : j.serie, evt, vus: ILCA.notifs ? ILCA.notifs.vus() : [] }) }).then(r => r.ok ? r.json() : null).then(o => { if (ILCA.notifs) ILCA.notifs.recu(o); }).catch(() => {});
   }
   setInterval(() => {
     const j = ILCA.jeu && ILCA.jeu.partie;
     if (j && j !== derniere && $("m_accueil").hidden) { derniere = j; ping(j.spectateur || String(j.mode).startsWith("entr") ? undefined : "course"); }
     else if (Date.now() - tPing > 60000) ping();
   }, 4000);
-  ILCA.idees = { ouvrir, admin };
+  ILCA.idees = { ouvrir, admin, ping: () => ping() };
 })();

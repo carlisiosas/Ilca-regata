@@ -284,7 +284,21 @@ body.zodCourse #bRouge,body.zodCourse #bVert,body.zodCourse #bRemorque{display:n
 #gzPiece input{width:100%;min-height:34px;border-radius:10px;border:none;background:var(--fill);color:var(--ink);padding:0 10px;font:500 16px var(--font)}
 @media (max-height:430px){#garPanneau{gap:7px}.garC{padding:10px 14px 12px}}
 /* idées des joueurs et administration */
-#m_idees,#m_admin{z-index:9}
+#m_idees,#m_admin,#m_nouv{z-index:9}
+#bAccNouv{position:relative}
+#bAccNouv.neuf::after{content:"";position:absolute;top:9px;right:10px;width:9px;height:9px;border-radius:5px;background:var(--bad)}
+#notif{position:fixed;z-index:12;top:calc(68px + var(--st));right:calc(24px + var(--sr));width:max-content;max-width:min(440px,calc(100vw - 48px));display:flex;align-items:center;gap:10px;padding:9px 9px 9px 14px;border-radius:20px;color:var(--ink);background:var(--glass2);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:0 8px 28px var(--shadow);opacity:0;transform:translateY(-40px) scale(.96);transform-origin:100% 0;transition:transform .45s cubic-bezier(.3,1.35,.5,1),opacity .25s;cursor:pointer}
+#notif[hidden]{display:none}
+#notif.on{opacity:1;transform:none}
+#notif .ic{flex:0 0 auto;display:flex}#notif .tx{flex:1;min-width:0;display:flex;flex-direction:column;font-size:14px;line-height:1.3}#notif .tx b{font-size:13px;font-weight:600}#notif .tx span{overflow-wrap:anywhere;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#notif button{flex:0 0 auto;min-height:36px;height:36px;font-size:14px;padding:0 14px;border-radius:18px}#notif .fx{width:36px;padding:0;background:none;box-shadow:none}
+#notif.course{pointer-events:none;top:calc(64px + var(--st));right:0;left:0;margin:0 auto;padding:7px 14px;max-width:min(420px,calc(100vw - 420px))}#notif.course .tx b{display:none}#notif.course .tx span{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){#notif{transition:opacity .2s;transform:none}}
+#nouvListe{display:flex;flex-direction:column;gap:8px}#nouvListe h2{margin:6px 0 0}
+.nouvV{background:var(--fill);border-radius:14px;padding:10px 14px}.nouvV .tete{display:flex;align-items:baseline;gap:8px}.nouvV small{color:var(--ink2);font-size:12px}.nouvV ul{margin:4px 0 0;padding-left:18px}.nouvV li{font-size:14px;line-height:1.4}
+.nouvV.neuf .tete b::after{content:"";display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--bad);margin-left:7px;vertical-align:1px}
+#admCorps textarea{width:100%;box-sizing:border-box;min-height:64px;resize:none;border-radius:12px;border:none;background:var(--fill);color:var(--ink);padding:10px 12px;font:500 16px var(--font)}
+.admL{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.admL label{display:flex;align-items:center;gap:7px;font-size:14px}
 .ligneSaisie{display:flex;gap:8px;margin:8px 0}
 .ligneSaisie input,#admNouveau{flex:1;min-width:0;min-height:40px;border-radius:12px;border:none;background:var(--fill);color:var(--ink);padding:0 12px;font:500 16px var(--font)}
 #admNouveau{flex:0 0 110px}
@@ -693,11 +707,12 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <div id="accHaut">
     <button class="rond" id="bAide" hidden title="Commandes et règles" aria-label="Commandes et règles"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg></button>
     <button class="rond" id="bOptions" hidden title="Options" aria-label="Options"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    <button class="rond" id="bAccNouv" title="Nouveautés" aria-label="Nouveautés"><svg class="i" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></button>
     <button class="rond" id="bProfil" title="Profil" aria-label="Profil"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.83</small></h1>
+      <h1>Régate ILCA<small></small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -897,6 +912,12 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <div id="ideesListe"></div>
 </div></div>
 
+<div id="notif" role="status" aria-live="polite" hidden></div>
+<div class="ov" id="m_nouv" hidden><div class="card">
+  <h1><span id="nouvTitre">Nouveautés</span><span class="sp"></span><button class="go" id="bNouvFermer">Fermer</button></h1>
+  <div id="nouvListe"></div>
+</div></div>
+
 <div class="ov" id="m_admin" hidden><div class="card">
   <h1><span>Administration</span><span class="sp"></span><button class="go" id="bAdmFermer">Fermer</button></h1>
   <div class="ligneSaisie" id="admEntree"><input type="password" id="admCode" inputmode="numeric" maxlength="4" autocomplete="off"><button id="bAdmEntrer">Entrer</button></div>
@@ -978,6 +999,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="data/langues.js"></script>
+<script src="data/nouveautes.js"></script>
 <script src="data/polaire.js"></script>
 <script src="data/physique.js"></script>
 <script src="data/ia.js"></script>
@@ -1013,6 +1035,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/ui.js"></script>
 <script src="js/equipejeu.js"></script>
 <script src="js/garage.js"></script>
+<script src="js/notifs.js"></script>
 <script src="js/idees.js"></script>
 <script src="js/gif.js"></script>
 <script src="js/clip.js"></script>

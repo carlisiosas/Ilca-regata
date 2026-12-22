@@ -3,16 +3,17 @@
 //   /idees  GET ?qui=<appareil>            liste (votes, statut, réponse)
 //           POST { a: "ajouter", nom, txt, qui } · { a: "vote", id, qui }
 //   /ping   POST { qui, nom, ou, serie, evt }   un signe de vie par minute, sans adresse ni donnée personnelle
-//   /admin  POST { code, a: "etat" | "idee" | "effacer" | "code", ... }   compte « admin », code 0000 au départ, à changer dans l'écran
-// Fichiers dans le dossier des comptes : idees.json, stats.json, admin.json (code haché).
+//           réponse { v: version en ligne, m: messages de l'admin encore affichés } (js/notifs.js)
+//   /admin  POST { code, a: "etat" | "idee" | "effacer" | "code" | "message" | "retirer", ... }   compte « admin », code 0000 au départ, à changer dans l'écran
+// Fichiers dans le dossier des comptes : idees.json, stats.json, admin.json (code haché), messages.json.
 // =====================================================================
 const fs = require("fs"), path = require("path");
 const STATUTS = ["nouvelle", "prevue", "faite", "refusee"];
 module.exports = function (K) {   // K : { dossier, log, hashCode, codeOk, bloque, rate, nomPropre, series, salons, joueurs, comptes, classement }
   const fichier = n => path.join(K.dossier, n + ".json");
   const lire = (n, d) => { try { return Object.assign(d, JSON.parse(fs.readFileSync(fichier(n), "utf8"))); } catch (e) { return d; } };
-  const idees = lire("idees", { n: 0, L: [] }), stats = lire("stats", { jours: {}, vus: {} }), adm = lire("admin", { h: null });
-  const D = { idees, stats, admin: adm }, attente = {};
+  const idees = lire("idees", { n: 0, L: [] }), stats = lire("stats", { jours: {}, vus: {} }), adm = lire("admin", { h: null }), messages = lire("messages", { n: 0, L: [] });
+  const D = { idees, stats, admin: adm, messages }, attente = {};
   function sauver(n, delai) {
     if (attente[n]) return;
     attente[n] = setTimeout(() => {
@@ -66,6 +67,11 @@ module.exports = function (K) {   // K : { dossier, log, hashCode, codeOk, bloqu
     });
   }
 
+  // ---------------- messages de l'admin à tous les joueurs : { id, txt, t, fin (0 = jusqu'à ce qu'il soit retiré), c (aussi en course), vus: [appareils] }
+  const DUREES = { 1: 1, 24: 24, 168: 168, 0: 0 };   // heures
+  const actifs = () => { const now = Date.now(), n = messages.L.length; messages.L = messages.L.filter(m => !m.fin || m.fin > now); if (messages.L.length !== n) sauver("messages"); return messages.L; };
+  const nouvelles = () => ({ v: K.version, m: actifs().map(m => ({ id: m.id, txt: m.txt, t: m.t, c: m.c })) });
+
   // ---------------- présence (solo compris) et compteurs par jour
   const presents = new Map();   // appareil → { nom, ou, serie, t, t0 }
   function routePing(req, res) {
@@ -82,7 +88,8 @@ module.exports = function (K) {   // K : { dossier, log, hashCode, codeOk, bloqu
         const L = Object.keys(stats.vus); if (L.length > 20000) L.sort((x, y) => stats.vus[x] < stats.vus[y] ? -1 : 1).slice(0, 2000).forEach(x => delete stats.vus[x]);
       }
       if (o.evt === "course") { J().courses++; if (o.ou === "multi") J().multi++; if (serie) J().series[serie] = (J().series[serie] || 0) + 1; sauver("stats", 5000); }
-      fin(res, 200, {});
+      if (Array.isArray(o.vus)) for (const id of o.vus.slice(0, 10)) { const m = messages.L.find(x => x.id === id); if (m && m.vus.length < 5000 && !m.vus.includes(qui)) { m.vus.push(qui); sauver("messages", 3000); } }
+      fin(res, 200, nouvelles());
     });
   }
 
@@ -94,7 +101,7 @@ module.exports = function (K) {   // K : { dossier, log, hashCode, codeOk, bloqu
     const comptes = Object.values(K.comptes()), cl = Object.values(K.classement().joueurs || {}).filter(f => f.n).sort((a, b) => b.elo - a.elo).slice(0, 10).map(f => ({ nom: f.nom, elo: Math.round(f.elo), n: f.n }));
     return { presents: [...presents.values()].sort((a, b) => b.t0 - a.t0).slice(0, 200).map(p => ({ nom: p.nom, ou: p.ou, serie: p.serie, min: Math.round((now - p.t0) / 60000) })), salons,
       jours: Object.keys(stats.jours).sort().reverse().slice(0, 30).map(d => Object.assign({ d }, stats.jours[d])), comptes: comptes.length, appareils: Object.keys(stats.vus).length, elo: cl,
-      idees: [...idees.L].sort((a, b) => b.votes.length - a.votes.length || b.t - a.t).map(i => vue(i)), codeDefaut: !adm.h, marche: Math.round(process.uptime() / 60) };
+      idees: [...idees.L].sort((a, b) => b.votes.length - a.votes.length || b.t - a.t).map(i => vue(i)), messages: [...actifs()].reverse().map(m => ({ id: m.id, txt: m.txt, t: m.t, fin: m.fin, c: m.c, vus: m.vus.length })), codeDefaut: !adm.h, marche: Math.round(process.uptime() / 60) };
   }
   function routeAdmin(req, res) {
     if (req.method === "OPTIONS") return fin(res, 204, {});
@@ -107,6 +114,16 @@ module.exports = function (K) {   // K : { dossier, log, hashCode, codeOk, bloqu
         if (o.a === "effacer") idees.L.splice(k, 1);
         else { const i = idees.L[k]; if (STATUTS.includes(o.statut)) i.statut = o.statut; if (typeof o.rep === "string") i.rep = o.rep.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 200); }
         sauver("idees");
+      } else if (o.a === "message") {
+        if (!adm.h) return fin(res, 403, { erreur: "Change d'abord le code 0000 (onglet Code) : sinon n'importe qui pourrait écrire à tous les joueurs." });
+        const txt = String(o.txt || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200), h = DUREES[+o.duree];
+        if (txt.length < 2) return fin(res, 400, { erreur: "Écris ton message." });
+        if (h == null) return fin(res, 400, { erreur: "durée" });
+        if (actifs().length >= 5) return fin(res, 409, { erreur: "Cinq messages sont déjà affichés : retires-en un." });
+        messages.L.push({ id: ++messages.n, txt, t: Date.now(), fin: h ? Date.now() + h * 3600000 : 0, c: o.course === true, vus: [] }); sauver("messages"); K.log("message admin", messages.n);
+      } else if (o.a === "retirer") {
+        const k = messages.L.findIndex(m => m.id === +o.id); if (k < 0) return fin(res, 404, { erreur: "Message introuvable." });
+        messages.L.splice(k, 1); sauver("messages");
       } else if (o.a === "code") {
         if (!K.codeOk(o.nouveau)) return fin(res, 400, { erreur: "Le code a 4 chiffres." });
         adm.h = K.hashCode("admin", o.nouveau); sauver("admin"); K.log("code admin changé");

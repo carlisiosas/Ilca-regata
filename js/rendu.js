@@ -1964,6 +1964,11 @@
       x.font = "700 44px system-ui,Arial,sans-serif"; x.fillStyle = "rgba(255,255,255,.75)"; x.fillText(cle, W * 0.3, H * 0.18);
       const drA = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hzA = o.drapeauHoriz, fw = 200, fh = 120, fx = W * 0.3 - fw / 2, fy = H * 0.24;
       drA.forEach((cc, i) => { x.fillStyle = cc; if (hzA) x.fillRect(fx, fy + i * fh / drA.length, fw, fh / drA.length + 0.5); else x.fillRect(fx + i * fw / drA.length, fy, fw / drA.length + 0.5, fh); });
+      if (cle === "F50") {   // aile rigide : fente entre l'élément principal et le volet, nervures, bord d'attaque
+        x.fillStyle = "rgba(0,0,0,.75)"; x.fillRect(W * 0.585, 0, W * 0.03, H);
+        x.fillStyle = "rgba(255,255,255,.12)"; for (let i = 1; i < 14; i++) x.fillRect(0, H - i * H / 14, W, 3);
+        x.fillStyle = "rgba(0,0,0,.35)"; x.fillRect(0, 0, W * 0.03, H);
+      }
       const tA = new T.CanvasTexture(c); tA.encoding = T.sRGBEncoding; tA.anisotropy = 4; return tA;
     }
     x.strokeStyle = "rgba(120,110,90,.22)"; x.lineWidth = 3;
@@ -1975,6 +1980,20 @@
     const dr = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hz = o.drapeauHoriz;
     dr.forEach((cc, i) => { x.fillStyle = cc; if (hz) x.fillRect(W * 0.26, H * 0.71 + i * 44 / dr.length, 150, 44 / dr.length + 0.5); else x.fillRect(W * 0.26 + i * 150 / dr.length, H * 0.71, 150 / dr.length + 0.5, 44); });
     const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
+  }
+  // AC : pont carbone (sergé), passavants antidérapants, ligne d'axe et repères ; une seule texture pour toute la flotte
+  let _texPontAC = null;
+  function texPontAC() {
+    if (_texPontAC) return _texPontAC;
+    const W = 256, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d");
+    x.fillStyle = "#24292e"; x.fillRect(0, 0, W, H);
+    for (let yy = 0; yy < H; yy += 4) for (let xx = 0; xx < W; xx += 4) { x.fillStyle = ((xx + yy) / 4) % 4 < 2 ? "rgba(255,255,255,.045)" : "rgba(0,0,0,.08)"; x.fillRect(xx, yy, 4, 4); }
+    x.fillStyle = "rgba(120,128,136,.35)";
+    for (const [u0, u1] of [[0.04, 0.3], [0.7, 0.96]]) { for (let yy = 30; yy < H * 0.45; yy += 3) for (let xx = u0 * W; xx < u1 * W; xx += 3) if ((xx + yy) % 2) x.fillRect(xx, yy, 1.5, 1.5); }
+    x.fillStyle = "rgba(230,232,235,.5)"; x.fillRect(W / 2 - 1, 20, 2, H - 40);
+    x.strokeStyle = "rgba(230,232,235,.35)"; x.lineWidth = 2; x.strokeRect(W * 0.04, 30, W * 0.26, H * 0.42); x.strokeRect(W * 0.7, 30, W * 0.26, H * 0.42);
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; _texPontAC = t; return t;
   }
   // AC : déco des flancs (bande couleur du gilet, nation + numéro, drapeau), fond transparent posé sur la coque
   function texCoqueAC(o, cle) {
@@ -2079,14 +2098,15 @@
       // tranchées : entre 40 et 80 % de la demi-largeur, de l'avant du premier cycliste à l'arrière des barreurs
       const NL = 40, NJ = 20, dz = Lc / NL, pz = D.places, zA = Z0 + Math.floor((Math.min(...pz) - 0.95 * k - Z0) / dz) * dz, zB = Z0 + Math.ceil((Math.max(...pz) + 0.95 * k - Z0) / dz) * dz;
       const pp = [], pi = [];
-      for (let i = 0; i <= NL; i++) { const s = i / NL, z = Z0 + s * Lc, ww = w(s) * 0.995; for (let j = 0; j <= NJ; j++) { const u = j / NJ * 2 - 1; pp.push(u * ww, h(s) + 0.07 * k * (1 - u * u), z); } }
+      const puv = [];
+      for (let i = 0; i <= NL; i++) { const s = i / NL, z = Z0 + s * Lc, ww = w(s) * 0.995; for (let j = 0; j <= NJ; j++) { const u = j / NJ * 2 - 1; pp.push(u * ww, h(s) + 0.07 * k * (1 - u * u), z); puv.push(j / NJ, 1 - s); } }
       for (let i = 0; i < NL; i++) for (let j = 0; j < NJ; j++) {
         const zm = Z0 + (i + 0.5) * dz, um = Math.abs(((j + 0.5) / NJ) * 2 - 1);
         if (zm > zA && zm < zB && um > 0.4 && um < 0.8) continue;
         const a = i * (NJ + 1) + j, b = a + NJ + 1; pi.push(a, b, a + 1, a + 1, b, b + 1);
       }
-      const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pp, 3)); pg.setIndex(pi); pg.computeVertexNormals();
-      const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0x2a2f35, roughness: 0.55, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck); B.matPont = deck.material;
+      const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.Float32BufferAttribute(pp, 3)); pg.setAttribute("uv", new T.Float32BufferAttribute(puv, 2)); pg.setIndex(pi); pg.computeVertexNormals();
+      const deck = new T.Mesh(pg, new T.MeshStandardMaterial({ color: 0xffffff, map: texPontAC(), roughness: 0.5, side: T.DoubleSide })); deck.receiveShadow = true; pl.add(deck); B.matPont = deck.material;
       const podM = new T.MeshStandardMaterial({ color: 0x15181b, roughness: 0.85 }), sM = (zA + zB) / 2, lT = zB - zA, wT = w(sDe(sM)), prof = 0.55 + 0.3 * k, yF = h(sDe(sM)) - prof;
       for (const sx of [-1, 1]) {
         const xi = 0.4 * wT, xo = 0.8 * wT, add = (gx, gy, gz, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(gx, gy, gz), podM); m.position.set(x, y, z); m.receiveShadow = true; pl.add(m); };
@@ -2140,7 +2160,11 @@
       B.pedaliers = [];
       pz.forEach((zz, i) => {
         const sx = i % 2 ? 1 : -1, x = sx * B.xTr;
-        if (i < 2) {
+        if (i >= 2 && Lc < 15) {   // AC40 : pas de cyclistes (batteries) ; régleurs assis devant une console à manette
+          const col = new T.Mesh(unitCyl(0.05, 0.08), noirM); lien(col, new T.Vector3(x, yF, zz - 0.6), new T.Vector3(x, yF + 0.82, zz - 0.52)); pl.add(col);
+          const tb = new T.Mesh(new T.BoxGeometry(0.42, 0.06, 0.26), noirM); tb.position.set(x, yF + 0.86, zz - 0.52); pl.add(tb);
+          for (const dx of [-0.13, 0.13]) { const jy = new T.Mesh(unitCyl(0.018), metal); lien(jy, new T.Vector3(x + dx, yF + 0.88, zz - 0.52), new T.Vector3(x + dx, yF + 1.0, zz - 0.49)); pl.add(jy); }
+        } else if (i < 2) {
           const vol = new T.Mesh(new T.TorusGeometry(0.2, 0.025, 6, 20), noirM); vol.position.set(x, yF + 0.95, zz - 0.5); vol.rotation.x = -0.35; pl.add(vol);
           const col = new T.Mesh(unitCyl(0.03), noirM); lien(col, new T.Vector3(x, yF, zz - 0.75), new T.Vector3(x, yF + 0.92, zz - 0.52)); pl.add(col);
         } else {
@@ -2157,6 +2181,73 @@
       for (const sx of [-1, 1]) {
         const m = new T.Mesh(new T.PlaneGeometry(lD, hD), new T.MeshStandardMaterial({ map: deco, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
         m.position.set(sx * (w(sD) + 0.025 * k), h(sD) - hD * 0.5, zD); m.rotation.y = sx * (Math.PI / 2 - eps); m.userData.detail = false; pl.add(m);
+      }
+      // ---- ultra-détails (Charles 22/12 : « ultra giga méga détaillés ») ----
+      {
+        const fM = new T.MeshStandardMaterial({ color: 0xb9c0c6, metalness: 0.7, roughness: 0.28 });
+        const ledR = new T.MeshStandardMaterial({ color: 0x400808, emissive: 0xc81e1e, emissiveIntensity: 0.6, roughness: 0.4 });
+        const ledV = new T.MeshStandardMaterial({ color: 0x083008, emissive: 0x1eb43c, emissiveIntensity: 0.6, roughness: 0.4 });
+        const camM = new T.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.3, metalness: 0.3 });
+        const verre = new T.MeshStandardMaterial({ color: 0x1b2a3a, roughness: 0.05, metalness: 0.8 });
+        const bx = (gx, gy, gz, x, y, z, m, par) => { const b = new T.Mesh(new T.BoxGeometry(gx, gy, gz), m); b.position.set(x, y, z); (par || pl).add(b); return b; };
+        const cy = (r0, r1, hh, x, y, z, m, rx, rz, par) => { const c = new T.Mesh(new T.CylinderGeometry(r0, r1, hh, 12), m); c.position.set(x, y, z); c.rotation.set(rx || 0, 0, rz || 0); (par || pl).add(c); return c; };
+        const fil = (a, b, r, m, par) => { const f = new T.Mesh(unitCyl(r), m); lien(f, a, b); (par || pl).add(f); return f; };
+        const yD = (x, z) => h(sDe(z)) + 0.07 * k * (1 - (x / w(sDe(z))) ** 2);   // hauteur du pont en (x, z)
+        // bouchain vif et liston de pont (lignes sombres le long de la coque)
+        for (const sx of [-1, 1]) {
+          const ch = [], li = [];
+          for (let i = 0; i <= 24; i++) { const s = 0.01 + i / 24 * 0.98, z = Z0 + s * Lc, ww = w(s), hh = h(s), dd = d(s); ch.push(new T.Vector3(sx * ww * 0.996, hh - 0.3 * (hh + dd), z)); li.push(new T.Vector3(sx * ww * 1.002, hh + 0.005, z)); }
+          pl.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(ch), 48, 0.018 * k, 5, false), noirM));
+          pl.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(li), 48, 0.025 * k, 5, false), carb));
+        }
+        // étrave : butée de proue, tambour d'amure du foc, prise de remorquage
+        bx(0.28 * k, 0.22 * k, 0.12 * k, 0, h(0) - 0.05 * k, Z0 + 0.03 * k, noirM);
+        cy(0.09 * k, 0.11 * k, 0.12 * k, 0, yD(0, D.foc.tack) + 0.06 * k, D.foc.tack, fM);
+        cy(0.03 * k, 0.03 * k, 0.16 * k, 0, h(0.02) + 0.05 * k, Z0 + 0.35 * k, fM, Math.PI / 2);
+        // trappes de pont et hublots d'inspection
+        for (const [zz, l] of [[Z0 + 0.12 * Lc, 0.9], [Z0 + 0.25 * Lc, 0.7], [D.mat + 1.1 * k, 0.6]]) { const tr = bx(0.7 * k, 0.025 * k, l * k, 0, yD(0, zz) + 0.012 * k, zz, camM); }
+        for (const sx of [-1, 1]) for (const zz of [Z0 + 0.18 * Lc, Z0 + 0.32 * Lc]) cy(0.09 * k, 0.09 * k, 0.02 * k, sx * 0.45 * w(sDe(zz)), yD(sx * 0.45 * w(sDe(zz)), zz) + 0.01 * k, zz, fM);
+        // caméras de télé embarquées (proue, bords des tranchées, poupe) et antennes
+        const camera = (x, z, ry, hP) => { const y0 = yD(x, z); fil(new T.Vector3(x, y0, z), new T.Vector3(x, y0 + hP, z), 0.02 * k, noirM); const g = new T.Group(); g.position.set(x, y0 + hP, z); g.rotation.y = ry; pl.add(g); bx(0.16 * k, 0.13 * k, 0.24 * k, 0, 0, 0, camM, g); const o2 = cy(0.05 * k, 0.05 * k, 0.04 * k, 0, 0, -0.13 * k, verre, Math.PI / 2, 0, g); return g; };
+        camera(0, Z0 + 0.05 * Lc, 0, 0.35 * k);
+        for (const sx of [-1, 1]) { camera(sx * 0.9 * w(sDe(zA - 0.4 * k)), zA - 0.4 * k, Math.PI * 0.9 * -sx, 0.25 * k); camera(sx * 0.8 * w(1), Lc / 2 - 0.35 * k, Math.PI, 0.5 * k); }
+        for (const sx of [-1, 1]) fil(new T.Vector3(sx * 0.35 * w(1), h(1), Lc / 2 - 0.25 * k), new T.Vector3(sx * 0.35 * w(1), h(1) + 1.6 * k, Lc / 2 - 0.15 * k), 0.008 * k, noirM);
+        // feux de pénalité / statut sur les flancs (comme en Coupe) et feu de poupe
+        for (const sx of [-1, 1]) { bx(0.02 * k, 0.12 * k, 1.2 * k, sx * (w(0.9) + 0.012 * k), h(0.9) - 0.18 * k, Z0 + 0.9 * Lc, sx < 0 ? ledR : ledV); bx(0.02 * k, 0.12 * k, 1.2 * k, sx * (w(0.15) + 0.012 * k), h(0.15) - 0.18 * k, Z0 + 0.15 * Lc, sx < 0 ? ledR : ledV); }
+        // vérin d'écoute de GV (chariot hydraulique en travers derrière le mât) et rail de bordure
+        const zG = D.mat + D.bome * 0.92;
+        cy(0.07 * k, 0.07 * k, 0.8 * k, -0.2 * k, yD(0, zG) + 0.09 * k, zG, fM, 0, Math.PI / 2); cy(0.03 * k, 0.03 * k, 0.5 * k, 0.4 * k, yD(0, zG) + 0.09 * k, zG, metal, 0, Math.PI / 2);
+        bx(0.08 * k, 0.03 * k, D.bome * 0.85, 0, yD(0, D.mat + D.bome / 2) + 0.02 * k, D.mat + D.bome * 0.5, noirM);
+        // pupitres : écrans devant les barreurs et les régleurs, poignées de maintien le long des tranchées
+        for (const sx of [-1, 1]) {
+          const x = sx * B.xTr;
+          for (const zz of pz.filter((_, i) => (i % 2 ? 1 : -1) === sx)) { const e = bx(0.34, 0.22, 0.04, x, yF + 1.12, zz - 0.62, verre); e.rotation.x = -0.4; bx(0.38, 0.26, 0.03, x, yF + 1.12, zz - 0.6, camM).rotation.x = -0.4; }
+          const ph = []; for (let i = 0; i <= 8; i++) { const z = zA + 0.2 + i / 8 * (zB - zA - 0.4); ph.push(new T.Vector3(sx * 0.82 * wT, yD(sx * 0.82 * wT, z) + 0.06 * k, z)); }
+          pl.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(ph), 24, 0.018, 5, false), fM));
+        }
+        // transom : drapeau et nation sur le tableau arrière
+        const ta = new T.Mesh(new T.PlaneGeometry(w(1) * 1.1, 0.5 * k), new T.MeshStandardMaterial({ map: texCoqueAC(o, cle), transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
+        ta.position.set(0, h(1) - 0.32 * k, Lc / 2 + 0.012 * k); ta.userData.detail = false; pl.add(ta);
+        // foils : winglets, carénages des vérins de volet, ailerons de torpille, collier de sortie de coque
+        const gWl = new T.BoxGeometry(0.03 * k, 0.32 * k, 0.26 * k), gAct = new T.SphereGeometry(1, 10, 6); gAct.scale(0.035 * k, 0.03 * k, 0.18 * k);
+        for (const piv of B.brasAC) {
+          for (const ga of piv.children.filter(c => c.isGroup)) {
+            const wl = new T.Mesh(gWl, carb); wl.position.set(eD * 0.98, 0.12 * k, cR * 0.05); wl.rotation.z = -0.25; ga.add(wl);
+            for (const f of [0.35, 0.7]) { const a = new T.Mesh(gAct, voletM); a.position.set(eD * f, -0.03 * k, cR * 0.35); ga.add(a); }
+          }
+          for (const r of [0, Math.PI / 2]) { const fin = new T.Mesh(new T.BoxGeometry(0.02 * k, 0.32 * k, 0.22 * k), carb); fin.position.set(0, -D.bras, 0.62 * k); fin.rotation.z = r; piv.add(fin); }
+          const col = new T.Mesh(new T.TorusGeometry(0.2 * k, 0.04 * k, 6, 16), noirM); col.rotation.x = Math.PI / 2; col.position.y = -0.35 * k; piv.add(col);
+        }
+        // safran : volet d'élévateur, carénage de mèche
+        const vS = bx(D.envF * 0.5, 0.02 * k, 0.09 * k, 0, -D.bras * 0.95 + 0.1 * k, 0.15 * k, voletM, B.saf);
+        // tête de mât : instruments (girouette-anémomètre), feu, verrou de drisse ; losanges du mât
+        const hM2 = D.hMat;
+        if (B.matAC) {
+          fil(new T.Vector3(0, hM2, 0), new T.Vector3(0, hM2 + 0.1, -1.4 * k), 0.012 * k, carb, B.matAC);
+          bx(0.05 * k, 0.16 * k, 0.12 * k, 0, hM2 + 0.15, -1.45 * k, camM, B.matAC);
+          cy(0.04 * k, 0.04 * k, 0.1 * k, 0, hM2 + 0.08, 0, ledV, 0, 0, B.matAC);
+          bx(0.14 * k, 0.4 * k, 0.12 * k, 0, hM2 * 0.94, 0.25 * k, camM, B.matAC);
+        }
       }
     } else if (!D.cata) {
       // 470 : coque ouverte (cockpit), plage avant, passavants, fond de cockpit, dérive, safran
@@ -2216,6 +2307,31 @@
           const m = new T.Mesh(new T.PlaneGeometry(4.6, 0.75), new T.MeshStandardMaterial({ map: B.deco, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
           m.position.set(sx * D.ecart + cx * (D.larg + 0.03), yP - 0.45, -Lc * 0.22); m.rotation.y = cx * Math.PI / 2; m.userData.detail = false; pl.add(m);
         }
+        // ultra-détails F50 : moulins à café (grinders) dans les pods, vérin d'écoute d'aile sur la poutre arrière, caméras,
+        // antennes, feux de statut, liston et bouchain des coques, carénages de poutres, barre d'accouplement des safrans
+        const fM = new T.MeshStandardMaterial({ color: 0xb9c0c6, metalness: 0.7, roughness: 0.28 }), camM = new T.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.3, metalness: 0.3 });
+        const ledR = new T.MeshStandardMaterial({ color: 0x400808, emissive: 0xc81e1e, emissiveIntensity: 0.6 }), ledV = new T.MeshStandardMaterial({ color: 0x083008, emissive: 0x1eb43c, emissiveIntensity: 0.6 });
+        const bx = (gx, gy, gz, x, y, z, m) => { const b = new T.Mesh(new T.BoxGeometry(gx, gy, gz), m); b.position.set(x, y, z); pl.add(b); return b; };
+        const fil = (a, b, r, m) => { const f = new T.Mesh(unitCyl(r), m); lien(f, a, b); pl.add(f); return f; };
+        for (const sx of [-1, 1]) {
+          const xc = sx * D.ecart;
+          for (const zz of [D.places[3] - 0.45, D.places[4] - 0.45]) {
+            fil(new T.Vector3(xc, yP, zz), new T.Vector3(xc, yP + 0.7, zz), 0.06, noirM);
+            for (const dx of [-0.18, 0.18]) fil(new T.Vector3(xc, yP + 0.7, zz), new T.Vector3(xc + dx, yP + 0.7, zz + 0.12), 0.015, fM);
+          }
+          bx(D.larg * 1.4, 0.03, 0.02, xc, yP + 0.03, D.places[D.places.length - 1] - 0.75, fM);
+          const ch = [], li = [];
+          for (let i = 0; i <= 16; i++) { const s = 0.02 + i / 16 * 0.96, z = -Lc / 2 + s * Lc, ww = w(s), hh = h(s), dd = d(s); for (const cx of [-1, 1]) { (cx < 0 ? ch : li).push(new T.Vector3(xc + cx * ww * 1.003, hh + 0.004, z)); } }
+          pl.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(ch), 32, 0.03, 5, false), carb)); pl.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(li), 32, 0.03, 5, false), carb));
+          for (const cx of [-1, 1]) bx(0.02, 0.1, 1.0, xc + cx * (w(0.85) + 0.01), yP - 0.2, Lc * 0.35, sx < 0 ? ledR : ledV);
+          const cam = bx(0.18, 0.14, 0.26, xc, yP + 0.42, -Lc / 2 + 0.5, camM); fil(new T.Vector3(xc, yP, -Lc / 2 + 0.5), new T.Vector3(xc, yP + 0.35, -Lc / 2 + 0.5), 0.02, noirM);
+          fil(new T.Vector3(xc + 0.15, yP, Lc / 2 - 0.4), new T.Vector3(xc + 0.15, yP + 1.4, Lc / 2 - 0.35), 0.008, noirM);
+          bx(0.5, 0.05, 0.35, xc, yP + 0.02, -Lc / 2 + 1.4, camM);   // trappe avant
+        }
+        fil(new T.Vector3(-D.ecart, yP + 0.45, Lc / 2 - 0.55), new T.Vector3(D.ecart, yP + 0.45, Lc / 2 - 0.55), 0.035, carb);   // barre d'accouplement
+        fil(new T.Vector3(-1.4, yP + 0.25, zB), new T.Vector3(0.6, yP + 0.25, zB), 0.08, fM); fil(new T.Vector3(0.6, yP + 0.25, zB), new T.Vector3(1.5, yP + 0.25, zB), 0.035, metal);   // vérin d'écoute d'aile
+        for (const z of [zA, zB]) for (const sx of [-1, 1]) fil(new T.Vector3(sx * D.larg * 1.2, yP + 0.05, z), new T.Vector3(sx * (D.ecart - D.larg * 1.2), yP + 0.05, z), 0.17, carb);   // carénages ronds des poutres
+        const pied = new T.Mesh(new T.CylinderGeometry(0.35, 0.45, 0.25, 16), noirM); pied.position.set(0, yP + 0.2, D.mat); pl.add(pied);   // rotule de l'aile
       } else {
       const tramp = new T.Mesh(new T.PlaneGeometry(D.ecart * 2 - 0.3, 2.4), new T.MeshStandardMaterial({ color: 0x23272b, roughness: 0.9, side: T.DoubleSide }));
       tramp.rotation.x = -Math.PI / 2; tramp.position.set(0, 0.47, 0.4); pl.add(tramp);
@@ -2329,6 +2445,18 @@
     B.M = fB.M; B.matGilet = fB.matGilet; B.ME = fE.M; B.matGilet2 = fE.matGilet;
     B.autres = [];   // quillards : équipiers en plus (régleur, N1, N2)
     for (let k = 2; k < (D.places || []).length; k++) { const f = {}; riderFoil(f, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }), fB); B.autres.push(f.M); f.matGilet.color = B.matGilet2.color; }
+    if (D.ac || D.f50) {
+      // casques équipés d'une caméra et d'une radio ; têtière et planche de point d'écoute, penons de chute, écoute de foc
+      const cM = new T.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.3 });
+      for (const M of [B.M, B.ME].concat(B.autres)) { const cb = new T.Mesh(new T.BoxGeometry(0.05, 0.04, 0.07), cM); cb.position.set(0, 0.9, -0.02); M.torse.add(cb); const an = new T.Mesh(unitCyl(0.004), cM); an.scale.y = 0.18; an.position.set(0.08, 0.92, 0.04); M.torse.add(an); }
+      const kV = D.L / 12.1, pM = [new T.MeshBasicMaterial({ color: 0xd8262b, side: T.DoubleSide }), new T.MeshBasicMaterial({ color: 0x2bb44a, side: T.DoubleSide })];
+      B.acV = {
+        tetiere: new T.Mesh(new T.BoxGeometry(0.06 * kV, 0.35 * kV, 0.7 * kV), cM), point: new T.Mesh(new T.BoxGeometry(0.08 * kV, 0.3 * kV, 0.4 * kV), cM),
+        focPt: new T.Mesh(new T.BoxGeometry(0.05 * kV, 0.18 * kV, 0.22 * kV), cM), ecFoc: new T.Mesh(unitCyl(0.012 * kV), new T.MeshStandardMaterial({ color: 0xd9d4c4, roughness: 0.8 })),
+        penons: [0.3, 0.5, 0.7, 0.88].map((v, q) => { const m = new T.Mesh(new T.PlaneGeometry(0.06 * kV, 0.45 * kV), pM[q % 2]); m.geometry.translate(0, -0.22 * kV, 0); m.userData.v = v; m.userData.detail = true; return m; })
+      };
+      for (const m of [B.acV.tetiere, B.acV.point, B.acV.focPt, B.acV.ecFoc].concat(B.acV.penons)) pl.add(m);
+    }
     const trapM = new T.MeshStandardMaterial({ color: 0x8d969b, roughness: 0.4 });
     B.trap = [0, 1].map(() => { const m = new T.Mesh(unitCyl(0.004), trapM); pl.add(m); return m; });
     fusionnerStatiques(B);   // pièces fixes de même matière fusionnées (beaucoup plus de détails sans exploser les appels de dessin)
@@ -2379,6 +2507,7 @@
       const b = b0 + side * (D.aile ? 5 : 9) * D2R * Math.pow(v, 1.1), dx = Math.sin(b), dz = Math.cos(b), nx = side * Math.cos(b), nz = -side * Math.sin(b);
       for (let iu = 0; iu <= GV.NU; iu++) {
         const u = iu / GV.NU; let dep = c * depth * profil(u, 0.45) * (iu ? 1 : 0);
+        if (D.aile && u > 0.6) dep += (u - 0.6) * c * 0.32;   // F50 : volet braqué sous le vent (aile en deux éléments)
         if (fas > 0) dep += fas * 0.1 * Math.sin(t * 15 + u * 10 + v * 7) * u * (0.4 + v);
         // double peau (AC) : les deux faces s'écartent autour du mât-aile et se rejoignent vers la chute
         const ep = G2 ? (side > 0 ? -1 : 1) * (D.aile ? 0.3 * (1 - 0.5 * v) * Math.pow(1 - u, 1.2) * (u < 0.04 ? Math.sqrt(u / 0.04) : 1) : 0.15 * kM * Math.pow(1 - u, 1.6) * (1 - 0.45 * v)) : 0;   // la peau tournée vers tribord porte la texture retournée
@@ -2409,6 +2538,18 @@
       }
     }
     F.sg.attributes.position.needsUpdate = true; F.sg.computeVertexNormals();
+    if (B.acV) {
+      // têtière, point d'écoute (planche de bordure), penons qui flottent sur la chute, point d'écoute et écoute du foc
+      const A = B.acV, P = (G, iu, iv, out) => { const q = (iv * (G.NU + 1) + iu) * 3; return out.set(G.sp[q], G.sp[q + 1], G.sp[q + 2]); }, v1 = tmpV[12], v2 = tmpV[13];
+      P(GV, 0, GV.NV, v1); A.tetiere.position.copy(v1); A.tetiere.rotation.y = b0;
+      P(GV, GV.NU, 0, v1); A.point.position.copy(v1); A.point.rotation.y = b0;
+      for (const m of A.penons) {
+        const iv = Math.round(m.userData.v * GV.NV); P(GV, GV.NU, iv, v1); P(GV, GV.NU - 1, iv, v2);
+        m.position.copy(v1); m.rotation.set(Math.PI / 2 + 0.25 * Math.sin(t * 13 + iv), Math.atan2(v1.x - v2.x, v1.z - v2.z), 0.3 * Math.sin(t * 9 + iv * 2));
+      }
+      P(F, F.NU, 0, v1); A.focPt.position.copy(v1); A.focPt.rotation.y = ja;
+      lien(A.ecFoc, v1, v2.set(v1.x * 0.85, yP + 0.08, v1.z + 0.35));
+    }
     const SP = B.spi; SP.mesh.visible = sv > 0.02; B.tangon.visible = sv > 0.3 && !D.cata;
     if (SP.mesh.visible) {
       // amure : bout du tangon au vent (470) ou bout-dehors dans l'axe (Nacra) ; point d'écoute sous le vent ; tête en haut du mât
@@ -2471,7 +2612,7 @@
       const liste = [B.M, B.ME].concat(B.autres), yF = B.yFond;
       B.phPed = (B.phPed || 0) + dt * (s.tPompe != null && s.t - s.tPompe < 1.2 ? 14 : 8);
       liste.forEach((M, i) => {
-        const zz = D.places[i], sxk = i % 2 ? 1 : -1, x = sxk * B.xTr, cyc = i >= 2;
+        const zz = D.places[i], sxk = i % 2 ? 1 : -1, x = sxk * B.xTr, cyc = i >= 2 && !!B.pedaliers[i];
         let hip, lean, pAv, pAr, hAv, hAr;
         if (!cyc) {
           hip = new T.Vector3(x, yF + 0.55, zz); lean = -0.15;
@@ -2660,7 +2801,7 @@
     return u;
   }
   const _v = () => new T.Vector3();
-  const tmpV = Array.from({ length: 12 }, _v);
+  const tmpV = Array.from({ length: 16 }, _v);
   function majMarin(B, s, t) {
     // le marin avance au près, recule au portant (réglage « position »)
     const M = B.M, ws = -s.coteBome, arm = s.bras, zH = 0.38 - 0.3 * ((s.reg && s.reg.position) || 0) - 0.28 * (B._avance || 0);   // coup de surf : il s'avance

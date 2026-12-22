@@ -262,6 +262,30 @@
         if (sc < bs) { bs = sc; best = c; }
       }
       if (best) centre = best;
+      // AC75 / AC40 / F50 : parcours 2,5 à 3,5 fois plus long, la recherche ci-dessus met les marques dans la côte (Charles 22/12).
+      // On cherche un centre où le parcours ENTIER (marques et bords entre elles) tient dans l'eau libre, le plus près possible.
+      const kL = ({ AC40: 2.5, AC75: 3.5, F50: 3 })[j.serie] || 1;
+      if (kL > 1) {
+        const marge = 120, eauLibre = p => ILCA.vent.estEau(vent.R, p.x, p.z) && D(vent.R, p.x, p.z) > marge;
+        const tient = c => {
+          const Ct = ILCA.course.creer({ type, tours, longueur: L, procedure: proc, pavillon: pav, ventDir: wdir, centre: c, serie: j.serie,
+            nbBateaux: 1 + (["regate", "champ", "entr-depart"].includes(j.mode) ? +cfg.flotte : 0) });
+          const pts = Object.values(Ct.mk);
+          if (!pts.every(eauLibre)) return false;
+          for (let i = 0; i < pts.length; i++) for (let k = i + 1; k < pts.length; k++)
+            for (let f = 0.2; f < 0.9; f += 0.2) if (!eauLibre({ x: pts[i].x + (pts[k].x - pts[i].x) * f, z: pts[i].z + (pts[k].z - pts[i].z) * f })) return false;
+          return true;
+        };
+        if (!tient(centre)) {
+          const c0 = j.lieu.depart || { x: 0, z: 0 };
+          let trouve = null;
+          for (let r = 150; r <= 9000 && !trouve; r += 150) for (let a = 0; a < 360; a += 10) {
+            const c = { x: c0.x + Math.sin(a * Math.PI / 180) * r, z: c0.z - Math.cos(a * Math.PI / 180) * r };
+            if (eauLibre(c) && tient(c)) { trouve = c; break; }
+          }
+          if (trouve) centre = trouve;   // sinon la boucle plus bas raccourcit le parcours jusqu'à ce qu'il tienne
+        }
+      }
     }
     j.centre = centre;
     let C;

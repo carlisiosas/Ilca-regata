@@ -1660,43 +1660,21 @@
     root.add(saf); B.saf = saf;
     B.ext = new T.Mesh(unitCyl(0.011), noirM); B.ext.castShadow = true; root.add(B.ext);
 
-    // Marin articulé : combinaison sombre, gilet de couleur, bottillons, casquette
-    const peau = new T.MeshStandardMaterial({ color: 0xc99674, roughness: 0.65 });
-    const gilet = new T.MeshStandardMaterial({ color: o.gilet || 0x1d58b0, roughness: 0.72 });
-    const neo = new T.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.55 });          // néoprène
-    const pant = new T.MeshStandardMaterial({ color: 0x15171a, roughness: 0.75 });         // pantalon de rappel
-    const lisere = new T.MeshStandardMaterial({ color: 0xd8e04a, roughness: 0.6 });
-    const M = {};
-    M.torse = new T.Group(); root.add(M.torse);
-    const ventre = new T.Mesh(new T.CylinderGeometry(0.155, 0.145, 0.26, 16), neo); ventre.position.y = 0.13; ventre.scale.z = 0.72; M.torse.add(ventre);
-    const tr = new T.Mesh(new T.CylinderGeometry(0.2, 0.168, 0.36, 16), gilet); tr.position.y = 0.4; tr.scale.z = 0.74; M.torse.add(tr);
-    const bordG = new T.Mesh(new T.TorusGeometry(0.168, 0.012, 6, 24), lisere); bordG.rotation.x = Math.PI / 2; bordG.scale.y = 0.74; bordG.position.y = 0.225; M.torse.add(bordG);
-    for (const sx of [-1, 1]) { const ep = new T.Mesh(new T.SphereGeometry(0.075, 12, 10), neo); ep.position.set(sx * 0.19, 0.55, 0); M.torse.add(ep); }
-    const epaules = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.38, 10), gilet); epaules.rotation.z = Math.PI / 2; epaules.position.y = 0.56; epaules.scale.z = 0.9; M.torse.add(epaules);
-    const bassin = new T.Mesh(new T.SphereGeometry(0.16, 14, 10), pant); bassin.scale.set(1.05, 0.72, 0.9); M.torse.add(bassin);
-    const cou = new T.Mesh(new T.CylinderGeometry(0.052, 0.058, 0.1, 10), neo); cou.position.y = 0.65; M.torse.add(cou);
-    const tete = new T.Mesh(new T.SphereGeometry(0.105, 18, 14), peau); tete.position.y = 0.77; tete.scale.set(0.92, 1.05, 1); M.torse.add(tete);
-    const casqM = new T.MeshStandardMaterial({ color: o.fantome ? 0xffffff : 0x22262b, roughness: 0.6 });
-    const cas = new T.Mesh(new T.SphereGeometry(0.112, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), casqM); cas.position.y = 0.795; M.torse.add(cas);
-    const visiere = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 0.012, 16, 1, false, -Math.PI / 2, Math.PI), casqM); visiere.scale.set(1, 1, 0.9); visiere.position.set(0, 0.8, -0.06); M.torse.add(visiere);
-    const lun = new T.Mesh(new T.BoxGeometry(0.18, 0.038, 0.03), new T.MeshStandardMaterial({ color: 0x0b0d10, metalness: 0.6, roughness: 0.15 })); lun.position.set(0, 0.775, -0.095); M.torse.add(lun);
-    const seg = (r0, r1, mat) => { const m = new T.Mesh(unitCyl(r0, r1, 10), mat); m.castShadow = true; root.add(m); return m; };
-    const boule = (r, mat) => { const m = new T.Mesh(new T.SphereGeometry(r, 10, 8), mat); m.castShadow = true; root.add(m); return m; };
-    M.cuisseG = seg(0.085, 0.064, pant); M.cuisseD = seg(0.085, 0.064, pant);
-    const jambeM = neo.clone(); M.tibiaG = seg(0.058, 0.044, jambeM); M.tibiaD = seg(0.058, 0.044, jambeM);
-    M.genouG = boule(0.064, pant); M.genouD = boule(0.064, pant);
-    M.piedG = new T.Mesh(new T.BoxGeometry(0.1, 0.09, 0.27), jambeM); M.piedD = M.piedG.clone(); root.add(M.piedG); root.add(M.piedD);
-    M.brasAv = seg(0.05, 0.042, neo); M.avbrAv = seg(0.042, 0.034, neo);
-    M.brasAr = seg(0.05, 0.042, neo); M.avbrAr = seg(0.042, 0.034, neo);
-    M.coudeAv = boule(0.043, neo); M.coudeAr = boule(0.043, neo);
-    M.mainAv = boule(0.042, peau); M.mainAr = boule(0.042, peau);
-    M.torse.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    ILCA.details.ilca(B, root, o, { L, w: demiLarg, d: tirant, h: pont, ex: s => 0.6 + 0.12 * s });   // déco de coque et accastillage
+
+    // Marin articulé (js/details.js) : combinaison, gilet cousu et dossard, casquette, lunettes, gants, bottillons
+    const XE = matieresEquipier(Object.assign({}, o, { coiffe: "casquette" })), M = {}, gE = (nom, v) => ILCA.details.geo(nom, !o.leger, v);
+    M.torse = new T.Group(); root.add(M.torse); busteEquipier(M.torse, XE, { coiffe: "casquette", leger: o.leger, rang: o.id || 0 });
+    const pcE = (nom, mat, v) => { const m = new T.Mesh(gE(nom, v), mat); m.castShadow = true; root.add(m); return m; };
+    M.cuisseG = pcE("cuisse", XE.pant); M.cuisseD = pcE("cuisse", XE.pant); M.tibiaG = pcE("tibia", XE.jambe); M.tibiaD = pcE("tibia", XE.jambe);
+    M.genouG = pcE("genou", XE.pant); M.genouD = pcE("genou", XE.pant); M.piedG = pcE("botte", XE.det); M.piedD = pcE("botte", XE.det);
+    M.brasAv = pcE("bras", XE.neo); M.avbrAv = pcE("avbras", XE.neo); M.brasAr = pcE("bras", XE.neo); M.avbrAr = pcE("avbras", XE.neo);
+    M.coudeAv = pcE("coude", XE.neo); M.coudeAr = pcE("coude", XE.neo); M.mainAv = pcE("main", XE.det, 0); M.mainAr = pcE("main", XE.det, 1);
     // bout de réglage que le marin tire (cunningham, hale-bas, bordure) pendant l'animation
     B.tire = new T.Mesh(unitCyl(0.005), cordeR); B.tire.visible = false; root.add(B.tire);
-    B.M = M; B.matGilet = gilet;
-    B.matCoque = blanc; B.matListon = listonM; B.matCasq = casqM; B.matLun = lun.material; B.matPont = antiderap;   // skins (data/skins.js)
-    for (const m of [blanc, listonM, casqM, lun.material, antiderap, neo, pant]) m.userData.skin = true;
-    B.matNeo = neo; B.matPant = pant; B.matJambe = jambeM; jambeM.userData.skin = true;   // tenues
+    B.M = M; rangerMatieres(B, XE);
+    B.matCoque = blanc; B.matListon = listonM; B.matPont = antiderap;   // skins (data/skins.js)
+    for (const m of [blanc, listonM, antiderap]) m.userData.skin = true;
     fusionnerStatiques(B);   // optimisation : pièces fixes de même matière fusionnées (beaucoup moins d'appels de dessin)
     if (o.fantome) root.traverse(q => {
       if (!q.isMesh) return;
@@ -1714,13 +1692,8 @@
   // =================================================================
   function texVoilePlanche(o) {
     o = o || {};
-    const CP = ILCA.couleursPlanche, W = 512, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H;
-    const x = c.getContext("2d");
-    x.fillStyle = CP.voile; x.fillRect(0, 0, W, H);
-    // lattes (barres horizontales fines), fenêtre transparente, bande de bordure, logo et numéro
-    x.fillStyle = "rgba(40,45,50,.35)"; for (let i = 1; i < 7; i++) x.fillRect(20, H * i / 7.2, W - 20, 5);
-    x.fillStyle = CP.voileFenetre; x.globalAlpha = 0.6; x.fillRect(40, H * 0.62, W * 0.55, H * 0.2); x.globalAlpha = 1;
-    x.fillStyle = CP.voileBande; x.fillRect(0, 0, 26, H);
+    const CP = ILCA.couleursPlanche, W = 512, H = 1024, [c, x] = ILCA.details.toile(o);
+    ILCA.details.grandVoile(x, "iQFoil", o); x.fillStyle = CP.voileBande; x.fillRect(0, 0, 26, H);
     x.save(); x.translate(W * 0.55, H * 0.3); x.scale(1, 0.7); x.font = "bold 90px system-ui,Arial,sans-serif"; x.textAlign = "center";
     x.fillStyle = CP.voileLogo; x.fillText("iQ", -60, 0); x.fillStyle = CP.voileBande; x.fillText("FOIL", 80, 0); x.restore();
     const nat = String(o.nation || "FRA").slice(0, 3).toUpperCase(), num = String(o.numero || "206").slice(0, 6);
@@ -1790,7 +1763,8 @@
     const voile = new T.Mesh(sg, new T.MeshStandardMaterial({ color: 0xffffff, map: texVoilePlanche(o), roughness: 0.6, side: T.DoubleSide, transparent: true, opacity: 0.96, emissive: 0x1a1a1a }));
     voile.castShadow = true; gRot.add(voile);
     Object.assign(B, { voile, sg, sp, NU, NV });
-    riderFoil(B, pl, o);
+    ILCA.details.planche(B, pl, o, { L: Lp, larg, y: 0.15, pad: [0.39, -0.22, 1.02], zFoil: zF, nom: "iQFOiL" });
+    riderFoil(B, pl, Object.assign({}, o, { coiffe: "casque", equip: "harnais" }));
     if (o.fantome) root.traverse(q => {
       if (!q.isMesh) return;
       q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
@@ -1800,36 +1774,36 @@
     return B;
   }
   // véliplanchiste / kitefoileur : torse (gilet, tête, casque) + membres posés à chaque image
-  function riderFoil(B, pl, o, part) {   // part : casque et lunettes partagés (tout l'équipage porte le skin du joueur)
-    const CP = ILCA.couleursPlanche;
-    const peau = new T.MeshStandardMaterial({ color: 0xc99674, roughness: 0.65 });
-    const gilet = new T.MeshStandardMaterial({ color: o.gilet || 0x1d58b0, roughness: 0.72 });
-    const neo = part && part.matNeo || new T.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.55 });
-    const harnM = part && part.matPant || new T.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.6 });
-    const jambeM = part && part.matJambe || neo.clone(); neo.userData.skin = harnM.userData.skin = jambeM.userData.skin = true; B.matNeo = neo; B.matPant = harnM; B.matJambe = jambeM;   // tenues (tout l'équipage)
+  // Équipier détaillé (js/details.js) : corps lofé, gilet cousu, dossard, visage, casque ou casquette, gants, bottillons.
+  // o.rang : numéro dans l'équipage (visage) ; o.coiffe : "casque" ou "casquette" ; o.equip : "harnais", "radio" ou rien ; o.leger : modèle simple (autres bateaux)
+  function matieresEquipier(o, part) {
+    const DC = ILCA.couleursDetails, lin = ILCA.details.lin, m = (c, r, x) => new T.MeshStandardMaterial(Object.assign({ color: lin(c), roughness: r, vertexColors: true }, x || {}));
+    const q = part || {}, X = {
+      neo: q.matNeo || m(DC.neoprene, 0.6), pant: q.matPant || m(DC.pantalon, 0.7), jambe: q.matJambe || m(DC.jambes, 0.6),
+      casq: q.matCasq || m(o.coiffe === "casquette" ? DC.casquette : DC.casque, o.coiffe === "casquette" ? 0.75 : 0.32), lun: q.matLun || m(DC.lunettes, 0.12, { metalness: 0.5 }),
+      det: q.matDet || ILCA.details.matiere(), detG: q.matDetG || ILCA.details.matiere({ roughness: 0.5 }), gilet: m(o.gilet || "#1D58B0", 0.7),
+      doss: q.matDoss || new T.MeshStandardMaterial({ map: ILCA.details.texDossard(o.nation, o.numero), roughness: 0.75 })
+    };
+    for (const k of ["neo", "pant", "jambe", "casq", "lun", "det", "detG", "doss"]) X[k].userData.skin = true;
+    return X;
+  }
+  function rangerMatieres(B, X) { B.matNeo = X.neo; B.matPant = X.pant; B.matJambe = X.jambe; B.matCasq = X.casq; B.matLun = X.lun; B.matDet = X.det; B.matDetG = X.detG; B.matDoss = X.doss; B.matGilet = X.gilet; }
+  // buste complet dans le groupe « torse » (mêmes repères pour l'ILCA et les autres)
+  function busteEquipier(torse, X, o) {
+    const g = (nom, v) => ILCA.details.geo(nom, !o.leger, v), add = (geo, mat) => { const m = new T.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = !o.leger; torse.add(m); return m; };
+    add(g("pant"), X.pant); add(g("buste"), X.neo); add(g("gilet"), X.gilet); add(g("giletDet"), X.detG); add(ILCA.details.geoDossard(), X.doss);
+    add(g("tete", o.rang || 0), X.det); add(g(o.coiffe === "casquette" ? "casquette" : "casque"), X.casq); add(g("lunettes"), X.lun);
+    if (o.equip === "harnais") add(g("harnais"), X.det); if (o.equip === "radio") add(g("radio"), X.detG);
+  }
+  function riderFoil(B, pl, o, part) {   // part : matières partagées (tout l'équipage porte la tenue et le skin du joueur)
+    const CP = ILCA.couleursPlanche, X = matieresEquipier(o, part), g = (nom, v) => ILCA.details.geo(nom, !o.leger, v);
     const M = {}; M.torse = new T.Group(); M.torse.rotation.order = "YXZ"; pl.add(M.torse);
-    const add = (m, x, y, z) => { m.position.set(x, y, z); M.torse.add(m); return m; };
-    add(new T.Mesh(new T.CylinderGeometry(0.15, 0.14, 0.26, 12), harnM), 0, 0.12, 0).scale.z = 0.75;   // harnais-culotte
-    add(new T.Mesh(new T.CylinderGeometry(0.19, 0.16, 0.34, 12), gilet), 0, 0.4, 0).scale.z = 0.72;
-    add(new T.Mesh(new T.CylinderGeometry(0.065, 0.065, 0.38, 8), gilet), 0, 0.56, 0).rotation.z = Math.PI / 2;
-    add(new T.Mesh(new T.SphereGeometry(0.15, 10, 8), jambeM), 0, 0, 0).scale.set(1.05, 0.7, 0.9);
-    add(new T.Mesh(new T.CylinderGeometry(0.05, 0.056, 0.1, 8), neo), 0, 0.65, 0);
-    add(new T.Mesh(new T.SphereGeometry(0.105, 14, 10), peau), 0, 0.77, 0);
-    const casqM = part && part.matCasq || new T.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.4 });
-    const lunM = part && part.matLun || new T.MeshStandardMaterial({ color: 0x0b0d10, metalness: 0.6, roughness: 0.15 });
-    casqM.userData.skin = lunM.userData.skin = true; B.matCasq = casqM; B.matLun = lunM;   // skins casquette (= casque ici) et lunettes
-    add(new T.Mesh(new T.SphereGeometry(0.115, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), casqM), 0, 0.79, 0);   // casque (obligatoire en iQFoil)
-    add(new T.Mesh(new T.BoxGeometry(0.17, 0.036, 0.03), lunM), 0, 0.77, -0.095);
-    add(new T.Mesh(new T.BoxGeometry(0.06, 0.04, 0.05), harnM), 0, 0.08, -0.15);   // crochet de harnais
-    const seg = (r0, r1, mat) => { const m = new T.Mesh(unitCyl(r0, r1, 8), mat); m.castShadow = true; pl.add(m); return m; };
-    const boule = (r, mat) => { const m = new T.Mesh(new T.SphereGeometry(r, 8, 6), mat); m.castShadow = true; pl.add(m); return m; };
-    M.cuisse = [seg(0.08, 0.062, jambeM), seg(0.08, 0.062, jambeM)]; M.tibia = [seg(0.056, 0.044, jambeM), seg(0.056, 0.044, jambeM)];
-    M.genou = [boule(0.06, jambeM), boule(0.06, jambeM)]; M.pied = [0, 1].map(() => { const m = new T.Mesh(new T.BoxGeometry(0.1, 0.08, 0.26), jambeM); pl.add(m); return m; });
-    M.bras = [seg(0.048, 0.04, neo), seg(0.048, 0.04, neo)]; M.avbr = [seg(0.04, 0.033, neo), seg(0.04, 0.033, neo)];
-    M.main = [boule(0.04, peau), boule(0.04, peau)];
+    busteEquipier(M.torse, X, o);
+    const pc = (nom, mat, v) => [0, 1].map(() => { const m = new T.Mesh(g(nom, v), mat); m.castShadow = true; pl.add(m); return m; });
+    M.cuisse = pc("cuisse", X.jambe); M.tibia = pc("tibia", X.jambe); M.genou = pc("genou", X.jambe); M.pied = pc("botte", X.det);
+    M.bras = pc("bras", X.neo); M.avbr = pc("avbras", X.neo); M.coude = pc("coude", X.neo); M.main = pc("main", X.det, o.rang || 0);
     M.bouts = [0, 1].map(() => { const m = new T.Mesh(unitCyl(0.006), new T.MeshStandardMaterial({ color: CP.harnais, roughness: 0.9 })); pl.add(m); return m; });
-    M.torse.traverse(q => { if (q.isMesh) q.castShadow = true; });
-    B.M = M; B.matGilet = gilet;
+    B.M = M; rangerMatieres(B, X);
   }
   // genou / coude : deux segments de longueurs l1, l2 entre a et b, plié vers « pole »
   function plier(a, b, l1, l2, pole, out) {
@@ -1840,25 +1814,26 @@
   }
   // pose du marin debout (planche, kite) : bassin, inclinaison, orientation, pieds et mains visés (repère de la planche)
   function poseRider(B, hip, lean, yaw, piedAv, piedAr, hAv, hAr, side) {
-    const M = B.M, P = tmpV, ws = -side;
+    const M = B.M, P = tmpV;
     M.torse.position.copy(hip);
     M.torse.rotation.set(lean, yaw, 0);   // face sous le vent, un peu tourné vers l'avant, pendu en arrière
     M.torse.updateMatrix();
     const epaule = i => P[2 + i].set((i ? 1 : -1) * 0.19, 0.55, 0).applyMatrix4(M.torse.matrix);
     const hanche = i => P[4 + i].set((i ? 1 : -1) * 0.1, 0, 0).applyMatrix4(M.torse.matrix);
     // jambe avant = celle du côté de l'étrave
-    const avant = hanche(0).z < hanche(1).z ? 0 : 1, pieds = [], mains = [];
+    const pres = (f, a, b) => { const p0 = f(0).clone(), p1 = f(1); return p0.distanceToSquared(a) + p1.distanceToSquared(b) <= p0.distanceToSquared(b) + p1.distanceToSquared(a) ? 0 : 1; };   // chaque main et chaque pied du bon côté (pas de membres croisés)
+    const avant = pres(hanche, piedAv, piedAr), pieds = [], mains = [];
     pieds[avant] = piedAv; pieds[1 - avant] = piedAr;
-    const ea = epaule(0).z < epaule(1).z ? 0 : 1; mains[ea] = hAv; mains[1 - ea] = hAr;
+    const ea = pres(epaule, hAv, hAr); mains[ea] = hAv; mains[1 - ea] = hAr;
     const poleG = new T.Vector3(side, 0.3, -0.2), poleB = new T.Vector3(0, -1, 0.3);
     for (let i = 0; i < 2; i++) {
       const hp = hanche(i).clone(), pd = pieds[i].clone().setY(pieds[i].y + 0.06);
       const g = plier(hp, pd, 0.46, 0.46, poleG, new T.Vector3());
       lien(M.cuisse[i], hp, g); lien(M.tibia[i], g, pd); M.genou[i].position.copy(g);
-      M.pied[i].position.copy(pieds[i]).setY(pieds[i].y + 0.03); M.pied[i].rotation.y = 0.3 * ws;
+      M.pied[i].position.copy(pieds[i]).setY(pieds[i].y + 0.045); M.pied[i].rotation.y = yaw * 0.8 + (i ? -0.14 : 0.14);
       const ep = epaule(i).clone(), mn = mains[i];
       const cd = plier(ep, mn, 0.3, 0.3, poleB, new T.Vector3());
-      lien(M.bras[i], ep, cd); lien(M.avbr[i], cd, mn); M.main[i].position.copy(mn);
+      lien(M.bras[i], ep, cd); lien(M.avbr[i], cd, mn); M.coude[i].position.copy(cd); M.main[i].position.copy(mn); M.main[i].quaternion.copy(M.avbr[i].quaternion);
     }
   }
   function majPlanche(B, s, t, dt, loin) {
@@ -1974,6 +1949,7 @@
     const aile = new T.Mesh(new T.ExtrudeGeometry(aileG, { depth: 0.012, bevelEnabled: false }), carb); aile.rotation.x = -Math.PI / 2; aile.position.set(0, 0.04 - hM, zF - 0.45); pl.add(aile);
     const stab = new T.Mesh(new T.ExtrudeGeometry(aileG, { depth: 0.01, bevelEnabled: false }), carb); stab.scale.set(0.55, 0.6, 1); stab.rotation.x = -Math.PI / 2; stab.position.set(0, 0.04 - hM, zF + 0.38); pl.add(stab);
     B.foil = [mf, fus, aile, stab];
+    ILCA.details.planche(B, pl, o, { L: 2 * half, larg, y: 0.096, pad: [0.18, -0.42, 0.52], zFoil: zF, nom: "KITE", court: true });
     // aile : arc à caissons (géométrie fixe), placée dans la fenêtre de vent à chaque image
     const NS = 26, NC = 6, demi = KF.envergure / 2, phiM = 1.15, Ra = demi / Math.sin(phiM), pos = [], uv = [], idx = [];
     for (let i = 0; i <= NS; i++) {
@@ -2006,7 +1982,7 @@
     const barreM = new T.MeshStandardMaterial({ color: CP.barre, roughness: 0.5 });
     B.barre = new T.Mesh(unitCyl(0.016, 0.016, 8), barreM); pl.add(B.barre);
     B.kElev = KF.elevation[0]; B.KF = KF;
-    riderFoil(B, pl, o);
+    riderFoil(B, pl, Object.assign({}, o, { coiffe: "casque", equip: "harnais" }));
     if (o.fantome) root.traverse(q => {
       if (!q.isMesh) return;
       q.material = q.material.clone(); q.material.transparent = true; q.material.opacity = 0.32; q.material.depthWrite = false; q.castShadow = false; q.receiveShadow = false;
@@ -2092,10 +2068,9 @@
   };
   function texVoileDouble(o, cle) {
     o = o || {};
-    const W = 512, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H;
-    const x = c.getContext("2d"), CP = ILCA.couleursPlanche;
+    const W = 512, H = 1024, [c, x] = ILCA.details.toile(o), CP = ILCA.couleursPlanche;
     const AC = /^AC|^F50/.test(cle);
-    x.fillStyle = AC ? "#2f353b" : cle === "Nacra 17" ? "#dfe5e8" : "#f4f3ec"; x.fillRect(0, 0, W, H);
+    if (AC) { x.fillStyle = "#2f353b"; x.fillRect(0, 0, W, H); }
     if (AC) {
       // grand-voile double peau en carbone : laizes, lattes, grande bande couleur du gilet, nation et numéro
       for (let yy = 0; yy < H; yy += 4) { x.fillStyle = (yy / 4) % 2 ? "rgba(255,255,255,.025)" : "rgba(0,0,0,.05)"; x.fillRect(0, yy, W, 2); }
@@ -2110,7 +2085,7 @@
       x.fillStyle = "#ffffff"; x.textAlign = "center"; x.font = "900 150px system-ui,Arial,sans-serif";
       x.save(); x.scale(1, 0.62); x.fillText(natA, W * 0.42, H * 0.4 / 0.62); x.font = "900 110px system-ui,Arial,sans-serif"; x.fillText(numA, W * 0.4, H * 0.5 / 0.62); x.restore();
       x.font = "700 44px system-ui,Arial,sans-serif"; x.fillStyle = "rgba(255,255,255,.75)"; x.fillText(cle, W * 0.3, H * 0.18);
-      const drA = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hzA = o.drapeauHoriz, fw = 200, fh = 120, fx = W * 0.3 - fw / 2, fy = H * 0.24;
+      const drA = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hzA = o.drapeauHoriz, fw = 200, fh = 84, fx = W * 0.3 - fw / 2, fy = H * 0.215;
       drA.forEach((cc, i) => { x.fillStyle = cc; if (hzA) x.fillRect(fx, fy + i * fh / drA.length, fw, fh / drA.length + 0.5); else x.fillRect(fx + i * fw / drA.length, fy, fw / drA.length + 0.5, fh); });
       if (cle === "F50") {   // aile rigide : fente entre l'élément principal et le volet, nervures, bord d'attaque
         x.fillStyle = "rgba(0,0,0,.75)"; x.fillRect(W * 0.585, 0, W * 0.03, H);
@@ -2119,8 +2094,7 @@
       }
       const tA = new T.CanvasTexture(c); tA.encoding = T.sRGBEncoding; tA.anisotropy = 4; return tA;
     }
-    x.strokeStyle = "rgba(120,110,90,.22)"; x.lineWidth = 3;
-    for (let i = 1; i < 9; i++) { x.beginPath(); x.moveTo(W, H - i * 110); x.lineTo(0, H - i * 120); x.stroke(); }
+    ILCA.details.grandVoile(x, cle, o);
     x.fillStyle = AC ? "#ffffff" : CP.voileBande; x.font = "bold 120px system-ui,Arial,sans-serif"; x.textAlign = "center";
     x.save(); x.scale(1, 0.62); x.fillText(cle === "Nacra 17" ? "N17" : cle, W * 0.42, H * 0.36 / 0.62); x.restore();
     const nat = String(o.nation || "FRA").slice(0, 3).toUpperCase(), num = String(o.numero || "206").slice(0, 6);
@@ -2228,12 +2202,12 @@
     const metal = new T.MeshStandardMaterial({ color: 0xd3d8dc, metalness: 0.6, roughness: 0.32 });
     const carb = new T.MeshStandardMaterial({ color: CP.foil, roughness: 0.35, metalness: 0.2 });
     const Lc = D.L;
-    let yPont;
+    let yPont, HC = null;   // HC : forme de la coque (pour la déco)
     if (D.quille) {
       // quillard : coque pontée, cockpit à l'arrière, quille à bulbe, safran, bout-dehors, filières
       const w = s => s < 0.5 ? Math.max(0.03, D.larg * Math.pow(Math.sin(s / 0.5 * Math.PI / 2), 0.6)) : D.larg * (1 - 0.18 * ((s - 0.5) / 0.5) ** 2);
       const d = s => 0.32 * Math.sin(Math.min(1, s * 1.15 + 0.05) * Math.PI * 0.85), h = s => 0.62 + 0.12 * (1 - s) ** 2;
-      pl.add(coqueLoft(Lc, w, d, h, blanc));
+      pl.add(coqueLoft(Lc, w, d, h, blanc)); HC = { L: Lc, w, d, h };
       yPont = 0.66; B.w = w; B.h = h;
       const NL = 34, pp = [], pi = [], zc0 = D.places[D.places.length - 1] + 0.3, zc1 = Lc / 2 - 0.15;
       for (let i = 0; i <= NL; i++) { const s = i / NL, z = -Lc / 2 + s * Lc, ww = w(s) * 0.995; for (let j = 0; j <= 10; j++) { const u = j / 10 * 2 - 1; pp.push(u * ww, h(s) + 0.04 * (1 - u * u), z); } }
@@ -2263,7 +2237,7 @@
       const k = Lc / 12.1, Z0 = -Lc / 2;
       const w = s => s < 0.32 ? D.larg * (0.36 + 0.64 * Math.pow(Math.sin(s / 0.32 * Math.PI / 2), 0.8)) : D.larg * (1 - 0.12 * ((s - 0.32) / 0.68) ** 2);
       const d = s => D.prof * Math.sin(Math.min(1, s * 1.15 + 0.08) * Math.PI * 0.86) + 0.04 * k, h = s => D.franc + 0.22 * k * (1 - s) ** 2;
-      pl.add(coqueLoft(Lc, w, d, h, blanc));
+      pl.add(coqueLoft(Lc, w, d, h, blanc)); HC = { L: Lc, w, d, h };
       yPont = D.franc; B.w = w; B.h = h;
       const sDe = z => (z - Z0) / Lc;
       // tranchées : entre 40 et 80 % de la demi-largeur, de l'avant du premier cycliste à l'arrière des barreurs
@@ -2381,12 +2355,6 @@
           B.pedaliers[i] = new T.Vector3(x, yF + 0.3, zz - 0.45);
         }
       });
-      // déco de coque : bande et numéro sur les deux flancs, à l'avant
-      const deco = texCoqueAC(o, cle), lD = 0.36 * Lc, hD = 0.6 * k, sD = 0.71, zD = Z0 + sD * Lc, eps = Math.atan2(w(sD - 0.18) - w(sD + 0.18), lD);
-      for (const sx of [-1, 1]) {
-        const m = new T.Mesh(new T.PlaneGeometry(lD, hD), new T.MeshStandardMaterial({ map: deco, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
-        m.position.set(sx * (w(sD) + 0.025 * k), h(sD) - hD * 0.5, zD); m.rotation.y = sx * (Math.PI / 2 - eps); m.userData.detail = false; pl.add(m);
-      }
       // ---- ultra-détails (Charles 22/12 : « ultra giga méga détaillés ») ----
       {
         const fM = new T.MeshStandardMaterial({ color: 0xb9c0c6, metalness: 0.7, roughness: 0.28 });
@@ -2446,7 +2414,7 @@
       // 470 : coque ouverte (cockpit), plage avant, passavants, fond de cockpit, dérive, safran
       const w = s => s < 0.55 ? Math.max(0.02, D.larg * Math.pow(Math.sin(s / 0.55 * Math.PI / 2), 0.62)) : D.larg * (1 - 0.25 * ((s - 0.55) / 0.45) ** 2);
       const d = s => s < 0.5 ? 0.2 * (1 - ((s - 0.5) / 0.55) ** 2) : 0.2 - 0.1 * ((s - 0.5) / 0.5) ** 2, h = s => 0.36 + 0.12 * (1 - s) ** 2;
-      pl.add(coqueLoft(Lc, w, d, h, blanc));
+      pl.add(coqueLoft(Lc, w, d, h, blanc)); HC = { L: Lc, w, d, h };
       yPont = 0.38; B.w = w; B.h = h;
       const fond = new T.Mesh(new T.PlaneGeometry(1.25, 2.9), gris); fond.rotation.x = -Math.PI / 2; fond.position.set(0, 0.06, 0.6); pl.add(fond);
       // plage avant jusqu'au mât + passavants
@@ -2467,7 +2435,11 @@
       const w = s => s < 0.4 ? Math.max(0.02, D.larg * Math.pow(Math.sin(s / 0.4 * Math.PI / 2), 0.5)) : D.larg * (1 - 0.15 * ((s - 0.4) / 0.6) ** 2);
       const kF = D.f50 ? 2.3 : 1;   // F50 : coques plus hautes
       const d = s => kF * (0.28 * Math.sin(Math.min(1, s * 1.3 + 0.1) * Math.PI * 0.9) + 0.02), h = s => kF * (0.42 + 0.06 * (1 - s) ** 2);
-      for (const sx of [-1, 1]) { const c = coqueLoft(Lc, w, d, h, blanc); c.position.x = sx * D.ecart; pl.add(c); }
+      HC = { L: Lc, w, d, h };
+      for (const sx of [-1, 1]) {
+        const c = coqueLoft(Lc, w, d, h, blanc); c.position.x = sx * D.ecart; pl.add(c);
+        const g = ILCA.details.grille(6, 34, (i, j) => { const s = j / 34, u = 1 - i / 3; return [sx * D.ecart + u * w(s), h(s) + 0.022 * kF * (1 - u * u), -Lc / 2 + s * Lc]; }), po = new T.Mesh(g, blanc); po.receiveShadow = true; po.castShadow = true; pl.add(po);   // pont bombé (les coques étaient ouvertes sur le dessus)
+      }
       yPont = 0.45 * kF; B.w = () => D.ecart + D.larg; B.h = () => 0.46 * kF;
       if (D.f50) {
         // F50 : poutres avant et arrière carénées, plateforme centrale sombre, pods de l'équipage dans les coques,
@@ -2509,11 +2481,6 @@
           const og = fuseau([[0, 0.002], [0.15, 0.025], [0.45, 0.04], [1, 0.002]], 0.6, titM, 12); og.position.z = -0.32; bas.add(og);
         }
         B.saf = new T.Group(); pl.add(B.saf);
-        B.deco = texCoqueAC(o, cle);
-        for (const sx of [-1, 1]) for (const cx of [-1, 1]) {   // déco sur l'extérieur et l'intérieur de chaque coque
-          const m = new T.Mesh(new T.PlaneGeometry(4.6, 0.75), new T.MeshStandardMaterial({ map: B.deco, transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
-          m.position.set(sx * D.ecart + cx * (D.larg + 0.03), yP - 0.45, -Lc * 0.22); m.rotation.y = cx * Math.PI / 2; m.userData.detail = false; pl.add(m);
-        }
         // ultra-détails F50 : moulins à café (grinders) dans les pods, vérin d'écoute d'aile sur la poutre arrière, caméras,
         // antennes, feux de statut, liston et bouchain des coques, carénages de poutres, barre d'accouplement des safrans
         const fM = new T.MeshStandardMaterial({ color: 0xb9c0c6, metalness: 0.7, roughness: 0.28 }), camM = new T.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.3, metalness: 0.3 });
@@ -2637,21 +2604,23 @@
     }
     // voiles : grand-voile (texture numéro), foc, spi / gennaker
     const matGV = new T.MeshStandardMaterial({ color: 0xffffff, map: texVoileDouble(o, cle), roughness: D.ac || D.aile ? 0.45 : 0.75, side: T.DoubleSide, emissive: 0x1d1d1d });
+    if (HC) ILCA.details.double(B, pl, o, HC, D);   // déco de coque et accastillage (js/details.js)
     B.gv = grilleVoile(12, 20, matGV, pl); B.voile = B.gv.mesh;
     if (D.ac || D.aile) {   // AC : deuxième peau de la grand-voile ; F50 : épaisseur de l'aile ; la peau tournée vers tribord prend la texture retournée (numéro lisible des deux bords)
       B.matGV = matGV; B.matGVm = matGV.clone(); B.gv2 = grilleVoile(12, 20, B.matGVm, pl); miroirGV(B);
     }
-    B.foc = grilleVoile(8, 12, new T.MeshStandardMaterial({ color: D.ac ? 0x3a4046 : D.cata ? 0xdfe5e8 : 0xf4f3ec, roughness: 0.75, side: T.DoubleSide, emissive: 0x1d1d1d }), pl);
-    B.spi = grilleVoile(10, 12, new T.MeshStandardMaterial({ color: new T.Color(o.gilet != null ? o.gilet : 0x1d58b0).lerp(new T.Color(0xffffff), 0.25), roughness: 0.6, side: T.DoubleSide, emissive: 0x111111 }), pl);
+    B.foc = grilleVoile(8, 12, new T.MeshStandardMaterial({ map: ILCA.details.texFoc(o, cle), roughness: 0.72, side: T.DoubleSide, emissive: 0x1d1d1d }), pl);
+    B.spi = grilleVoile(10, 12, new T.MeshStandardMaterial({ map: ILCA.details.texSpi(o, cle), roughness: 0.6, side: T.DoubleSide, emissive: 0x111111 }), pl);
     B.tangon = new T.Mesh(unitCyl(0.022), metal); pl.add(B.tangon);
     B.yH = yH;
     // équipage : barreur (gilet du joueur) et équipier ; trapèzes
     const fB = {}, fE = {};
-    riderFoil(fB, pl, o); riderFoil(fE, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }), fB);
-    B.matCasq = fB.matCasq; B.matLun = fB.matLun; B.matNeo = fB.matNeo; B.matPant = fB.matPant; B.matJambe = fB.matJambe;
+    const oE = Object.assign({}, o, { coiffe: D.ac || D.f50 || D.cata ? "casque" : "casquette", equip: D.ac || D.f50 ? "radio" : D.quille ? "" : "harnais", rang: 0 });
+    riderFoil(fB, pl, oE); riderFoil(fE, pl, Object.assign({}, oE, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet, rang: 1 }), fB);
+    for (const k of ["matCasq", "matLun", "matNeo", "matPant", "matJambe", "matDet", "matDetG", "matDoss"]) B[k] = fB[k];
     B.M = fB.M; B.matGilet = fB.matGilet; B.ME = fE.M; B.matGilet2 = fE.matGilet;
     B.autres = [];   // quillards : équipiers en plus (régleur, N1, N2)
-    for (let k = 2; k < (D.places || []).length; k++) { const f = {}; riderFoil(f, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }), fB); B.autres.push(f.M); f.matGilet.color = B.matGilet2.color; f.M.matGilet = f.matGilet; }
+    for (let k = 2; k < (D.places || []).length; k++) { const f = {}; riderFoil(f, pl, Object.assign({}, oE, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet, rang: k }), fB); B.autres.push(f.M); f.matGilet.color = B.matGilet2.color; f.M.matGilet = f.matGilet; }
     if (D.ac || D.f50) {
       // casques équipés d'une caméra et d'une radio ; têtière et planche de point d'écoute, penons de chute, écoute de foc
       const cM = new T.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.3 });
@@ -2787,18 +2756,28 @@
         // debout sur le bord, corps presque à l'horizontale au bout du fil
         lean = 1.25 + 0.15 * puiss; hip = new T.Vector3(ws * (bordX + 0.62), yBord + 0.62, zz);
         pAv = new T.Vector3(ws * bordX, yBord, zz - 0.22); pAr = new T.Vector3(ws * bordX, yBord, zz + 0.26);
-        hAv = hip.clone().add(new T.Vector3(-ws * 0.25, 0.75, -0.25)); hAr = hip.clone().add(new T.Vector3(-ws * 0.35, 0.5, 0.15));
       } else {
         // assis au rappel sur le bord, pieds sous les sangles
         lean = 0.35 + 0.75 * puiss; hip = new T.Vector3(ws * (bordX - 0.02 + 0.25 * Math.sin(lean)), yBord + 0.08, zz);
         const yF = D.cata ? yBord : 0.1;
         pAv = new T.Vector3(ws * (bordX - 0.6), yF, zz - 0.25); pAr = new T.Vector3(ws * (bordX - 0.55), yF, zz + 0.2);
-        hAv = hip.clone().add(new T.Vector3(-ws * 0.35, 0.45, -0.25)); hAr = hip.clone().add(new T.Vector3(-ws * 0.3, 0.35, 0.2));
       }
-      poseRider({ M }, hip, lean, Math.atan2(-side, avant), pAv, pAr, hAv, hAr, side);
+      const yaw = Math.atan2(-side, avant);
+      if (!ch) {   // mains devant la poitrine (repère du corps) : l'écoute dans l'une, le stick ou le bout de réglage dans l'autre
+        corpsE.set(lean, yaw, 0); const cy = 0.02 * Math.sin(t * 1.7 + zz);
+        hAv = new T.Vector3(ws * 0.13, 0.36 + cy, -0.4).applyEuler(corpsE).add(hip); hAr = new T.Vector3(-ws * 0.15, 0.24 - cy, -0.36).applyEuler(corpsE).add(hip);
+      }
+      poseRider({ M }, hip, lean, yaw, pAv, pAr, hAv, hAr, side);
       const tr = B.trap[iT]; tr.visible = !!trap;
       if (trap) { const cro = tmpV[10].set(0, 0.08, -0.17).applyMatrix4(M.torse.matrix).clone(); lien(tr, cro, new T.Vector3(0, B.yH - 0.1, zM)); }
-      M.bouts[0].visible = M.bouts[1].visible = false;
+      // écoute de la main avant à sa poulie, stick de la main arrière à la barre (barreur) ou bout de spi (équipier)
+      M.bouts[0].visible = M.bouts[1].visible = !ch;
+      if (!ch) {
+        const barreur = M === B.M;
+        lien(M.bouts[0], hAv, barreur ? (D.cata ? tmpV[13].set(ws * 0.3, 0.63, 1.6) : tmpV[13].set(0, 0.17, 0.95)) : (D.cata ? tmpV[13].set(ws * 0.72, 0.6, D.mat + 0.1) : tmpV[13].set(ws * 0.5, 0.42, 0.2)));
+        lien(M.bouts[1], hAr, barreur ? (D.cata ? tmpV[14].set(ws * 0.2, 0.6, D.L / 2 - 0.55) : tmpV[14].set(0, 0.45, D.L / 2 - 1.1)) : (D.cata ? tmpV[14].set(0, 0.52, D.mat + 0.1) : tmpV[14].set(0, 0.4, D.mat + 0.15)));
+        if (barreur) M.bouts[1].scale.x = M.bouts[1].scale.z = 2.2;   // le stick est une vraie barre, pas un bout
+      }
     };
     if (D.f50) {
       // F50 : les 6 équipiers dans les pods de la coque au vent (ils traversent à chaque virement), assis bas ;
@@ -2844,8 +2823,8 @@
         const zz = D.places[k], bx = wq(zz) * 0.95, yb = hq(zz);
         let hip, lean, pAv, pAr, hAv, hAr;
         if (k === 0) { lean = 0.3 + 0.25 * puiss; hip = new T.Vector3(ws * (bx - 0.15), yb + 0.08, zz); pAv = new T.Vector3(ws * (bx - 0.75), 0.32, zz - 0.3); pAr = new T.Vector3(ws * (bx - 0.7), 0.32, zz + 0.1); hAv = hip.clone().add(new T.Vector3(-ws * 0.4, 0.3, -0.3)); hAr = hip.clone().add(new T.Vector3(-ws * 0.3, 0.3, 0.1)); }
-        else { lean = 0.25 + 0.45 * puiss; hip = new T.Vector3(ws * (bx + 0.05), yb + 0.1, zz); pAv = new T.Vector3(ws * (bx + 0.55), yb - 0.55, zz - 0.15); pAr = new T.Vector3(ws * (bx + 0.5), yb - 0.6, zz + 0.15); hAv = hip.clone().add(new T.Vector3(-ws * 0.1, 0.55, -0.15)); hAr = hip.clone().add(new T.Vector3(-ws * 0.2, 0.4, 0.15)); }
-        poseRider({ M }, hip, lean, Math.atan2(-side, k === 0 ? 0.5 : 0.2), pAv, pAr, hAv, hAr, side);
+        else { lean = 0.25 + 0.45 * puiss; hip = new T.Vector3(ws * (bx + 0.05), yb + 0.1, zz); pAv = new T.Vector3(ws * (bx + 0.55), yb - 0.55, zz - 0.15); pAr = new T.Vector3(ws * (bx + 0.5), yb - 0.6, zz + 0.15); hAv = hip.clone().add(new T.Vector3(ws * 0.34, 0.15, -0.17)); hAr = hip.clone().add(new T.Vector3(ws * 0.32, 0.15, 0.13)); }
+        poseRider({ M }, hip, k ? -lean * 0.55 : lean, k ? Math.atan2(side, 0.35) : Math.atan2(-side, 0.5), pAv, pAr, hAv, hAr, side);
         M.bouts[0].visible = M.bouts[1].visible = false;
       });
       B.trap[0].visible = B.trap[1].visible = false;
@@ -2893,19 +2872,8 @@
   }
   function texVoile(o) {
     o = o || {};
-    const W = 512, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H;
-    const x = c.getContext("2d");
-    x.fillStyle = "#f4f3ec"; x.fillRect(0, 0, W, H);
-    x.strokeStyle = "rgba(120,110,90,.22)"; x.lineWidth = 3;
-    for (let i = 1; i < 9; i++) { x.beginPath(); x.moveTo(W, H); x.lineTo(0, H - i * 125); x.stroke(); }
-    x.clearRect(70, H - 330, 150, 170); x.fillStyle = "rgba(200,220,230,.35)"; x.fillRect(70, H - 330, 150, 170);
-    x.strokeStyle = "rgba(80,80,80,.5)"; x.strokeRect(70, H - 330, 150, 170);
-    x.fillStyle = "rgba(60,60,60,.35)";
-    [0.3, 0.52, 0.74].forEach(v => { const y = H * (1 - v); x.fillRect(W * 0.66, y - 6, W * 0.34, 12); });
-    x.fillStyle = "rgba(200,195,180,.6)";
-    x.beginPath(); x.moveTo(W, H); x.lineTo(W - 110, H); x.lineTo(W, H - 110); x.fill();
-    x.beginPath(); x.moveTo(0, 0); x.lineTo(90, 0); x.lineTo(0, 120); x.fill();
-    x.beginPath(); x.moveTo(0, H); x.lineTo(110, H); x.lineTo(0, H - 110); x.fill();
+    const W = 512, H = 1024, [c, x] = ILCA.details.toile(o);
+    ILCA.details.grandVoile(x, "ILCA", o);   // toile, laizes, renforts, lattes, fenêtre (js/details.js)
     x.fillStyle = "#1d3f73"; x.font = "bold 110px system-ui,Arial,sans-serif"; x.textAlign = "center";
     const nat = String(o.nation || "FRA").slice(0, 3).toUpperCase(), num = String(o.numero || "206").slice(0, 6);
     x.save(); x.scale(1, 0.6); x.fillText(nat, 190, 520 / 0.6); x.font = "bold " + (num.length > 4 ? 84 : 110) + "px system-ui,Arial,sans-serif"; x.fillText(num, 190, 600 / 0.6); x.restore();
@@ -2913,16 +2881,11 @@
     const dr = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], hz = o.drapeauHoriz;
     dr.forEach((c, i) => { x.fillStyle = c; if (hz) x.fillRect(120, 640 + i * 46 / dr.length, 140, 46 / dr.length + 0.5); else x.fillRect(120 + i * 140 / dr.length, 640, 140 / dr.length + 0.5, 46); });
     x.strokeStyle = "rgba(0,0,0,.3)"; x.lineWidth = 2; x.strokeRect(120, 640, 140, 46);
-    x.fillStyle = "rgba(180,175,160,.6)"; x.fillRect(0, 0, 18, H);
-    // détails de voile de série : coutures doubles des laizes, bordure de chute, logo de classe en tête, marque du voilier
-    x.strokeStyle = "rgba(255,255,255,.55)"; x.lineWidth = 1.5;
-    for (let i = 1; i < 9; i++) { x.beginPath(); x.moveTo(W, H - 4); x.lineTo(0, H - i * 125 - 4); x.stroke(); }
-    x.strokeStyle = "rgba(150,140,120,.45)"; x.lineWidth = 7; x.beginPath(); x.moveTo(0, 2); x.lineTo(W, H - 2); x.stroke();   // bordure de chute (diagonale de la texture)
     x.save(); x.translate(64, 190); x.rotate(Math.atan2(H, W) * 0.08); x.scale(1, 0.7);
     x.font = "bold 58px system-ui,Arial,sans-serif"; x.textAlign = "left"; x.fillStyle = "#c8102e"; x.fillText("ILCA", 0, 0);
     x.fillStyle = "#1d3f73"; x.font = "bold 34px system-ui,Arial,sans-serif"; x.fillText(String(o.serie || 6), 150, 0); x.restore();
-    x.fillStyle = "rgba(60,60,60,.35)"; x.font = "600 18px system-ui,Arial,sans-serif"; x.textAlign = "left"; x.fillText("ILCA SAILS", 40, H - 40);
-    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
+    x.fillStyle = "rgba(60,60,60,.35)"; x.font = "600 18px system-ui,Arial,sans-serif"; x.textAlign = "left"; x.fillText("ILCA SAILS", 140, H - 24);
+    return ILCA.details.finirToile(c);
   }
 
   // Voile : bôme signée, creux, vrillage, position du creux, faseyement
@@ -3010,6 +2973,7 @@
   }
   const _v = () => new T.Vector3();
   const tmpV = Array.from({ length: 16 }, _v);
+  const qFace = new T.Quaternion(), corpsE = new T.Euler(0, 0, 0, "YXZ");
   function majMarin(B, s, t) {
     // le marin avance au près, recule au portant (réglage « position »)
     const M = B.M, ws = -s.coteBome, arm = s.bras, zH = 0.38 - 0.3 * ((s.reg && s.reg.position) || 0) - 0.28 * (B._avance || 0);   // coup de surf : il s'avance
@@ -3024,9 +2988,12 @@
     const yP = pont(sDe(zH)) + 0.03;
     const hip = new T.Vector3(ws * hipX, yP + 0.08, zH);
     M.torse.position.copy(hip);
-    M.torse.rotation.set(0.05 * env, (ws > 0 ? -0.25 : 0.25) * (1 - 0.6 * env), -ws * lean);
-    const sh = dz => new T.Vector3(ws * 0.0, 0.56, dz).applyEuler(M.torse.rotation).add(hip);
-    const shA = sh(0.17), shF = sh(-0.17);
+    // tourné vers l'intérieur du bateau et l'étrave, le dos au vent : c'est comme ça qu'on se met au rappel
+    const face = ws * S.lerp(0.75, 1.15, S.clamp(arm, 0, 1));
+    M.torse.quaternion.setFromAxisAngle(tmpV[12].set(0, 0, 1), -ws * lean).multiply(qFace.setFromAxisAngle(Y1, face));
+    if (env > 0) M.torse.quaternion.multiply(qFace.setFromAxisAngle(tmpV[12].set(1, 0, 0), -0.35 * env));
+    const sh = c => new T.Vector3(c * ws * 0.185, 0.55, 0).applyQuaternion(M.torse.quaternion).add(hip);
+    const shA = sh(-1), shF = sh(1);
     // jambes : genoux sur le bord du pont, pieds sous la sangle (jambes presque tendues au rappel)
     for (const [cu, ti, ge, pi, dz] of [[M.cuisseG, M.tibiaG, M.genouG, M.piedG, -0.11], [M.cuisseD, M.tibiaD, M.genouD, M.piedD, 0.11]]) {
       const h = hip.clone().add(new T.Vector3(0, -0.02, dz));
@@ -3034,7 +3001,7 @@
         : new T.Vector3(ws * Math.max(0.12, Math.min(hipX - 0.4, w - 0.12)), yP + 0.13 + 0.06 * (1 - Math.min(1, arm)), zH - 0.44 + dz * 0.5);
       const foot = new T.Vector3(ws * 0.03 + dz * 0.35, B.yFond + 0.1, Math.max(-0.17, zH - 0.66));
       lien(cu, h, knee); lien(ti, knee, foot); ge.position.copy(knee);
-      pi.position.copy(foot).add(new T.Vector3(0, 0, -0.06)); pi.rotation.set(-0.3, 0, 0);
+      pi.position.copy(foot).add(new T.Vector3(0, -0.035, 0)); pi.rotation.set(-0.25, -ws * 0.12, 0);
     }
     // main arrière : stick
     const rud = s.barre * ILCA.physique.angleSafranMax * D2R;
@@ -3043,7 +3010,7 @@
     const handA = shA.clone().add(toTip.multiplyScalar(Math.min(0.55, dTip - 0.05) / dTip));
     lien(B.ext, tip, handA.clone().add(handA.clone().sub(tip).normalize().multiplyScalar(0.06)));
     const elA = shA.clone().lerp(handA, 0.5).add(new T.Vector3(0, -0.08, 0));
-    lien(M.brasAr, shA, elA); lien(M.avbrAr, elA, handA); M.coudeAr.position.copy(elA); M.mainAr.position.copy(handA);
+    lien(M.brasAr, shA, elA); lien(M.avbrAr, elA, handA); M.coudeAr.position.copy(elA); M.mainAr.position.copy(handA); M.mainAr.quaternion.copy(M.avbrAr.quaternion);
     // main avant : écoute au winch… ou bout de réglage pendant l'animation
     const toR = B.pRatchet.clone().sub(shF), dR = toR.length();
     let handF = shF.clone().add(toR.multiplyScalar(Math.min(0.5, dR * 0.7) / dR));
@@ -3063,7 +3030,7 @@
       if (a.k !== "derive") { B.tire.visible = true; lien(B.tire, cible, handF); }
     }
     const elF = shF.clone().lerp(handF, 0.5).add(new T.Vector3(ws * 0.07, -0.07, 0));
-    lien(M.brasAv, shF, elF); lien(M.avbrAv, elF, handF); M.coudeAv.position.copy(elF); M.mainAv.position.copy(handF);
+    lien(M.brasAv, shF, elF); lien(M.avbrAv, elF, handF); M.coudeAv.position.copy(elF); M.mainAv.position.copy(handF); M.mainAv.quaternion.copy(M.avbrAv.quaternion);
     // pendant le réglage, l'écoute passe dans la main du stick
     B._handF = env > 0.5 ? handA : handF;
   }
@@ -3587,10 +3554,13 @@
       consoleZod(Zc, piece, { consM, motM, vitreC: CJ.vitre, siegeM: M(Zc.c.siege || CJ.moteur), kL, kW, M });
       if (Zc.foils) foilsZod(Zc, piece, kL, kW);
     } else {
-    // coque : prisme en V (pointe en bas) + étrave
-    const v = new T.Mesh(new T.CylinderGeometry(1.0, 1.0, 5.4, 3, 1), coqueM); v.rotation.x = Math.PI / 2; v.rotation.y = Math.PI; v.scale.set(1, 1, 0.42); v.position.set(0, 0.22, 0.45); root.add(v);
-    const et = new T.Mesh(new T.ConeGeometry(1.0, 1.6, 3, 1), coqueM); et.rotation.x = -Math.PI / 2; et.rotation.y = Math.PI; et.scale.set(1, 0.42, 1); et.position.set(0, 0.22, -3.0);
-    et.rotation.order = "XYZ"; root.add(et);
+    // coque en V : tableau arrière, quille qui remonte à l'étrave, bouchain sous les boudins (rien ne dépasse du pont)
+    { const P = [], I = [], n = 16, sec = [];
+      for (let i = 0; i <= n; i++) { const k = i / n, z = 3.1 - k * 6.3, w = 0.95 * Math.sqrt(Math.max(0, 1 - Math.pow(k, 4))), q = -0.28 + 0.78 * Math.pow(k, 5), c = 0.12 + 0.38 * Math.pow(k, 3); sec.push([[-w, 0.44 + 0.1 * k * k], [-w * 0.96, c], [0, q], [w * 0.96, c], [w, 0.44 + 0.1 * k * k]].map(a => [a[0], a[1], z])); }
+      const tri = (a, b, c) => { for (const q of [a, b, c]) { I.push(P.length / 3); P.push(q[0], q[1], q[2]); } };
+      for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = sec[i][k], b = sec[i][k + 1], c = sec[i + 1][k], d = sec[i + 1][k + 1]; tri(a, b, c); tri(b, d, c); }
+      for (let k = 1; k < 4; k++) tri(sec[0][0], sec[0][k + 1], sec[0][k]);
+      const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g.computeVertexNormals(); coqueM.side = T.DoubleSide; root.add(new T.Mesh(g, coqueM)); }
     // boudins (U fermé à l'avant)
     const pts = [[-1.02, 0.42, 3.05], [-1.1, 0.43, 1.2], [-1.06, 0.46, -0.8], [-0.86, 0.52, -2.3], [-0.45, 0.6, -3.1], [0, 0.64, -3.35], [0.45, 0.6, -3.1], [0.86, 0.52, -2.3], [1.06, 0.46, -0.8], [1.1, 0.43, 1.2], [1.02, 0.42, 3.05]].map(p => new T.Vector3(p[0], p[1], p[2]));
     const tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 64, 0.27, 12, false), boudinM); root.add(tube);
@@ -3600,6 +3570,7 @@
     const cons = new T.Mesh(new T.BoxGeometry(0.78, 0.85, 0.62), consM); cons.position.set(0, 0.92, 0.1); root.add(cons);
     const vitre = new T.Mesh(new T.BoxGeometry(0.8, 0.32, 0.03), new T.MeshStandardMaterial({ color: CJ.vitre, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.6 })); vitre.position.set(0, 1.45, -0.16); vitre.rotation.x = -0.45; root.add(vitre);
     const siege = new T.Mesh(new T.BoxGeometry(0.55, 0.55, 0.5), motM); siege.position.set(0, 0.78, 1.1); root.add(siege);
+    ILCA.details.semi(root, o, pts, CJ, o.sansJury ? "ASSISTANCE" : "JURY");   // saisines, console équipée, touret de remorque… (js/details.js)
     }
     // volant et manette
     const volant = new T.Group(); volant.position.set(-0.12, 1.32, 0.42); volant.rotation.x = -1.0; root.add(volant);
@@ -3620,23 +3591,23 @@
       moteurs.push({ dir, trim }); helices.push(HB.helice);
     }
     // pilote debout derrière la console, juge debout devant avec les drapeaux
-    const perso = (veste) => {
-      const g = new T.Group(), vM = M(veste), pM = M(CJ.moteur), peau = M(CJ.peau);
-      const jam = new T.Mesh(new T.CylinderGeometry(0.13, 0.11, 0.8, 8), pM); jam.position.y = 0.4; g.add(jam);
-      const tr = new T.Mesh(new T.CylinderGeometry(0.2, 0.16, 0.6, 10), vM); tr.position.y = 1.08; tr.scale.z = 0.75; g.add(tr);
-      const tete = new T.Mesh(new T.SphereGeometry(0.11, 12, 10), peau); tete.position.y = 1.5; g.add(tete);
-      const bonnet = new T.Mesh(new T.SphereGeometry(0.115, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), vM); bonnet.position.y = 1.53; g.add(bonnet);
-      g.traverse(q => { if (q.isMesh) q.castShadow = true; });
-      return g;
+    // vrais équipiers debout (js/details.js) : pieds écartés sur le fond, genoux souples, mains sur le volant ou bras le long du corps
+    const perso = (veste, rang, mains) => {
+      const g = new T.Group(), P = {}, v = (x, y, z) => new T.Vector3(x, y, z); riderFoil(P, g, { gilet: veste, coiffe: "casquette", equip: "radio", rang, leger: o.leger, nation: o.nation || "RIB", numero: o.numero != null ? o.numero : "" });
+      if (o.numero == null) P.matDoss.visible = false;
+      poseRider({ M: P.M }, v(0, 0.85, 0.02), -0.06, 0, v(-0.15, 0, -0.12), v(0.15, 0, 0.08), mains[0], mains[1], 1);
+      P.M.bouts.forEach(b => g.remove(b)); if (mains[2]) for (const q of [P.M.bras[1], P.M.avbr[1], P.M.coude[1], P.M.main[1]]) g.remove(q);
+      fusionnerStatiques({ root: g }); return g;
     };
-    const pilote = perso(CJ.pilote); pilote.position.set(-0.1, 0.5, 0.72); root.add(pilote);
-    const juge = perso(CJ.juge); juge.position.set(0.25, 0.5, -0.75); if (!o.sansJury) root.add(juge);
+    const pilote = perso(CJ.pilote, 1, [new T.Vector3(-0.19, 0.86, -0.31), new T.Vector3(0.15, 0.86, -0.31)]); pilote.position.set(-0.1, 0.5, 0.72); root.add(pilote);
+    const juge = perso(CJ.juge, 2, [new T.Vector3(-0.27, 0.86, -0.1), new T.Vector3(0.27, 0.86, -0.1), true]); juge.position.set(0.25, 0.5, -0.75); if (!o.sansJury) root.add(juge);
     if (o.cabine) {   // vedette / bateau de pêche : timonerie sur la console
       const cab = new T.Mesh(new T.BoxGeometry(1.5, 1.1, 1.6), M(CJ.cabine || CJ.console)); cab.position.set(0, 1.25, 0.1); root.add(cab);
       const vit = new T.Mesh(new T.BoxGeometry(1.52, 0.4, 1.62), new T.MeshStandardMaterial({ color: CJ.vitre, roughness: 0.15 })); vit.position.set(0, 1.5, 0.1); root.add(vit);
       const toit = new T.Mesh(new T.BoxGeometry(1.7, 0.08, 1.9), M(CJ.coque)); toit.position.set(0, 1.84, 0.15); root.add(toit);
     }
-    const bras = new T.Group(); bras.position.set(0.2, 1.3, 0); juge.add(bras);
+    const bras = new T.Group(); bras.position.set(0.19, 1.4, 0); juge.add(bras);
+    { const mj = new T.Mesh(ILCA.details.geo("main", !o.leger, 2), ILCA.details.matiere()); mj.position.y = 0.62; bras.add(mj); }
     const brasM = new T.Mesh(new T.CylinderGeometry(0.045, 0.04, 0.6, 6), M(CJ.juge)); brasM.position.y = 0.3; bras.add(brasM);
     const hampe = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.9, 5), R.wMat); hampe.position.y = 0.8; bras.add(hampe);
     const drapR = pavillonCouleur(CJ.drapeauRouge), drapV = pavillonCouleur(CJ.drapeauVert);
@@ -3822,7 +3793,7 @@
     const mod = te && te.t ? tenue(te.t) : null;
     if (B.matCasq) B.matCasq.visible = !(mod && mod.chapeau); if (B.matLun) B.matLun.visible = !(mod && mod.visage);
     const couvre = !!(mod && te.t !== "plongeur");   // la tenue couvre le torse : le gilet ne dépasse plus aux épaules
-    for (const g of [B.matGilet, B.matGilet2].concat((B.autres || []).map(m => m.matGilet))) if (g) g.visible = !couvre;
+    for (const g of [B.matGilet, B.matGilet2, B.matDetG, B.matDoss].concat((B.autres || []).map(m => m.matGilet))) if (g) g.visible = !couvre;
     for (const m of [B.M, B.ME].concat(B.autres || [])) {
       const t = m && m.torse; if (!t || (!t.userData.tenue && !mod)) continue;
       if (t.userData.tenue) { t.remove(t.userData.tenue); t.userData.tenue = null; }
@@ -3896,9 +3867,9 @@
     if (!rdP) { const cv = document.createElement("canvas"); rdP = new T.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, preserveDrawingBuffer: true }); rdP.outputEncoding = T.sRGBEncoding; }
     rdP.setSize(taille, taille, false);
     const sc = new T.Scene(), g = new T.Group(), B = {}; sc.add(g); sc.add(new T.HemisphereLight(0xffffff, 0x6a7280, 0.95)); const l = new T.DirectionalLight(0xfff2e0, 1.1); l.position.set(-2, 3, -3); sc.add(l); const l2 = new T.DirectionalLight(0x9fc6ff, 0.6); l2.position.set(3, 1.5, 2); sc.add(l2);
-    riderFoil(B, g, { gilet }); const M = B.M, V = (x, y, z) => new T.Vector3(x, y, z); M.torse.position.set(0, 0.9, 0); M.bouts.forEach(b => { b.visible = false; });
+    riderFoil(B, g, { gilet, coiffe: "casquette", nation: (R.profil || {}).nation, numero: (R.profil || {}).numero }); const M = B.M, V = (x, y, z) => new T.Vector3(x, y, z); M.torse.position.set(0, 0.9, 0); M.bouts.forEach(b => { b.visible = false; });
     for (const i of [0, 1]) { const s = i ? 1 : -1, ha = V(s * 0.09, 0.88, 0), ge = V(s * 0.13, 0.48, -0.04), pi = V(s * 0.15, 0.07, 0.01), ep = V(s * 0.19, 1.45, 0), co = V(s * 0.36, 1.2, 0.05), ma = V(s * 0.22, 1.0, -0.13);
-      lien(M.cuisse[i], ha, ge); lien(M.tibia[i], ge, pi); M.genou[i].position.copy(ge); M.pied[i].position.set(pi.x, 0.04, -0.06); lien(M.bras[i], ep, co); lien(M.avbr[i], co, ma); M.main[i].position.copy(ma); }
+      lien(M.cuisse[i], ha, ge); lien(M.tibia[i], ge, pi); M.genou[i].position.copy(ge); M.pied[i].position.set(pi.x, 0.04, -0.06); lien(M.bras[i], ep, co); lien(M.avbr[i], co, ma); M.coude[i].position.copy(co); M.main[i].position.copy(ma); M.main[i].quaternion.copy(M.avbr[i].quaternion); }
     appliquerSkin(B, ids); g.rotation.y = 0.45;
     const cam = new T.PerspectiveCamera(26, 1, 0.1, 20); cam.position.set(0, 1.35, -4.75); cam.lookAt(0, 1.0, 0); rdP.render(sc, cam);
     portraits[cle] = rdP.domElement.toDataURL("image/png"); g.traverse(q => { if (q.isMesh && !(q.parent && q.parent === M.torse.userData.tenue)) q.geometry.dispose(); });
@@ -3923,7 +3894,7 @@
   R.modeleVitrine = (scene, o) => construireModele(scene, o);
   R.poserVitrine = (B, s, t) => majBateau(B, s, t, 1 / 60, false);
   R.ajouterBateau = function (o) {
-    const V = construireModele(R.scene, o || {});
+    const V = construireModele(R.scene, Object.assign({ leger: true }, o || {}));
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)
     if (o && o.sansOmbre) V.root.traverse(q => { if (q.isMesh) q.castShadow = false; });
     // détails (poulies, bouts, accastillage, mains…) : cachés quand le bateau est loin (optimisation v1.25, beaucoup moins d'appels de dessin)
@@ -3964,8 +3935,11 @@
     if (!R.bateau) return;
     const m = R.bateau.voile.material; if (m.map) m.map.dispose(); m.map = R.bateau.texFn ? R.bateau.texFn(Object.assign({}, R.bateau.o, o)) : R.bateau.planche ? texVoilePlanche(o) : texVoile(o); m.needsUpdate = true;
     R.bateau.o = Object.assign(R.bateau.o || {}, o);
-    if (o.gilet != null && R.bateau.matGilet) R.bateau.matGilet.color.set(o.gilet);
-    if (o.gilet2 != null && R.bateau.matGilet2) R.bateau.matGilet2.color.set(o.gilet2);
+    for (const [k, f] of [["foc", "texFoc"], ["spi", "texSpi"]]) if (R.bateau[k] && R.bateau.double) { const mv = R.bateau[k].mesh.material; if (mv.map) mv.map.dispose(); mv.map = ILCA.details[f](R.bateau.o, R.bateau.double); mv.needsUpdate = true; }
+    if (R.bateau.decoF) { const d = R.bateau.decoF, md = d.material; if (md.map) md.map.dispose(); md.map = d.userData.tex(R.bateau.o); md.needsUpdate = true; }
+    if (o.gilet != null && R.bateau.matGilet) R.bateau.matGilet.color.set(o.gilet).convertSRGBToLinear();
+    if (o.gilet2 != null && R.bateau.matGilet2) R.bateau.matGilet2.color.set(o.gilet2).convertSRGBToLinear();
+    if (R.bateau.matDoss) { const d = R.bateau.o; R.bateau.matDoss.map = ILCA.details.texDossard(d.nation, d.numero); R.bateau.matDoss.needsUpdate = true; }
     if (o.skin != null && R.bateau.skin !== o.skin) appliquerSkin(R.bateau, o.skin);
   };
 

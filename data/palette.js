@@ -225,7 +225,7 @@ ILCA.couleursEquipes = {
     noir: "#15191C", gris: "#8B959B", blanc: "#EEF1F1", caisson: "#DDE2E2", inox: "#C6CDD2", alu: "#D3D8DC", carbone: "#1B1F24", ecran: "#A9BDB1", ecranTexte: "#15191C", plexi: "#22303B",
     boutRouge: "#C8321E", boutBleu: "#2A55B5", boutVert: "#2F9D58", boutBlanc: "#E4E2D8", boutJaune: "#E8C21A", boutNoir: "#22262A", sac: "#2A3037", bouee: "#F2711C", feuRouge: "#D8262B", feuVert: "#2BB44A",
     voileDacron: "#F4F2EA", voileMembrane: "#DCE2E5", voileSombre: "#2C3238", couture: "#8C8776", fibre: "#4E5B66", renfort: "#CFCBBB", fenetre: "#BCD3E0", latte: "#5B6166", encre: "#1D3F73", rayure: "#20303F", penonR: "#D8262B", penonV: "#1F9D4C",
-    carene: "#1C2B3D", flottaison: "#F4F6F5", antiderapant: "#D3D9D9", pont: "#F4F6F4", filet: "#1C2024", filetCouture: "#4A5259", pad: "#262B31", padRainure: "#3E464E"
+    carene: "#1C2B3D", flottaison: "#F4F6F5", antiderapant: "#AEBAC0", pont: "#F4F6F4", filet: "#1C2024", filetCouture: "#4A5259", pad: "#262B31", padRainure: "#3E464E"
   };
   ILCA.palette = function (cle) { return ILCA.palettes[cle] || ILCA.palettes.atlantique; };
 })(typeof window !== "undefined" ? window : globalThis);

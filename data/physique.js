@@ -233,7 +233,7 @@ ILCA.physique.lourd = {
   J80: { masse: 1.35, giration: 0.9, lacetTau: 0.47, barreTau: 0.08 },
   J70: { masse: 1.25, giration: 0.93, lacetTau: 0.42, barreTau: 0.06 }
 };
-// F50 (SailGP) : catamaran à foils en L et safrans en T, aile rigide ; vire et empanne en vol, un peu moins lourd que l'AC75
+// F50 (SailGP) : catamaran à T-foils et safrans en T, aile rigide ; vire et empanne en vol, un peu moins lourd que l'AC75
 ILCA.foils.F50 = {
   mat: 2.6, hauteurVol: 1.5, aileAvant: 0, suiviVague: 0.12, margeAile: 0.08, sortieMax: 0.25, virementVol: true,
   decollageAuto: 7, ventMin: 5, envolParPompe: 0.25, envolBaisse: 0.12, envolAuto: 2.2, montee: 2.2, descente: 1.0,

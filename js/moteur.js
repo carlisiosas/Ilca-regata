@@ -7,6 +7,27 @@
   const D2R = Math.PI / 180;
 
   // Options du parcours (à passer telles quelles à ILCA.course.creer, sur le serveur comme chez chaque joueur)
+  // Séries très rapides (AC75, AC40, F50) : parcours 2,5 à 3,5 fois plus long (course.js _kL), les marques tombaient dans la côte
+  // (Charles 22/12). On cherche, le plus près possible de la zone de départ c0, un centre où le parcours ENTIER (marques et bords
+  // entre elles) tient dans l'eau libre ; sinon on garde `centre` et l'appelant raccourcit le parcours.
+  function centreLibre(R, c0, centre, o) {
+    if (!R || !["AC75", "AC40", "F50"].includes(o.serie)) return centre;
+    const V = ILCA.vent, marge = 120, libre = (x, z) => V.estEau(R, x, z) && V.distCote(R, x, z) > marge;
+    const tient = c => {
+      const P = Object.values(ILCA.course.creer(Object.assign({}, o, { centre: c })).mk);
+      if (!P.every(p => libre(p.x, p.z))) return false;
+      for (let i = 0; i < P.length; i++) for (let k = i + 1; k < P.length; k++)
+        for (let f = 0.2; f < 0.9; f += 0.2) if (!libre(P[i].x + (P[k].x - P[i].x) * f, P[i].z + (P[k].z - P[i].z) * f)) return false;
+      return true;
+    };
+    if (tient(centre)) return centre;
+    for (let r = 150; r <= 9000; r += 150) for (let a = 0; a < 360; a += 10) {
+      const c = { x: c0.x + Math.sin(a * D2R) * r, z: c0.z - Math.cos(a * D2R) * r };
+      if (libre(c.x, c.z) && tient(c)) return c;
+    }
+    return centre;
+  }
+
   function placerCourse(vent, lieu, cfg, nbBateaux) {
     const wdir = vent.base().dir, R = vent.R, V = ILCA.vent;
     const ok = p => V.estEau(R, p.x, p.z) && V.distCote(R, p.x, p.z) > 60;
@@ -26,6 +47,8 @@
       if (best) centre = best;
     }
     let L = +cfg.longueur || 250, o = null;
+    centre = centreLibre(R, lieu.depart || { x: 0, z: 0 }, centre, { type: cfg.parcours || "trapeze", tours: +cfg.tours || 1, longueur: L, procedure: +cfg.procedure || 3,
+      pavillon: cfg.pavillon || "P", ventDir: wdir, nbBateaux, serie: cfg.serie || "ILCA 6" });
     const BL = ILCA.physique.biaisLigne || [0, 0], rb = vent.r || Math.random, biais = (rb() < 0.5 ? -1 : 1) * (BL[0] + rb() * (BL[1] - BL[0]));
     for (let k = 0; k < 14; k++) {
       o = { type: cfg.parcours || "trapeze", tours: +cfg.tours || 1, longueur: L, procedure: +cfg.procedure || 3, pavillon: cfg.pavillon || "P",
@@ -48,5 +71,5 @@
     return { x, z, cap: C.o.ventDir - 45 };   // cap en degrés (S.nouveauBateau), tribord amures au près
   }
 
-  ILCA.moteur = { placerCourse, placeDepart };
+  ILCA.moteur = { placerCourse, centreLibre, placeDepart };
 })(typeof window !== "undefined" ? window : globalThis);

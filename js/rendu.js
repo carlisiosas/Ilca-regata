@@ -1935,9 +1935,9 @@
     // America's Cup (Charles 21/12) : monocoques à foils sur bras basculants, grand-voile double peau sans bôme, foc autovireur.
     // bras = longueur du bras de foil, envF = envergure du T-foil ; places = équipiers de l'arrière vers l'avant (z), un sur deux de chaque bord
     "AC40": { L: 12.1, larg: 1.7, mat: -0.9, hMat: 19.5, hBome: 0.3, bome: 5.6, foc: { tack: -5.6, pied: 3.4 }, ac: true, ecart: 0, prof: 0.35, franc: 0.75,
-      bras: 2.6, envF: 1.9, places: [4.0, 4.0, 2.6, 2.6] },
+      bras: 2.6, envF: 2.3, places: [4.0, 4.0, 2.6, 2.6] },
     "AC75": { L: 20.7, larg: 2.5, mat: -1.6, hMat: 26.5, hBome: 0.35, bome: 8.6, foc: { tack: -9.4, pied: 5.6 }, ac: true, ecart: 0, prof: 0.55, franc: 1.0,
-      bras: 4.1, envF: 3.0, places: [7.4, 7.4, 5.6, 5.6, 3.6, 3.6, 1.6, 1.6] },
+      bras: 4.1, envF: 3.7, places: [7.4, 7.4, 5.6, 5.6, 3.6, 3.6, 1.6, 1.6] },
     // F50 (SailGP, Charles 21/12) : catamaran de 15 m, aile rigide (élément principal + volet), foils en L, safrans en T, 6 équipiers
     "F50": { L: 15, larg: 0.55, mat: -1.2, hMat: 24, hBome: 0.5, bome: 4.4, foc: { tack: -6.9, pied: 2.8 }, cata: true, f50: true, aile: true, ecart: 4.1,
       zFoil: -1.6, places: [5.6, 4.9, 4.1, 3.3, 2.5, 1.7] }
@@ -2045,6 +2045,29 @@
     }
     return m;
   }
+  // Surface de foil : sections profilées (type NACA) posées le long d'un chemin dans le plan (x, y), corde le long de z.
+  // st = [{ x, y, z (bord d'attaque), c (corde), e (épaisseur / corde) }] ; u0..u1 = part de la corde (volet = arrière du profil).
+  function foilLoft(st, u0, u1, mat, braq) {
+    u0 = u0 || 0; u1 = u1 == null ? 1 : u1;
+    const N = 9, W = 2 * N, pos = [], idx = [], ep = u => 5 * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
+    st.forEach((p, i) => {
+      const a = st[Math.max(0, i - 1)], b = st[Math.min(st.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l;
+      for (let j = 0; j < W; j++) {   // tour du profil : dessus vers l'arrière, dessous vers l'avant
+        const haut = j < N, q = haut ? j / (N - 1) : (W - 1 - j) / (N - 1), f = u0 > 0 ? q : (1 - Math.cos(q * Math.PI)) / 2, u = u0 + f * (u1 - u0);
+        const n = (haut ? 1 : -1) * Math.max(0.0015, ep(u) * p.e * p.c) - (braq || 0) * (u - u0) * p.c;
+        pos.push(p.x + nx * n, p.y + ny * n, p.z + u * p.c);
+      }
+    });
+    for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < W; j++) { const j1 = (j + 1) % W, a = i * W + j, b = a + W, c = i * W + j1, d = c + W; idx.push(a, c, b, c, d, b); }
+    for (const i of [0, st.length - 1]) for (let j = 0; j < N - 1; j++) { const a = i * W + j, b = a + 1, c = i * W + W - 1 - j, d = c - 1; i ? idx.push(a, b, c, b, d, c) : idx.push(a, c, b, b, c, d); }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new T.Mesh(g, mat); m.castShadow = true; return m;
+  }
+  // Corps fuselé (bulbe, ogive) le long de z : [part de la longueur, rayon]
+  function fuseau(prof, lon, mat, seg) {
+    const g = new T.LatheGeometry(prof.map(([u, r]) => new T.Vector2(r, u * lon)), seg || 20); g.rotateX(Math.PI / 2);
+    const m = new T.Mesh(g, mat); m.castShadow = true; return m;
+  }
   function construireDouble(scene, o, cle) {
     o = o || {};
     const D = DOUBLES[cle], CP = ILCA.couleursPlanche;
@@ -2124,32 +2147,66 @@
       const gb = new T.ExtrudeGeometry(bu, { depth: 0.36 * k, bevelEnabled: true, bevelThickness: 0.14 * k, bevelSize: 0.08 * k, bevelSegments: 3, curveSegments: 10 });
       gb.rotateY(-Math.PI / 2); gb.translate(0.18 * k, -0.82 * D.prof, 0);
       const bustle = new T.Mesh(gb, blanc); bustle.castShadow = true; pl.add(bustle);
-      // bras de foil : carénage de pivot sur le flanc, bras profilé effilé, torpille, aile en dièdre négatif + volets
-      const voletM = new T.MeshStandardMaterial({ color: 0x0c0e10, roughness: 0.4, metalness: 0.2 });
-      const gBras = new T.CylinderGeometry(0.5, 0.36, D.bras, 16); gBras.scale(0.15 * k, 1, 0.62 * k);
-      const gTor = new T.SphereGeometry(1, 16, 10); gTor.scale(0.13 * k, 0.13 * k, 0.8 * k);
-      const ailePlan = new T.Shape(), cR = 0.5 * k, cT = 0.2 * k, eD = D.envF / 2;
-      ailePlan.moveTo(0, -cR * 0.45); ailePlan.lineTo(eD * 0.96, -cT * 0.35); ailePlan.quadraticCurveTo(eD, 0, eD * 0.96, cT * 0.65); ailePlan.lineTo(0, cR * 0.55); ailePlan.lineTo(0, -cR * 0.45);
-      const gAile = new T.ExtrudeGeometry(ailePlan, { depth: 0.045 * k, bevelEnabled: true, bevelThickness: 0.012 * k, bevelSize: 0.012 * k, bevelSegments: 1, curveSegments: 6 }); gAile.rotateX(-Math.PI / 2);
-      const gVolet = new T.BoxGeometry(eD * 0.85, 0.03 * k, 0.11 * k);
-      B.brasAC = [-1, 1].map(sx => {
-        const car = new T.Mesh(new T.SphereGeometry(1, 14, 8), blanc); car.scale.set(0.26 * k, 0.3 * k, 0.95 * k); car.position.set(sx * D.larg * 0.97, 0.28 * k, -0.04 * Lc); pl.add(car);
-        const piv = new T.Group(); piv.position.set(sx * D.larg * 0.98, 0.25 * k, -0.04 * Lc); pl.add(piv);
-        const bras = new T.Mesh(gBras, carb); bras.position.y = -D.bras / 2; bras.castShadow = true; piv.add(bras);
-        const tor = new T.Mesh(gTor, noirM); tor.position.set(0, -D.bras, -0.12 * k); piv.add(tor);
-        for (const cx of [-1, 1]) {   // demi-ailes : dièdre négatif (les bouts plongent), volet au bord de fuite
-          const ga = new T.Group(); ga.position.set(0, -D.bras - 0.02 * k, -0.06 * k); ga.rotation.z = cx * -0.2; ga.scale.x = cx; piv.add(ga);
-          const ai = new T.Mesh(gAile, carb); ai.castShadow = true; ga.add(ai);
-          const vo = new T.Mesh(gVolet, voletM); vo.position.set(eD * 0.45, 0.012 * k, cR * 0.5 + 0.04 * k); ga.add(vo);
+      // Foils d'AC (Charles 22/12 : « c'est pas des vrais foils ») d'après les vrais : bras monotype courbe (sort à plat du flanc
+      // puis plonge), carénage arrière, prolongement symétrique, bulbe lesté pointu avec son éperon vers l'avant, ailes de 3,7 m
+      // d'envergure (AC75) effilées et en dièdre négatif, volet sur toute l'envergure en deux tronçons de chaque bord.
+      const kb = D.bras / 4.1, aileM = new T.MeshStandardMaterial({ color: 0x2b3036, roughness: 0.28, metalness: 0.55 });   // acier peint
+      const voletM = new T.MeshStandardMaterial({ color: 0x4a5057, roughness: 0.3, metalness: 0.6 }), bulbM = new T.MeshStandardMaterial({ color: 0x1b1f23, roughness: 0.22, metalness: 0.6 });
+      const repM = new T.MeshStandardMaterial({ color: 0xe9eef0, roughness: 0.5 }), eD = D.envF / 2, zAx = -0.2 * kb;
+      const lerpS = (a, b, f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, c: a.c + (b.c - a.c) * f, e: a.e + (b.e - a.e) * f });
+      // demi-aile : corde 0,62 m à l'emplanture, 0,2 m au bout, bord d'attaque en flèche, extrémité arrondie, dièdre qui se creuse
+      const stAile = (sx, env, kc, die) => [0, 0.12, 0.3, 0.5, 0.7, 0.86, 0.95, 0.99, 1].map(v => {
+        const c = kc * (0.62 - 0.4 * v) * (v > 0.9 ? Math.sqrt(Math.max(0.06, 1 - ((v - 0.9) / 0.1) ** 2 * 0.94)) : 1);
+        return { x: sx * env * v, y: -env * die * (0.75 * v + 0.25 * v * v), z: -0.38 * kc * 0.62 + 0.2 * kc * v * v + (v > 0.9 ? 0.05 * kc * (v - 0.9) * 10 : 0), c, e: 0.13 - 0.03 * v };
+      });
+      const demiAile = (g, sx, env, kc, die) => {
+        const st = stAile(sx, env, kc, die), sg = st.slice(0, 6);
+        g.add(foilLoft(st.slice(5), 0, 1, aileM));            // bout d'aile plein, sans volet
+        g.add(foilLoft(sg, 0, 0.71, aileM));                  // partie avant fixe
+        for (const [i0, i1] of [[0, 2], [2, 5]]) {            // deux tronçons de volet, jeu entre eux et à la charnière
+          const A = sg[i0], Bz = sg[i1], part = [lerpS(A, Bz, 0.015)]; for (let i = i0 + 1; i < i1; i++) part.push(sg[i]); part.push(lerpS(A, Bz, 0.985));
+          g.add(foilLoft(part, 0.73, 1, voletM, i0 ? 0.05 : 0.09));
         }
+        for (const v of [1, 3]) {   // petits carénages des commandes de volet, sous l'aile
+          const p = sg[v], a = fuseau([[0, 0.001], [0.25, 0.018 * kc], [0.6, 0.02 * kc], [1, 0.001]], 0.34 * kc, aileM, 8); a.position.set(p.x, p.y - 0.045 * p.c, p.z + 0.5 * p.c); g.add(a);
+        }
+        const L = lerpS(sg[4], sg[5], 0.5), L2 = lerpS(sg[4], sg[5], 0.62);   // bande claire de repérage près du bout
+        g.add(foilLoft([L, L2].map(q => Object.assign({}, q, { e: q.e * 1.06 })), 0, 0.7, repM));
+      };
+      // bras vu de face : quart de courbe, du pivot (0, 0) au bulbe (0, -bras), ventre vers l'extérieur
+      const stBras = sx => { const st = []; for (let i = 0; i <= 14; i++) { const v = i / 14, f = v * v * (3 - 2 * v); st.push({ x: sx * 0.52 * kb * Math.sin(Math.PI * Math.pow(v, 0.8)), y: -D.bras * v, z: zAx - 0.36 * kb + 0.1 * kb * f, c: kb * (0.86 - 0.3 * f), e: 0.2 - 0.07 * f }); } return st; };
+      B.brasAC = [-1, 1].map(sx => {
+        const car = new T.Mesh(new T.SphereGeometry(1, 20, 12), blanc); car.scale.set(0.26 * k, 0.3 * k, 0.95 * k); car.position.set(sx * D.larg * 0.97, 0.28 * k, -0.04 * Lc); pl.add(car);
+        const piv = new T.Group(); piv.position.set(sx * D.larg * 0.98, 0.25 * k, -0.04 * Lc); pl.add(piv);
+        const st = stBras(sx);
+        piv.add(foilLoft(st, 0, 1, carb));
+        // carénage arrière rapporté (bord de fuite allongé), arrêté net avant le prolongement
+        piv.add(foilLoft(st.slice(1, 10).map(p => ({ x: p.x, y: p.y, z: p.z + p.c * 0.42, c: p.c * 0.8, e: p.e * 0.95 })), 0.1, 1, noirM));
+        // repères de profondeur sur le bras (manchons clairs) et collier de jonction avec le prolongement
+        for (const i of [8, 9, 10, 11]) { const a = lerpS(st[i], st[i + 1], 0.1), b = lerpS(st[i], st[i + 1], 0.2); piv.add(foilLoft([a, b].map(p => Object.assign({}, p, { e: p.e * 1.04 })), 0, 0.42, repM)); }
+        piv.add(foilLoft([lerpS(st[11], st[12], 0.5), lerpS(st[11], st[12], 0.75)].map(p => ({ x: p.x, y: p.y, z: p.z - 0.012 * kb, c: p.c + 0.024 * kb, e: p.e * 1.15 })), 0, 1, bulbM));
+        // axe et brides du pivot, vérin de bascule (visible bras relevé)
+        const ax = new T.Mesh(new T.CylinderGeometry(0.13 * k, 0.13 * k, 1.15 * k, 18), metal); ax.rotation.x = Math.PI / 2; piv.add(ax);
+        for (const z of [-0.5, 0.5]) { const br = new T.Mesh(new T.CylinderGeometry(0.19 * k, 0.19 * k, 0.07 * k, 18), noirM); br.rotation.x = Math.PI / 2; br.position.z = z * 1.1 * k; piv.add(br); }
+        // pied : tout ce qui est sous l'eau (l'aile reste d'équerre avec le prolongement)
+        const bas = new T.Group(); bas.position.set(0, -D.bras, zAx); piv.add(bas);
+        const bulbe = fuseau([[0, 0.002], [0.05, 0.045 * kb], [0.15, 0.1 * kb], [0.3, 0.145 * kb], [0.45, 0.155 * kb], [0.65, 0.125 * kb], [0.85, 0.06 * kb], [1, 0.004]], 2.1 * kb, bulbM); bulbe.position.z = -1.05 * kb; bulbe.scale.y = 0.85; bas.add(bulbe);
+        const eperon = fuseau([[0, 0.002], [0.4, 0.018 * kb], [1, 0.05 * kb]], 0.55 * kb, metal, 10); eperon.position.z = -1.5 * kb; bas.add(eperon);
+        const conge = new T.Mesh(new T.SphereGeometry(1, 16, 10), carb); conge.scale.set(0.13 * kb, 0.2 * kb, 0.36 * kb); conge.position.set(0, 0.12 * kb, 0.02 * kb); bas.add(conge);   // congé bras / bulbe
+        for (const cx of [-1, 1]) demiAile(bas, cx, eD, kb, 0.24);
         piv.userData.sx = sx; piv.userData.ang = -sx * 0.12; return piv;
       });
-      // safran en T : tête carénée sur le pont, lame profilée, bulbe et élévateur
+      // safran en T : lame très élancée qui s'affine, ogive au croisement, plan porteur effilé en légère flèche avec gouverne
       const hS = D.bras * 0.95, saf = new T.Group(); saf.position.set(0, 0.3 * k, Lc / 2 - 0.3 * k); pl.add(saf); B.saf = saf;
-      const gLame = new T.CylinderGeometry(0.5, 0.42, hS, 14); gLame.scale(0.07 * k, 1, 0.42 * k);
-      const lame = new T.Mesh(gLame, carb); lame.position.y = -hS / 2; lame.castShadow = true; saf.add(lame);
-      const bS = new T.Mesh(gTor, noirM); bS.scale.set(0.6, 0.6, 0.55); bS.position.y = -hS + 0.08 * k; saf.add(bS);
-      for (const cx of [-1, 1]) { const ga = new T.Group(); ga.position.set(0, -hS + 0.08 * k, 0); ga.scale.set(cx * 0.55, 1, 0.6); saf.add(ga); const ai = new T.Mesh(gAile, carb); ga.add(ai); }
+      const stS = []; for (let i = 0; i <= 8; i++) { const v = i / 8; stS.push({ x: 0, y: -hS * v, z: -0.24 * kb + 0.06 * kb * v, c: kb * (0.56 - 0.24 * v), e: 0.14 - 0.03 * v }); }
+      saf.add(foilLoft(stS, 0, 1, carb));
+      for (const i of [4, 5, 6]) saf.add(foilLoft([lerpS(stS[i], stS[i + 1], 0.1), lerpS(stS[i], stS[i + 1], 0.2)].map(p => Object.assign({}, p, { e: p.e * 1.06 })), 0, 0.42, repM));
+      const basS = new T.Group(); basS.position.set(0, -hS, -0.02 * kb); saf.add(basS);
+      const ogS = fuseau([[0, 0.002], [0.12, 0.04 * kb], [0.4, 0.06 * kb], [0.75, 0.04 * kb], [1, 0.003]], 0.95 * kb, bulbM, 14); ogS.position.z = -0.5 * kb; basS.add(ogS);
+      for (const cx of [-1, 1]) {
+        const st = stAile(cx, eD * 0.8, kb * 0.62, 0.03);
+        basS.add(foilLoft(st.slice(5), 0, 1, aileM)); basS.add(foilLoft(st.slice(0, 6), 0, 0.68, aileM)); basS.add(foilLoft(st.slice(0, 6), 0.7, 1, voletM, 0.04));
+      }
       const tete = new T.Mesh(new T.BoxGeometry(0.3 * k, 0.16 * k, 0.6 * k), noirM); tete.position.set(0, h(1) + 0.06 * k, Lc / 2 - 0.35 * k); pl.add(tete);
       // pied de mât, rail d'écoute du foc autovireur (arc devant le mât)
       const pied = new T.Mesh(new T.CylinderGeometry(0.22 * k, 0.28 * k, 0.12 * k, 16), noirM); pied.position.set(0, h(sDe(D.mat)) + 0.05 * k, D.mat); pl.add(pied);
@@ -2228,18 +2285,6 @@
         // transom : drapeau et nation sur le tableau arrière
         const ta = new T.Mesh(new T.PlaneGeometry(w(1) * 1.1, 0.5 * k), new T.MeshStandardMaterial({ map: texCoqueAC(o, cle), transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
         ta.position.set(0, h(1) - 0.32 * k, Lc / 2 + 0.012 * k); ta.userData.detail = false; pl.add(ta);
-        // foils : winglets, carénages des vérins de volet, ailerons de torpille, collier de sortie de coque
-        const gWl = new T.BoxGeometry(0.03 * k, 0.32 * k, 0.26 * k), gAct = new T.SphereGeometry(1, 10, 6); gAct.scale(0.035 * k, 0.03 * k, 0.18 * k);
-        for (const piv of B.brasAC) {
-          for (const ga of piv.children.filter(c => c.isGroup)) {
-            const wl = new T.Mesh(gWl, carb); wl.position.set(eD * 0.98, 0.12 * k, cR * 0.05); wl.rotation.z = -0.25; ga.add(wl);
-            for (const f of [0.35, 0.7]) { const a = new T.Mesh(gAct, voletM); a.position.set(eD * f, -0.03 * k, cR * 0.35); ga.add(a); }
-          }
-          for (const r of [0, Math.PI / 2]) { const fin = new T.Mesh(new T.BoxGeometry(0.02 * k, 0.32 * k, 0.22 * k), carb); fin.position.set(0, -D.bras, 0.62 * k); fin.rotation.z = r; piv.add(fin); }
-          const col = new T.Mesh(new T.TorusGeometry(0.2 * k, 0.04 * k, 6, 16), noirM); col.rotation.x = Math.PI / 2; col.position.y = -0.35 * k; piv.add(col);
-        }
-        // safran : volet d'élévateur, carénage de mèche
-        const vS = bx(D.envF * 0.5, 0.02 * k, 0.09 * k, 0, -D.bras * 0.95 + 0.1 * k, 0.15 * k, voletM, B.saf);
         // tête de mât : instruments (girouette-anémomètre), feu, verrou de drisse ; losanges du mât
         const hM2 = D.hMat;
         if (B.matAC) {
@@ -2287,19 +2332,33 @@
           const pod = new T.Mesh(new T.BoxGeometry(D.larg * 1.2, 0.04, D.places[0] - D.places[D.places.length - 1] + 1.4), podM); pod.position.set(sx * D.ecart, yP + 0.03, (D.places[0] + D.places[D.places.length - 1]) / 2); pl.add(pod);
           const cap = new T.Mesh(new T.BoxGeometry(D.larg * 1.6, 0.12, 0.5), carb); cap.position.set(sx * D.ecart, yP + 0.08, Lc / 2 - 0.3); pl.add(cap);
         }
-        const hF = (ILCA.foils.F50 || {}).mat || 2.6, gS = new T.CylinderGeometry(0.5, 0.42, hF, 14); gS.scale(0.12, 1, 0.55);
-        const gT = new T.BoxGeometry(1.7, 0.07, 0.45);
+        // Foils du F50 (Charles 22/12) : depuis 2025, T-foils en titane et carbone à la place des L. Dérive fine et longue,
+        // un peu cintrée, aile horizontale effilée en croissant, ogive au croisement ; pas de volet, toute la dérive change d'angle (rake).
+        const hF = (ILCA.foils.F50 || {}).mat || 2.6, titM = new T.MeshStandardMaterial({ color: 0x8f969c, roughness: 0.25, metalness: 0.6 }), repM = new T.MeshStandardMaterial({ color: 0xe9eef0, roughness: 0.5 });
+        const croissant = (env, c0, die) => { const st = []; for (const v of [-1, -0.98, -0.92, -0.8, -0.6, -0.35, 0, 0.35, 0.6, 0.8, 0.92, 0.98, 1]) { const a = Math.abs(v), c = c0 * Math.sqrt(Math.max(0.012, 1 - Math.pow(a, 2.6))); st.push({ x: env / 2 * v, y: -die * a * a, z: -0.4 * c0 + 0.45 * c0 * a * a, c, e: 0.11 }); } return st; };
+        const derive = (y0, y1, c0, c1, cint) => { const st = []; for (let i = 0; i <= 12; i++) { const v = i / 12; st.push({ x: cint * Math.sin(Math.PI * v), y: y0 + (y1 - y0) * v, z: -0.4 * (c0 + (c1 - c0) * v), c: c0 + (c1 - c0) * v, e: 0.13 - 0.02 * v }); } return st; };
+        const manchon = (g, st, i, m, u) => g.add(foilLoft([st[i], { x: st[i].x + (st[i + 1].x - st[i].x) * 0.25, y: st[i].y + (st[i + 1].y - st[i].y) * 0.25, z: st[i].z, c: st[i].c, e: st[i].e }].map(p => ({ x: p.x, y: p.y, z: p.z - 0.004, c: p.c + 0.008, e: p.e * 1.06 })), 0, u, m));
         B.foilsF50 = [-1, 1].map(sx => {
           const g = new T.Group(); g.position.set(sx * D.ecart, 0, D.zFoil); pl.add(g);
-          const st = new T.Mesh(gS, carb); st.position.y = yP - hF / 2 + 0.3; st.castShadow = true; g.add(st);
-          const coude = new T.Mesh(new T.SphereGeometry(0.17, 10, 8), carb); coude.position.y = yP - hF + 0.3; g.add(coude);
-          const ai = new T.Mesh(gT, carb); ai.position.set(-sx * 0.8, yP - hF + 0.28, 0); ai.rotation.z = sx * 0.12; ai.castShadow = true; g.add(ai);
-          const vo = new T.Mesh(new T.BoxGeometry(1.5, 0.03, 0.12), noirM); vo.position.set(-sx * 0.8, yP - hF + 0.3, 0.26); vo.rotation.z = sx * 0.12; g.add(vo);
+          const st = derive(yP + 0.55, -hF, 0.5, 0.34, sx * 0.1);
+          g.add(foilLoft(st.slice(0, 11), 0, 1, carb)); g.add(foilLoft(st.slice(10), 0, 1, titM));   // bas de dérive en titane
+          for (const i of [6, 7, 8, 9]) manchon(g, st, i, repM, 0.4);
+          manchon(g, st, 10, noirM, 1);
+          const t = new T.Mesh(new T.BoxGeometry(0.2, 0.1, 0.62), noirM); t.position.set(0, yP + 0.56, 0.02); g.add(t);   // tête de dérive (prise du vérin de rake)
+          const bas = new T.Group(); bas.position.set(0, -hF, 0); bas.rotation.z = sx * 0.05; g.add(bas);
+          bas.add(foilLoft(croissant(2.2, 0.42, 0.1), 0, 1, titM));
+          const og = fuseau([[0, 0.002], [0.12, 0.035], [0.4, 0.058], [0.75, 0.035], [1, 0.003]], 0.85, titM, 16); og.position.z = -0.45; bas.add(og);
+          const cg = new T.Mesh(new T.SphereGeometry(1, 12, 8), titM); cg.scale.set(0.05, 0.12, 0.2); cg.position.y = 0.06; bas.add(cg);
           g.userData.sx = sx; g.userData.y = 0; return g;
         });
-        for (const sx of [-1, 1]) {
-          const hR = hF * 0.9, r = new T.Mesh(gS, carb); r.scale.set(0.8, hR / hF, 0.7); r.position.set(sx * D.ecart, yP - hR / 2 + 0.2, Lc / 2 - 0.35); pl.add(r);
-          const t = new T.Mesh(new T.BoxGeometry(1.3, 0.05, 0.32), carb); t.position.set(sx * D.ecart, yP - hR + 0.25, Lc / 2 - 0.35); pl.add(t);
+        for (const sx of [-1, 1]) {   // puits de dérive (fixe sur le pont) et safran en T
+          const pu = new T.Mesh(new T.BoxGeometry(0.36, 0.1, 0.95), noirM); pu.position.set(sx * D.ecart, yP + 0.06, D.zFoil + 0.03); pl.add(pu);
+          const g = new T.Group(); g.position.set(sx * D.ecart, 0, Lc / 2 - 0.35); pl.add(g);
+          const st = derive(yP + 0.2, -hF * 0.95, 0.36, 0.22, 0); g.add(foilLoft(st, 0, 1, carb));
+          for (const i of [7, 8, 9]) manchon(g, st, i, repM, 0.4);
+          const bas = new T.Group(); bas.position.y = -hF * 0.95; g.add(bas);
+          bas.add(foilLoft(croissant(1.5, 0.26, 0), 0, 1, titM));
+          const og = fuseau([[0, 0.002], [0.15, 0.025], [0.45, 0.04], [1, 0.002]], 0.6, titM, 12); og.position.z = -0.32; bas.add(og);
         }
         B.saf = new T.Group(); pl.add(B.saf);
         B.deco = texCoqueAC(o, cle);
@@ -2483,7 +2542,7 @@
     B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005) - (ch && D.ac ? 0.12 : 0), -s.cap, -th + 0.6 * B.rollW);   // AC : gros plongeon, étrave dans l'eau
     B.pl.position.y = (foilB ? ((ILCA.foils && (ILCA.foils[B.double] || ILCA.foils["Nacra 17"]) || {}).hauteurVol || 0.95) : 0.95) * lisse;
     if (B.foilsF50) for (const g of B.foilsF50) {   // F50 : foil au vent remonté en vol, foil sous le vent descendu
-      const cible = g.userData.sx === -side && lisse > 0.3 && !ch ? 1.9 : 0;
+      const cible = g.userData.sx === -side && lisse > 0.3 && !ch ? 1.65 : 0;
       g.userData.y += (cible - g.userData.y) * Math.min(1, dt * 1.5); g.position.y = g.userData.y;
     }
     if (B.brasAC) for (const piv of B.brasAC) {   // bras au vent relevé hors de l'eau en vol, bras sous le vent dans l'eau ; posés : les deux dedans

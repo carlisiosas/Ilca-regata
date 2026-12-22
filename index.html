@@ -313,7 +313,7 @@ body.spectateur #rNext,body.spectateur #bl,body.spectateur #bQuick,body.spectate
 #clipMenu{position:absolute;top:calc(112px + var(--st));right:calc(var(--m) + var(--sr));display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:16px;background:var(--glass, rgba(255,255,255,.8));-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);z-index:6;width:200px}
 #clipMenu .go{display:flex;align-items:center;justify-content:center;gap:6px}
 #bClip15{font-size:13px;padding:0 8px}
-.boiteC{width:min(100%,460px);text-align:center}
+.boiteC{width:min(100%,820px);text-align:center}
 /* roulette façon caisse (Charles 21/12 : « un peu comme CSGO ») : la bande défile puis ralentit sur l'objet tiré */
 #roul{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
 #roulBande{position:absolute;left:0;top:50%;display:flex;gap:8px;will-change:transform}
@@ -321,10 +321,31 @@ body.spectateur #rNext,body.spectateur #bl,body.spectateur #bQuick,body.spectate
 .rc span{width:44px;height:44px;border-radius:50%;flex:none;box-shadow:0 0 0 2px var(--rar,#888)}
 .rc.gagne{box-shadow:inset 0 0 0 2px var(--rar,#888),0 0 24px var(--rar,#888)}
 #roulRepere{position:absolute;left:50%;top:10px;bottom:10px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-#boiteScene{height:190px;display:flex;align-items:center;justify-content:center;position:relative}
-#boite{width:118px;height:100px;border-radius:16px;background:linear-gradient(160deg,#3a4250,#1d222a);position:relative;box-shadow:0 14px 34px var(--shadow),inset 0 0 0 1px rgba(255,255,255,.12)}
-#boite i{position:absolute;left:50%;top:0;bottom:0;width:18px;margin-left:-9px;background:var(--accent)}
-#boite b{position:absolute;left:-6px;right:-6px;top:-10px;height:30px;border-radius:10px;background:linear-gradient(160deg,#4a5363,#262c36);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+#boiteScene{height:236px;z-index:0;display:flex;align-items:center;justify-content:center;position:relative}
+#boiteScene[hidden],#boiteRow[hidden],#boiteShop[hidden]{display:none}
+#boiteTitre{text-align:left}#boiteCles{display:inline-flex;align-items:center;gap:6px;font-size:17px;font-variant-numeric:tabular-nums;margin-right:4px}.cle{width:18px;height:18px;vertical-align:-3px}
+#boiteListe{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px}
+.bxC{background:var(--fill);border-radius:18px;padding:16px 11px 10px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.bxC strong{font-size:14.5px;margin-top:8px;line-height:1.2}.bxC small{font-size:11.5px;color:var(--ink2);line-height:1.25;min-height:15px}
+.bxC .chances{width:100%;margin:5px 0 8px;font-size:12px;font-variant-numeric:tabular-nums;flex:1}
+.chances div{display:flex;justify-content:space-between;padding:1px 0}.chances span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--rar);margin-right:6px}.chances em{font-style:normal;font-weight:600}
+.bxC button{width:100%;min-height:36px;height:36px;font-size:15px;gap:6px;font-variant-numeric:tabular-nums}.bxC button:disabled{opacity:.45}
+#boiteAide{margin:10px 0 0}
+/* caisses : corps, sangle, couvercle, serrure ; une matière par type */
+.caisse{width:98px;height:68px;border-radius:12px;background:linear-gradient(160deg,var(--b1),var(--b2));position:relative;box-shadow:0 12px 26px var(--shadow),inset 0 0 0 1px rgba(255,255,255,.16)}
+.caisse i{position:absolute;left:50%;top:0;bottom:0;width:14px;margin-left:-7px;background:var(--b3);opacity:.92}
+.caisse b{position:absolute;left:-5px;right:-5px;top:-9px;height:26px;border-radius:9px;background:linear-gradient(170deg,var(--b1),var(--b2));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 3px 6px rgba(0,0,0,.28)}
+.caisse u{position:absolute;left:50%;top:12px;width:20px;height:22px;margin-left:-10px;border-radius:5px;background:var(--b3);box-shadow:0 2px 5px rgba(0,0,0,.35)}.caisse u::after{content:"";position:absolute;left:8px;top:6px;width:4px;height:9px;border-radius:2px;background:rgba(0,0,0,.6)}
+.bx-port{background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 2px,transparent 2px 19px),linear-gradient(160deg,var(--b1),var(--b2))}.bx-port i{width:100%;left:0;margin:0;top:auto;bottom:10px;height:6px;opacity:.7}
+.bx-vestiaire{border-radius:8px;background:repeating-linear-gradient(90deg,transparent 0 24px,rgba(0,0,0,.35) 24px 26px),linear-gradient(160deg,var(--b1),var(--b2))}.bx-vestiaire i{width:34px;margin-left:-17px;top:28px;bottom:14px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.55) 0 3px,transparent 3px 9px)}.bx-vestiaire u{left:auto;right:8px;margin:0;top:28px;width:12px}.bx-vestiaire u::after{left:4px}
+.bx-carbone{background:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 4px,transparent 4px 8px),repeating-linear-gradient(-45deg,rgba(0,0,0,.3) 0 4px,transparent 4px 8px),linear-gradient(160deg,var(--b1),var(--b2))}.bx-carbone i{width:5px;margin-left:-2.5px;box-shadow:-38px 0 0 var(--b3),38px 0 0 var(--b3)}
+.bx-coupe{border-radius:14px 14px 10px 10px;box-shadow:0 0 34px rgba(226,182,74,.55),inset 0 0 0 1px rgba(255,255,255,.5)}.bx-coupe b{height:34px;top:-17px;border-radius:26px 26px 6px 6px}.bx-coupe i{opacity:.55;box-shadow:-34px 0 0 var(--b3),34px 0 0 var(--b3);width:7px;margin-left:-3.5px}
+.bx-saison i{box-shadow:none;width:16px}.bx-saison u{top:-24px;width:34px;height:18px;margin-left:-17px;border-radius:50% 50% 8px 8px}.bx-saison u::after{display:none}
+#boite{transform-origin:50% 100%}
+.rc span.marin,.pal .marin,#collection .marin{border-radius:10px}.rc span.marin{width:64px;height:66px;box-shadow:none}
+#boiteObj .pastille.marin{width:150px;height:150px;border-radius:0;box-shadow:none;filter:drop-shadow(0 0 16px var(--rar))}
+#boiteObj.rare::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle at 50% 42%,var(--rar),transparent 62%);opacity:.28}
+.clesGagnees{display:flex;align-items:center;gap:8px;font-size:17px;margin:0 0 8px}
 #boite.secoue{animation:secoue .5s ease-in-out}
 #boite.ouvre b{transition:transform .5s var(--spring),opacity .5s;transform:translateY(-60px) rotate(-18deg);opacity:0}
 #boite.ouvre{transition:opacity .4s .25s;opacity:0}
@@ -500,7 +521,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 #bvCode{text-transform:uppercase;letter-spacing:.15em}
 #accBtns{display:flex;gap:10px 8px;flex-wrap:wrap}
 #accBtns .saut{flex-basis:100%;height:0}
-#accBtns .pt{min-height:36px;height:36px;font-size:13.5px;padding:0 13px}
+#accBtns .pt{min-height:36px;height:36px;font-size:13px;padding:0 10px;gap:4px;white-space:nowrap}#accBtns .pt .cle{width:14px;height:14px}
 #accMoment{right:calc(24px + var(--sr));bottom:calc(30px + var(--sb));-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);background:var(--glass);padding:3px;border-radius:13px;box-shadow:0 6px 20px var(--shadow),inset 0 0 0 .5px var(--line)}
 #accMoment button{height:34px;min-height:34px;padding:0 14px}
 @media (max-height:360px){#accBas h1{font-size:36px}#accBas{gap:12px;bottom:calc(18px + var(--sb))}}
@@ -656,7 +677,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.74</small></h1>
+      <h1>Régate ILCA<small>v1.75</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -666,6 +687,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <button class="sec" id="bEntr" data-t="Entraînement">Entraînement</button>
       <button class="sec" id="bModes" data-t="Multijoueur">Multijoueur</button>
       <i class="saut"></i>
+      <button class="sec pt" id="bAccBoites">Boîtes</button>
       <button class="sec pt" id="bAccClub" data-t="Club-house">Club-house</button>
       <button class="sec pt" id="bAccGarage">Brand Gazeau</button>
       <button class="sec pt" id="bAccIdees" data-t="Idées">Idées</button>
@@ -823,8 +845,10 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 </div></div>
 
 <div class="ov" id="m_boite" hidden><div class="card boiteC">
-  <div id="boiteScene"><div id="boite"><i></i><b></b></div><div id="roul" hidden><div id="roulBande"></div><i id="roulRepere"></i></div><div id="boiteObj" hidden><span class="pastille"></span><small id="boiteCat"></small><strong id="boiteNom"></strong><em id="boiteRar"></em><p class="small" id="boiteTxt"></p></div></div>
-  <div class="row"><button class="go" id="bBoiteOuvrir" data-t="Ouvrir">Ouvrir</button><button id="bBoiteEquiper" data-t="Équiper" hidden>Équiper</button><button id="bBoiteFermer" data-t="Fermer">Fermer</button></div>
+  <h1><span id="boiteTitre">Boîtes</span><span class="sp"></span><span id="boiteCles"></span><button class="go" id="bBoiteQuitter" data-t="Fermer">Fermer</button></h1>
+  <div id="boiteShop"><div id="boiteListe"></div><p class="small" id="boiteAide"></p></div>
+  <div id="boiteScene" hidden><div id="boite"><i></i><b></b></div><div id="roul" hidden><div id="roulBande"></div><i id="roulRepere"></i></div><div id="boiteObj" hidden><span class="pastille"></span><small id="boiteCat"></small><strong id="boiteNom"></strong><em id="boiteRar"></em><p class="small" id="boiteTxt"></p></div></div>
+  <div class="row" id="boiteRow" hidden><button class="go" id="bBoiteOuvrir">Encore une</button><button id="bBoiteEquiper" data-t="Équiper" hidden>Équiper</button><button id="bBoiteFermer" data-t="Autres boîtes">Autres boîtes</button></div>
 </div></div>
 
 <div class="ov" id="m_clip" hidden><div class="card clipC">

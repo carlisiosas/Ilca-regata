@@ -55,15 +55,38 @@
     ["mylar", "Mylar or", "Gold mylar", "r", "#E2B85A"], ["smoke", "Smoke noir", "Black smoke", "r", "#6E7379"], ["ciel", "Ciel", "Sky", "r", "#A9CFF0"],
     ["aurore", "Aurore", "Aurora", "e", "#F5B48A"], ["carbone", "Carbone noir", "Black carbon", "e", "#3A3D42"], ["america", "Coupe de l'America", "America's Cup", "l", "#4A3F2A"]
   ]);
+  // Tenues (Charles 22/12 : « des bonhommes ultra stylés ») : c = combinaison, p = pantalon, t = accessoires 3D (rendu.js TENUES)
+  const ten = (t, c, p) => ({ t, c, p: p || c, m: 0, r: 0.6 });
+  cat("tenue", [
+    ["serie", "Néoprène", "Wetsuit", "d", ten("", "#1B1E22", "#15171A")],
+    ["mariniere", "Marinière", "Breton stripes", "c", ten("mariniere", "#F1F3F4", "#22345A")], ["cire", "Pêcheur en ciré", "Oilskin fisherman", "c", ten("cire", "#F2B705", "#F2B705")],
+    ["cuistot", "Chef cuistot", "Head chef", "c", ten("cuistot", "#F4F4F2", "#5B636C")], ["surfeur", "Surfeur", "Surfer", "c", ten("surfeur", "#C99674", "#E4570B")],
+    ["pirate", "Pirate", "Pirate", "r", ten("pirate", "#EDE6D6", "#3A2A22")], ["cowboy", "Cow-boy", "Cowboy", "r", ten("cowboy", "#A9502E", "#2F4A78")],
+    ["plongeur", "Plongeur", "Scuba diver", "r", ten("plongeur", "#16324A", "#16324A")], ["smoking", "Smoking", "Tuxedo", "r", ten("smoking", "#111216", "#111216")],
+    ["viking", "Viking", "Viking", "e", ten("viking", "#7A5A3A", "#4A3A2C")], ["requin", "Requin", "Shark", "e", ten("requin", "#6F8796", "#6F8796")],
+    ["ninja", "Ninja", "Ninja", "e", ten("ninja", "#15161A", "#15161A")], ["homard", "Homard", "Lobster", "e", ten("homard", "#C8321E", "#A32414")],
+    ["chevalier", "Chevalier", "Knight", "l", ten("chevalier", "#A9B1B8", "#8C949B")], ["astronaute", "Astronaute", "Astronaut", "l", ten("astronaute", "#F2F3F5", "#F2F3F5")], ["roi", "Roi des mers", "King of the seas", "l", ten("roi", "#1D5C8C", "#123A5C")]
+  ]);
   const parId = Object.fromEntries(L.map(s => [s.id, s]));
   ILCA.skins = {
     liste: L, parId,
-    cats: ["coque", "liston", "voile", "gilet", "casquette", "lunettes"],
-    nomsCats: { coque: ["Coque", "Hull"], liston: ["Liston", "Gunwale"], voile: ["Voile", "Sail"], gilet: ["Gilet", "Vest"], casquette: ["Casquette", "Cap"], lunettes: ["Lunettes", "Glasses"] },
-    // chances de chaque rareté à l'ouverture d'une boîte (en %)
+    cats: ["tenue", "coque", "liston", "voile", "gilet", "casquette", "lunettes"],
+    nomsCats: { tenue: ["Tenue", "Outfit"], coque: ["Coque", "Hull"], liston: ["Liston", "Gunwale"], voile: ["Voile", "Sail"], gilet: ["Gilet", "Vest"], casquette: ["Casquette", "Cap"], lunettes: ["Lunettes", "Glasses"] },
+    // CLÉS (Charles 22/12) : une manche finie = 3 clés, abandonnée après abandonMin s de course = 1 ; podium (flotte ≥ 3) en plus.
+    // Gagnées en jouant seulement, rien ne s'achète. doublon = clés rendues quand on a déjà l'objet.
+    cles: { finie: 3, abandon: 1, abandonMin: 60, victoire: 2, podium: 1, doublon: { c: 1, r: 2, e: 5, l: 12, s: 3 } },
+    // BOÎTES : prix en clés, chances réelles de chaque rareté en % (affichées telles quelles), cats = catégories possibles (vide = toutes)
+    boites: [
+      { id: "port", nom: ["Caisse de port", "Harbour crate"], prix: 5, tirage: { c: 70, r: 24, e: 5, l: 1 }, coul: ["#8A6440", "#5B3E25", "#C9CED3"] },
+      { id: "vestiaire", nom: ["Vestiaire", "Locker"], sous: ["Tenues de marin seulement", "Sailor outfits only"], prix: 12, tirage: { c: 40, r: 36, e: 18, l: 6 }, cats: ["tenue"], coul: ["#2F6FA8", "#173B5E", "#FFFFFF"] },
+      { id: "carbone", nom: ["Caisse carbone", "Carbon crate"], prix: 15, tirage: { c: 25, r: 45, e: 24, l: 6 }, coul: ["#3A3F46", "#0E1013", "#E4570B"] },
+      { id: "coupe", nom: ["Coffre de la Coupe", "Cup chest"], prix: 40, tirage: { r: 35, e: 45, l: 20 }, coul: ["#E2B64A", "#8A6312", "#FFF4D0"] },
+      { id: "saison", saison: true, nom: ["Caisse de saison", "Season crate"], prix: 10, tirage: { c: 35, r: 25, e: 8, l: 2, s: 30 }, coul: ["#B3123B", "#5E0A20", "#F4E9D0"] }
+    ],
+    // chances utilisées pour les skins des bots et les vieux appels
     tirage: { c: 62, r: 27, e: 9, l: 2 },
     nomsRar: { c: ["Commun", "Common"], r: ["Rare", "Rare"], e: ["Épique", "Epic"], l: ["Légendaire", "Legendary"], d: ["De série", "Standard"] },
-    rejouerSiDouble: 0.7,   // un skin déjà obtenu : 70 % de chances de retirer (moins de doublons)
+    neufDabord: 0.7,   // dans la rareté tirée, 70 % de chances de prendre un objet pas encore gagné
     // ce que le rendu applique : à partir d'une liste d'ids (« coque-or,voile-mylar »)
     visuel(ids) {
       const o = {};

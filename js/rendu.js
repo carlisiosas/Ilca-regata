@@ -1537,9 +1537,9 @@
     const seg = (r0, r1, mat) => { const m = new T.Mesh(unitCyl(r0, r1, 10), mat); m.castShadow = true; root.add(m); return m; };
     const boule = (r, mat) => { const m = new T.Mesh(new T.SphereGeometry(r, 10, 8), mat); m.castShadow = true; root.add(m); return m; };
     M.cuisseG = seg(0.085, 0.064, pant); M.cuisseD = seg(0.085, 0.064, pant);
-    M.tibiaG = seg(0.058, 0.044, neo); M.tibiaD = seg(0.058, 0.044, neo);
+    const jambeM = neo.clone(); M.tibiaG = seg(0.058, 0.044, jambeM); M.tibiaD = seg(0.058, 0.044, jambeM);
     M.genouG = boule(0.064, pant); M.genouD = boule(0.064, pant);
-    M.piedG = new T.Mesh(new T.BoxGeometry(0.1, 0.09, 0.27), neo); M.piedD = M.piedG.clone(); root.add(M.piedG); root.add(M.piedD);
+    M.piedG = new T.Mesh(new T.BoxGeometry(0.1, 0.09, 0.27), jambeM); M.piedD = M.piedG.clone(); root.add(M.piedG); root.add(M.piedD);
     M.brasAv = seg(0.05, 0.042, neo); M.avbrAv = seg(0.042, 0.034, neo);
     M.brasAr = seg(0.05, 0.042, neo); M.avbrAr = seg(0.042, 0.034, neo);
     M.coudeAv = boule(0.043, neo); M.coudeAr = boule(0.043, neo);
@@ -1549,7 +1549,8 @@
     B.tire = new T.Mesh(unitCyl(0.005), cordeR); B.tire.visible = false; root.add(B.tire);
     B.M = M; B.matGilet = gilet;
     B.matCoque = blanc; B.matListon = listonM; B.matCasq = casqM; B.matLun = lun.material; B.matPont = antiderap;   // skins (data/skins.js)
-    for (const m of [blanc, listonM, casqM, lun.material, antiderap]) m.userData.skin = true;
+    for (const m of [blanc, listonM, casqM, lun.material, antiderap, neo, pant]) m.userData.skin = true;
+    B.matNeo = neo; B.matPant = pant; B.matJambe = jambeM; jambeM.userData.skin = true;   // tenues
     fusionnerStatiques(B);   // optimisation : pièces fixes de même matière fusionnées (beaucoup moins d'appels de dessin)
     if (o.fantome) root.traverse(q => {
       if (!q.isMesh) return;
@@ -1657,14 +1658,15 @@
     const CP = ILCA.couleursPlanche;
     const peau = new T.MeshStandardMaterial({ color: 0xc99674, roughness: 0.65 });
     const gilet = new T.MeshStandardMaterial({ color: o.gilet || 0x1d58b0, roughness: 0.72 });
-    const neo = new T.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.55 });
-    const harnM = new T.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.6 });
+    const neo = part && part.matNeo || new T.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.55 });
+    const harnM = part && part.matPant || new T.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.6 });
+    const jambeM = part && part.matJambe || neo.clone(); neo.userData.skin = harnM.userData.skin = jambeM.userData.skin = true; B.matNeo = neo; B.matPant = harnM; B.matJambe = jambeM;   // tenues (tout l'équipage)
     const M = {}; M.torse = new T.Group(); M.torse.rotation.order = "YXZ"; pl.add(M.torse);
     const add = (m, x, y, z) => { m.position.set(x, y, z); M.torse.add(m); return m; };
     add(new T.Mesh(new T.CylinderGeometry(0.15, 0.14, 0.26, 12), harnM), 0, 0.12, 0).scale.z = 0.75;   // harnais-culotte
     add(new T.Mesh(new T.CylinderGeometry(0.19, 0.16, 0.34, 12), gilet), 0, 0.4, 0).scale.z = 0.72;
     add(new T.Mesh(new T.CylinderGeometry(0.065, 0.065, 0.38, 8), gilet), 0, 0.56, 0).rotation.z = Math.PI / 2;
-    add(new T.Mesh(new T.SphereGeometry(0.15, 10, 8), neo), 0, 0, 0).scale.set(1.05, 0.7, 0.9);
+    add(new T.Mesh(new T.SphereGeometry(0.15, 10, 8), jambeM), 0, 0, 0).scale.set(1.05, 0.7, 0.9);
     add(new T.Mesh(new T.CylinderGeometry(0.05, 0.056, 0.1, 8), neo), 0, 0.65, 0);
     add(new T.Mesh(new T.SphereGeometry(0.105, 14, 10), peau), 0, 0.77, 0);
     const casqM = part && part.matCasq || new T.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.4 });
@@ -1675,8 +1677,8 @@
     add(new T.Mesh(new T.BoxGeometry(0.06, 0.04, 0.05), harnM), 0, 0.08, -0.15);   // crochet de harnais
     const seg = (r0, r1, mat) => { const m = new T.Mesh(unitCyl(r0, r1, 8), mat); m.castShadow = true; pl.add(m); return m; };
     const boule = (r, mat) => { const m = new T.Mesh(new T.SphereGeometry(r, 8, 6), mat); m.castShadow = true; pl.add(m); return m; };
-    M.cuisse = [seg(0.08, 0.062, neo), seg(0.08, 0.062, neo)]; M.tibia = [seg(0.056, 0.044, neo), seg(0.056, 0.044, neo)];
-    M.genou = [boule(0.06, neo), boule(0.06, neo)]; M.pied = [0, 1].map(() => { const m = new T.Mesh(new T.BoxGeometry(0.1, 0.08, 0.26), neo); pl.add(m); return m; });
+    M.cuisse = [seg(0.08, 0.062, jambeM), seg(0.08, 0.062, jambeM)]; M.tibia = [seg(0.056, 0.044, jambeM), seg(0.056, 0.044, jambeM)];
+    M.genou = [boule(0.06, jambeM), boule(0.06, jambeM)]; M.pied = [0, 1].map(() => { const m = new T.Mesh(new T.BoxGeometry(0.1, 0.08, 0.26), jambeM); pl.add(m); return m; });
     M.bras = [seg(0.048, 0.04, neo), seg(0.048, 0.04, neo)]; M.avbr = [seg(0.04, 0.033, neo), seg(0.04, 0.033, neo)];
     M.main = [boule(0.04, peau), boule(0.04, peau)];
     M.bouts = [0, 1].map(() => { const m = new T.Mesh(unitCyl(0.006), new T.MeshStandardMaterial({ color: CP.harnais, roughness: 0.9 })); pl.add(m); return m; });
@@ -2500,10 +2502,10 @@
     // équipage : barreur (gilet du joueur) et équipier ; trapèzes
     const fB = {}, fE = {};
     riderFoil(fB, pl, o); riderFoil(fE, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }), fB);
-    B.matCasq = fB.matCasq; B.matLun = fB.matLun;
+    B.matCasq = fB.matCasq; B.matLun = fB.matLun; B.matNeo = fB.matNeo; B.matPant = fB.matPant; B.matJambe = fB.matJambe;
     B.M = fB.M; B.matGilet = fB.matGilet; B.ME = fE.M; B.matGilet2 = fE.matGilet;
     B.autres = [];   // quillards : équipiers en plus (régleur, N1, N2)
-    for (let k = 2; k < (D.places || []).length; k++) { const f = {}; riderFoil(f, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }), fB); B.autres.push(f.M); f.matGilet.color = B.matGilet2.color; }
+    for (let k = 2; k < (D.places || []).length; k++) { const f = {}; riderFoil(f, pl, Object.assign({}, o, { gilet: o.gilet2 != null ? o.gilet2 : o.gilet }), fB); B.autres.push(f.M); f.matGilet.color = B.matGilet2.color; f.M.matGilet = f.matGilet; }
     if (D.ac || D.f50) {
       // casques équipés d'une caméra et d'une radio ; têtière et planche de point d'écoute, penons de chute, écoute de foc
       const cM = new T.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.3 });
@@ -3635,8 +3637,94 @@
     if (B.matPont) B.matPont.color.set(v.coque ? v.coque.c : "#ffffff").convertSRGBToLinear().lerp(tmpC.set("#ffffff"), 0.25);   // le pont est du même gelcoat que la coque
     fini(B.matCasq, v.casquette); fini(B.matLun, v.lunettes);   // v1.59 : ces deux-là étaient avalés par le commentaire au-dessus
     if (B.voile && B.voile.material && B.voile.material.color) B.voile.material.color.set(v.voile || "#ffffff").convertSRGBToLinear();
+    // tenue : couleurs de la combinaison et du pantalon, accessoires sur chaque équipier ; un chapeau ou un masque remplace la casquette ou les lunettes
+    const te = v.tenue; fini(B.matNeo, te && { c: te.c, m: 0, r: te.r }); fini(B.matPant, te && { c: te.p, m: 0, r: te.r }); fini(B.matJambe, te && { c: te.p, m: 0, r: te.r });
+    const mod = te && te.t ? tenue(te.t) : null;
+    if (B.matCasq) B.matCasq.visible = !(mod && mod.chapeau); if (B.matLun) B.matLun.visible = !(mod && mod.visage);
+    const couvre = !!(mod && te.t !== "plongeur");   // la tenue couvre le torse : le gilet ne dépasse plus aux épaules
+    for (const g of [B.matGilet, B.matGilet2].concat((B.autres || []).map(m => m.matGilet))) if (g) g.visible = !couvre;
+    for (const m of [B.M, B.ME].concat(B.autres || [])) {
+      const t = m && m.torse; if (!t || (!t.userData.tenue && !mod)) continue;
+      if (t.userData.tenue) { t.remove(t.userData.tenue); t.userData.tenue = null; }
+      if (mod) { t.userData.tenue = mod.g.clone(); t.add(t.userData.tenue); }
+    }
     B.skin = ids || "";
   }
+  // Accessoires des tenues (data/skins.js, catégorie « tenue »), dans le repère du torse : tête en y 0,77 (rayon 0,105), regard vers -z.
+  // h.m(couleur, rugosité, métal) ; h.b boîte, h.s sphère, h.c cylindre, h.t tore, h.l profil tourné. chapeau / visage : cache casquette / lunettes.
+  const TENUES = {
+    mariniere(h) { h.ep(h.m("#F1F3F4")); const b = h.m("#1F2F55"); for (let i = 0; i < 6; i++) h.t(0.176 + i * 0.0045, 0.0085, b, 0, 0.255 + i * 0.055, 0, 1, 0.74); h.c(0.178, 0.202, 0.35, h.m("#F1F3F4"), 0, 0.4, 0, 0.75);
+      h.c(0.112, 0.112, 0.07, h.m("#F4F5F6"), 0, 0.85, 0); h.c(0.075, 0.115, 0.05, h.m("#F4F5F6"), 0, 0.9, 0); h.s(0.032, h.m("#C8102E"), 0, 0.94, 0); return { chapeau: true }; },
+    cire(h) { h.ep(h.m("#F2B705", 0.3), 1.12); const j = h.m("#F2B705", 0.3); h.c(0.21, 0.225, 0.52, j, 0, 0.3, 0, 0.8); h.l([[0.0, 0.19], [0.06, 0.18], [0.11, 0.1], [0.12, 0.04], [0.2, -0.02], [0.205, -0.03], [0.11, 0.02]], j, 0, 0.79, 0.02); for (let i = 0; i < 4; i++) h.s(0.014, h.m("#3A2A12"), 0, 0.14 + i * 0.12, -0.172); h.barbe("#E9E6DF"); return { chapeau: true }; },
+    cuistot(h) { h.ep(h.m("#FAFAF8", 0.8)); const b = h.m("#FAFAF8", 0.8); h.c(0.115, 0.108, 0.12, b, 0, 0.88, 0); for (let i = 0; i < 6; i++) h.s(0.07, b, Math.cos(i * 1.047) * 0.075, 0.97, Math.sin(i * 1.047) * 0.075); h.s(0.09, b, 0, 1.0, 0); h.c(0.178, 0.202, 0.36, b, 0, 0.4, 0, 0.76); for (let i = 0; i < 4; i++) for (const x of [-0.05, 0.05]) h.s(0.013, h.m("#1B1D20"), x, 0.29 + i * 0.075, -0.145 - i * 0.004); h.t(0.075, 0.02, h.m("#C8102E"), 0, 0.62, 0); h.moust("#4A2F1B"); return { chapeau: true }; },
+    surfeur(h) { const peau = h.m("#C99674", 0.65), ch = h.m("#E8C766", 0.85); h.c(0.166, 0.202, 0.36, peau, 0, 0.4, 0, 0.75); h.b(0.386, 0.13, 0.13, peau, 0, 0.545, 0); h.s(0.118, ch, 0, 0.8, 0.018); for (const x of [-1, 1]) h.s(0.05, ch, x * 0.09, 0.71, 0.035, 0.7, 1.6, 1); h.t(0.075, 0.009, h.m("#5B3A1E"), 0, 0.6, -0.02, 1, 1); h.s(0.02, h.m("#F4F1E6"), 0, 0.54, -0.145); return { chapeau: true }; },
+    pirate(h) { h.ep(h.m("#8E1B22")); const n = h.m("#17181B", 0.7), or = h.m("#D9A93A", 0.35, 0.4); h.c(0.182, 0.206, 0.4, h.m("#8E1B22"), 0, 0.38, 0, 0.75); h.b(0.09, 0.4, 0.02, h.m("#EDE6D6"), 0, 0.4, -0.148); h.b(0.33, 0.06, 0.24, h.m("#3A2412"), 0, 0.22, 0); h.b(0.07, 0.06, 0.02, or, 0, 0.22, -0.13);
+      h.s(0.12, n, 0, 0.84, 0, 1, 0.9, 1); for (const a of [0, 2.094, 4.189]) { const q = h.b(0.29, 0.13, 0.025, n, Math.sin(a) * 0.12, 0.885, Math.cos(a) * 0.12); q.rotation.y = a; q.rotation.x = -0.18; const l = h.b(0.29, 0.014, 0.03, or, Math.sin(a) * 0.131, 0.947, Math.cos(a) * 0.131); l.rotation.y = a; }
+      h.s(0.034, n, 0.04, 0.78, -0.092, 1, 1, 0.4); h.t(0.106, 0.006, n, 0, 0.79, 0, 1, 1); h.barbe("#2A1B12"); return { chapeau: true, visage: true }; },
+    cowboy(h) { h.ep(h.m("#5A3A22", 0.8), 1.04); const c = h.m("#7A4E2D", 0.8); h.l([[0.0, 0.13], [0.05, 0.15], [0.1, 0.135], [0.112, 0.02], [0.23, 0.025], [0.235, 0.015], [0.11, 0.0]], c, 0, 0.83, 0); h.t(0.114, 0.012, h.m("#2A1B12"), 0, 0.855, 0, 1, 1); h.c(0.184, 0.21, 0.32, h.m("#5A3A22", 0.8), 0, 0.41, 0, 0.77); h.b(0.1, 0.34, 0.03, h.m("#A9502E"), 0, 0.41, -0.15); const e = h.c(0.035, 0.035, 0.012, h.m("#E2B64A", 0.3, 0.5), 0.1, 0.46, -0.16); e.rotation.x = Math.PI / 2; h.t(0.08, 0.026, h.m("#C8102E"), 0, 0.63, 0, 1, 1); return { chapeau: true }; },
+    plongeur(h) { const j = h.m("#F2C200", 0.3, 0.2), n = h.m("#101316", 0.5); for (const x of [-0.075, 0.075]) { h.c(0.066, 0.066, 0.42, j, x, 0.36, 0.19); h.s(0.066, j, x, 0.57, 0.19, 1, 0.6, 1); h.c(0.018, 0.018, 0.06, h.m("#C9CED3", 0.3, 0.5), x, 0.63, 0.19); } h.s(0.114, h.m("#16324A"), 0, 0.785, 0.01); h.s(0.09, h.m("#C99674", 0.65), 0, 0.765, -0.03); h.b(0.17, 0.085, 0.05, n, 0, 0.79, -0.1); h.b(0.145, 0.06, 0.012, h.m("#5BC2E8", 0.08, 0.3), 0, 0.79, -0.128); h.b(0.06, 0.035, 0.045, n, 0, 0.705, -0.11); const t = h.t(0.13, 0.013, n, 0.03, 0.68, 0.03, 1, 1); t.rotation.set(1.2, 0.5, 0); const u = h.c(0.012, 0.012, 0.24, j, -0.115, 0.86, 0); u.rotation.x = 0.1; return { chapeau: true, visage: true }; },
+    smoking(h) { h.ep(h.m("#111216", 0.45)); const n = h.m("#111216", 0.45), b = h.m("#F7F7F5"); h.c(0.182, 0.206, 0.38, n, 0, 0.39, 0, 0.75); h.b(0.1, 0.34, 0.02, b, 0, 0.42, -0.148); for (const x of [-1, 1]) { const r = h.b(0.035, 0.26, 0.015, h.m("#2B2D34", 0.2), x * 0.06, 0.45, -0.158); r.rotation.z = x * 0.18; const p = h.b(0.05, 0.045, 0.025, h.m("#C8102E", 0.35), x * 0.028, 0.595, -0.135); p.rotation.z = x * 0.25; } h.c(0.098, 0.1, 0.19, n, 0, 0.95, 0); h.c(0.165, 0.165, 0.014, n, 0, 0.86, 0); h.c(0.102, 0.102, 0.035, h.m("#C8102E"), 0, 0.885, 0); return { chapeau: true }; },
+    viking(h) { h.ep(h.m("#6B4A2B", 0.9)); h.c(0.178, 0.204, 0.36, h.m("#6B4A2B", 0.9), 0, 0.4, 0, 0.75); h.b(0.33, 0.05, 0.25, h.m("#2A1B12"), 0, 0.2, 0); const f = h.m("#A9B1B8", 0.35, 0.45), os = h.m("#EFE6D0", 0.5), or = h.m("#C9A227", 0.4, 0.4); h.s(0.124, f, 0, 0.81, 0, 1, 1.05, 1); h.t(0.122, 0.014, or, 0, 0.815, 0, 1, 1); h.b(0.022, 0.09, 0.02, or, 0, 0.785, -0.118); for (const x of [-1, 1]) { const q = h.c(0.036, 0.026, 0.09, os, x * 0.15, 0.85, 0); q.rotation.z = -x * 1.1; const c = h.k(0.027, 0.16, os, x * 0.205, 0.94, 0); c.rotation.z = -x * 0.15; }
+      h.barbe("#C8742E", 1.6); h.c(0.23, 0.25, 0.13, h.m("#8A7458", 1), 0, 0.54, 0, 0.85); const s = h.c(0.2, 0.2, 0.03, h.m("#8E1B22"), 0, 0.4, 0.2); s.rotation.x = Math.PI / 2; h.s(0.05, f, 0, 0.4, 0.22, 1, 1, 0.6); return { chapeau: true }; },
+    requin(h) { h.ep(h.m("#6F8796", 0.45), 1.06); const g = h.m("#6F8796", 0.45), b = h.m("#F1F4F5"), n = h.m("#0E1013", 0.2); h.c(0.186, 0.21, 0.42, g, 0, 0.36, 0, 0.8); h.b(0.2, 0.38, 0.03, b, 0, 0.36, -0.155); h.s(0.15, g, 0, 0.83, 0.02, 1, 1.05, 1.15); h.s(0.1, g, 0, 0.93, -0.12, 0.95, 0.6, 1.3); for (const x of [-1, 1]) { h.s(0.022, b, x * 0.095, 0.92, -0.12); h.s(0.013, n, x * 0.106, 0.92, -0.135); }
+      for (let i = 0; i < 7; i++) { const d = h.k(0.014, 0.036, b, -0.075 + i * 0.025, 0.862, -0.17 + Math.abs(i - 3) * 0.012); d.rotation.x = Math.PI; } const a = h.k(0.1, 0.26, g, 0, 0.52, 0.2); a.scale.x = 0.22; a.rotation.x = 0.55; const c = h.k(0.09, 0.2, g, 0, 1.02, 0.06); c.scale.x = 0.2; c.rotation.x = 0.35; return { chapeau: true, visage: true }; },
+    ninja(h) { h.ep(h.m("#15161A", 0.8)); h.c(0.178, 0.204, 0.36, h.m("#15161A", 0.8), 0, 0.4, 0, 0.75); const n = h.m("#15161A", 0.8), r = h.m("#C8102E"), f = h.m("#C9CED3", 0.2, 0.5); h.s(0.12, n, 0, 0.785, 0.004); h.b(0.15, 0.042, 0.05, h.m("#C99674", 0.65), 0, 0.785, -0.093); for (const x of [-0.035, 0.035]) h.b(0.024, 0.012, 0.01, n, x, 0.787, -0.12); h.t(0.119, 0.015, r, 0, 0.83, 0, 1, 1); for (const x of [-1, 1]) { const q = h.b(0.03, 0.2, 0.01, r, x * 0.03, 0.75, 0.14); q.rotation.z = x * 0.2; q.rotation.x = -0.3; }
+      for (const x of [-1, 1]) { const m = h.c(0.016, 0.016, 0.2, r, x * 0.17, 0.72, 0.15); m.rotation.z = -x * 0.6; const l = h.b(0.03, 0.55, 0.014, f, x * -0.03, 0.4, 0.17); l.rotation.z = -x * 0.6; h.b(0.36 * 0.98, 0.05, 0.25, r, 0, 0.23, 0); } return { chapeau: true, visage: true }; },
+    homard(h) { h.ep(h.m("#C8321E", 0.35), 1.1); const r = h.m("#C8321E", 0.35), n = h.m("#0E1013", 0.2); for (let i = 0; i < 5; i++) h.t(0.165 + i * 0.008, 0.036, r, 0, 0.21 + i * 0.075, 0, 1, 0.76); h.s(0.135, r, 0, 0.83, 0.012, 1, 1.1, 1.05); for (const x of [-1, 1]) { h.c(0.008, 0.011, 0.09, r, x * 0.05, 0.99, -0.05); h.s(0.025, n, x * 0.05, 1.04, -0.05); const a = h.c(0.003, 0.008, 0.38, r, x * 0.1, 1.06, -0.16); a.rotation.set(-0.7, 0, -x * 0.35);
+      h.s(0.075, r, x * 0.31, 0.6, -0.04, 0.8, 1.2, 0.55); const p = h.k(0.05, 0.17, r, x * 0.33, 0.73, -0.04); p.rotation.z = -x * 0.25; const q = h.k(0.032, 0.13, r, x * 0.26, 0.71, -0.04); q.rotation.z = x * 0.3; } for (let i = 0; i < 3; i++) h.b(0.17 - i * 0.03, 0.06, 0.05, r, 0, 0.1 - i * 0.06, 0.15 + i * 0.04); return { chapeau: true }; },
+    chevalier(h) { h.ep(h.m("#B4BCC3", 0.25, 0.5)); const f = h.m("#B4BCC3", 0.25, 0.5), or = h.m("#D9A93A", 0.3, 0.45), n = h.m("#0C0D0F"); h.c(0.178, 0.212, 0.36, f, 0, 0.4, 0, 0.8); h.s(0.17, f, 0, 0.42, -0.03, 1, 1, 0.8); h.b(0.025, 0.3, 0.012, or, 0, 0.42, -0.17); h.b(0.16, 0.025, 0.012, or, 0, 0.47, -0.17); for (const x of [-1, 1]) for (let i = 0; i < 3; i++) h.s(0.09 - i * 0.012, f, x * (0.21 + i * 0.018), 0.57 - i * 0.045, 0, 1, 0.6, 1);
+      h.s(0.128, f, 0, 0.82, 0, 1, 1.08, 1); h.c(0.129, 0.115, 0.13, f, 0, 0.75, 0); h.b(0.17, 0.016, 0.03, n, 0, 0.79, -0.116); for (let i = 0; i < 4; i++) h.b(0.011, 0.045, 0.02, n, -0.045 + i * 0.03, 0.73, -0.112); h.t(0.129, 0.009, or, 0, 0.83, 0, 1, 1); for (let i = 0; i < 6; i++) h.s(0.042 - i * 0.004, h.m("#C8102E", 0.9), 0, 0.98 + 0.025 * Math.sin(i * 0.8), -0.03 + i * 0.05, 0.7, 1.1, 1.2); return { chapeau: true, visage: true }; },
+    astronaute(h) { h.ep(h.m("#F2F3F5", 0.5), 1.1); const b = h.m("#F2F3F5", 0.5), g = h.m("#9AA2AA", 0.4, 0.3), or = h.m("#E0A92E", 0.08, 0.5); h.c(0.2, 0.225, 0.42, b, 0, 0.36, 0, 0.85); h.b(0.32, 0.42, 0.16, b, 0, 0.4, 0.23); h.b(0.26, 0.04, 0.17, g, 0, 0.5, 0.235); h.b(0.18, 0.11, 0.05, g, 0, 0.4, -0.185); [["#C8102E", -0.05], ["#1FA84F", 0], ["#1D58B0", 0.05]].forEach(([c, x]) => h.s(0.014, h.m(c), x, 0.415, -0.213)); h.t(0.12, 0.025, g, 0, 0.64, 0, 1, 1); h.s(0.175, b, 0, 0.8, 0.012); h.s(0.15, or, 0, 0.8, -0.05, 0.95, 0.8, 0.95); for (const x of [-1, 1]) { const q = h.c(0.03, 0.03, 0.03, g, x * 0.176, 0.8, 0.01); q.rotation.z = Math.PI / 2; h.b(0.08, 0.03, 0.12, h.m("#1D58B0"), x * 0.21, 0.6, 0); } return { chapeau: true, visage: true }; },
+    roi(h) { h.ep(h.m("#1D3F73")); h.c(0.178, 0.204, 0.36, h.m("#1D3F73"), 0, 0.4, 0, 0.75); h.b(0.33, 0.045, 0.25, h.m("#E2B64A", 0.22, 0.5), 0, 0.22, 0); const or = h.m("#E2B64A", 0.22, 0.5), r = h.m("#9E1B32", 0.8), bl = h.m("#F7F5EF", 1); h.c(0.108, 0.108, 0.05, or, 0, 0.87, 0); h.s(0.1, r, 0, 0.88, 0, 1, 0.7, 1); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; h.k(0.028, 0.085, or, Math.cos(a) * 0.1, 0.93, Math.sin(a) * 0.1); h.s(0.013, h.m(i % 2 ? "#2F7BF6" : "#C8102E", 0.1, 0.2), Math.cos(a) * 0.112, 0.872, Math.sin(a) * 0.112); }
+      const c = h.b(0.44, 0.62, 0.03, r, 0, 0.27, 0.17); c.rotation.x = -0.1; h.t(0.165, 0.045, bl, 0, 0.59, 0, 1.1, 0.8); h.b(0.46, 0.05, 0.05, bl, 0, -0.03, 0.2); h.barbe("#EDEAE2", 1.5); const m = h.c(0.05, 0.05, 0.016, or, 0, 0.45, -0.16); m.rotation.x = Math.PI / 2; return { chapeau: true }; }
+  };
+  const tenuesPretes = {};
+  function tenue(id) {
+    if (tenuesPretes[id]) return tenuesPretes[id]; if (!TENUES[id]) return null;
+    const G0 = {}, mats = {}, ajoute = (geo, m, x, y, z, sx, sy, sz) => { const g = geo.index ? geo.toNonIndexed() : geo, q = new T.Object3D(); q.position.set(x || 0, y || 0, z || 0); q.scale.set(sx || 1, sy || 1, sz || 1); (G0[m] = G0[m] || []).push([g, q]); return q; };
+    const h = {
+      m(c, r, me) { const k = c + "|" + (r == null ? 0.6 : r) + "|" + (me || 0); if (!mats[k]) mats[k] = new T.MeshStandardMaterial({ color: new T.Color(c).convertSRGBToLinear(), roughness: r == null ? 0.6 : r, metalness: me || 0 }); return k; },
+      b: (a, b, c, m, x, y, z) => ajoute(new T.BoxGeometry(a, b, c), m, x, y, z), s: (r, m, x, y, z, sx, sy, sz) => ajoute(new T.SphereGeometry(r, 14, 10), m, x, y, z, sx, sy, sz),
+      c: (r0, r1, l, m, x, y, z, sz) => ajoute(new T.CylinderGeometry(r1, r0, l, 18), m, x, y, z, 1, 1, sz), k: (r, l, m, x, y, z) => ajoute(new T.ConeGeometry(r, l, 10), m, x, y, z),
+      t: (R0, r, m, x, y, z, sx, sz) => { const g = new T.TorusGeometry(R0, r, 6, 24); g.rotateX(Math.PI / 2); return ajoute(g, m, x, y, z, sx, 1, sz); }, l: (p, m, x, y, z) => { const g = new T.LatheGeometry(p.slice().reverse().map(q => new T.Vector2(q[0], q[1])), 20); return ajoute(g, m, x, y, z); },
+      ep(m, k) { k = k || 1; const q = h.c(0.073 * k, 0.073 * k, 0.388, m, 0, 0.56, 0); q.rotation.z = Math.PI / 2; for (const x of [-1, 1]) h.s(0.08 * k, m, x * 0.19, 0.555, 0); },
+      barbe(c, k) { const m = h.m(c, 1); k = k || 1; h.s(0.075, m, 0, 0.71 - 0.02 * (k - 1), -0.055, 1, 0.8 * k, 0.75); for (const x of [-1, 1]) h.s(0.04, m, x * 0.07, 0.745, -0.045, 0.7, 1.2, 0.9); h.moust(c); },
+      moust(c) { const m = h.m(c, 1); for (const x of [-1, 1]) { const q = h.s(0.03, m, x * 0.026, 0.735, -0.105, 1.15, 0.42, 0.5); q.rotation.z = -x * 0.2; } }
+    };
+    const inf = TENUES[id](h) || {}, g = new T.Group();
+    // deux maillages au plus (mat et brillant), couleurs portées par les sommets : un AC75 a 8 marins habillés
+    const lots = {};
+    for (const m of Object.keys(G0)) {
+      const M = mats[m], L = lots[M.roughness < 0.42 ? "brillant" : "mat"] = lots[M.roughness < 0.42 ? "brillant" : "mat"] || { P: [], N: [], C: [], r: 0, me: 0 }, v = new T.Vector3(), nm = new T.Matrix3();
+      for (const [geo, q] of G0[m]) {
+        q.updateMatrix(); nm.getNormalMatrix(q.matrix); const p = geo.attributes.position, n = geo.attributes.normal;
+        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(q.matrix); L.P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); L.N.push(v.x, v.y, v.z); L.C.push(M.color.r, M.color.g, M.color.b); }
+        L.r += M.roughness * p.count; L.me += M.metalness * p.count; geo.dispose();
+      }
+      M.dispose();
+    }
+    for (const L of Object.values(lots)) {
+      const f = new T.BufferGeometry(), n = L.P.length / 3; f.setAttribute("position", new T.Float32BufferAttribute(L.P, 3)); f.setAttribute("normal", new T.Float32BufferAttribute(L.N, 3)); f.setAttribute("color", new T.Float32BufferAttribute(L.C, 3));
+      const o = new T.Mesh(f, new T.MeshStandardMaterial({ vertexColors: true, roughness: L.r / n, metalness: L.me / n, side: T.DoubleSide })); o.castShadow = true; g.add(o);
+    }
+    return (tenuesPretes[id] = { g, chapeau: !!inf.chapeau, visage: !!inf.visage });
+  }
+  // Portrait d'un marin debout avec ses skins (boîtes, collection) : image faite une fois, gardée en mémoire
+  const portraits = {}; let rdP = null, tFinP = 0;
+  R.portrait = function (ids, gilet, taille) {
+    const cle = [ids, gilet, taille].join("|"); if (portraits[cle]) return portraits[cle];
+    if (!rdP) { const cv = document.createElement("canvas"); rdP = new T.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, preserveDrawingBuffer: true }); rdP.outputEncoding = T.sRGBEncoding; }
+    rdP.setSize(taille, taille, false);
+    const sc = new T.Scene(), g = new T.Group(), B = {}; sc.add(g); sc.add(new T.HemisphereLight(0xffffff, 0x6a7280, 0.95)); const l = new T.DirectionalLight(0xfff2e0, 1.1); l.position.set(-2, 3, -3); sc.add(l); const l2 = new T.DirectionalLight(0x9fc6ff, 0.6); l2.position.set(3, 1.5, 2); sc.add(l2);
+    riderFoil(B, g, { gilet }); const M = B.M, V = (x, y, z) => new T.Vector3(x, y, z); M.torse.position.set(0, 0.9, 0); M.bouts.forEach(b => { b.visible = false; });
+    for (const i of [0, 1]) { const s = i ? 1 : -1, ha = V(s * 0.09, 0.88, 0), ge = V(s * 0.13, 0.48, -0.04), pi = V(s * 0.15, 0.07, 0.01), ep = V(s * 0.19, 1.45, 0), co = V(s * 0.36, 1.2, 0.05), ma = V(s * 0.22, 1.0, -0.13);
+      lien(M.cuisse[i], ha, ge); lien(M.tibia[i], ge, pi); M.genou[i].position.copy(ge); M.pied[i].position.set(pi.x, 0.04, -0.06); lien(M.bras[i], ep, co); lien(M.avbr[i], co, ma); M.main[i].position.copy(ma); }
+    appliquerSkin(B, ids); g.rotation.y = 0.45;
+    const cam = new T.PerspectiveCamera(26, 1, 0.1, 20); cam.position.set(0, 1.35, -4.75); cam.lookAt(0, 1.0, 0); rdP.render(sc, cam);
+    portraits[cle] = rdP.domElement.toDataURL("image/png"); g.traverse(q => { if (q.isMesh && !(q.parent && q.parent === M.torse.userData.tenue)) q.geometry.dispose(); });
+    clearTimeout(tFinP); tFinP = setTimeout(() => { if (rdP) { rdP.dispose(); if (rdP.forceContextLoss) rdP.forceContextLoss(); rdP = null; } }, 4000);   // on rend le contexte WebGL au téléphone
+    return portraits[cle];
+  };
   R.appliquerSkin = appliquerSkin;
   // club-house (js/clubhouse.js) : un bateau du joueur posé dans une autre scène
   R.modeleVitrine = (scene, o) => construireModele(scene, o);

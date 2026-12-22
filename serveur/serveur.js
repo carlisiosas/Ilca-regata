@@ -782,7 +782,7 @@ wss.on("connection", ws => {
       m.nation = String(msg.nation || "FRA").replace(/[^A-Z]/g, "").slice(0, 3) || "FRA";
       m.gilet = typeof msg.gilet === "string" ? msg.gilet.slice(0, 9) : "#2E6BD6";
       m.club = typeof msg.club === "string" ? nomClub(msg.club) : "";
-      m.skin = typeof msg.skin === "string" ? msg.skin.replace(/[^a-z0-9,-]/g, "").slice(0, 120) : "";   // skins des boîtes (data/skins.js)
+      m.skin = typeof msg.skin === "string" ? msg.skin.replace(/[^a-z0-9,-]/g, "").slice(0, 170) : "";   // skins des boîtes (data/skins.js)
       m.zod = zodPropre(msg.zod);   // garage du zod (v1.64) : moteurs, couleurs, accessoires, nom
       envoyer(m, { t: "bienvenue", id: m.id, jeton: m.jeton });
       if (m.salon) { diffuser(m.salon, infoSalon(m.salon)); if (m.salon.partie) envoyerDepart(m.salon, m); }

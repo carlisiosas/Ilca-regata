@@ -1341,7 +1341,7 @@
   function finMulti(m) {
     const j = J; if (j.fini) return; j.fini = true; j.accel = 1;
     if (m.zod) {   // course de zod : résultats à part (pas de voiliers), une boîte pour chaque course
-      j.zodRes = m.lignes; j.zodTotal = m.total; gagnerBoite(); ILCA.son.corne(1);
+      j.zodRes = m.lignes; j.zodTotal = m.total; { const N = ILCA.reseau, l = m.lignes.find(x => x.id === (N && N.id)); gagnerCles(j, l && l.pts.place, m.lignes.length, !l || l.arriveeT == null); } ILCA.son.corne(1);
       setTimeout(() => { if (J === j) ILCA.ui.resultats(j); }, 2500); return;
     }
     const C = j.C, pts = {};
@@ -1358,7 +1358,7 @@
     { const N = ILCA.reseau; j.eloMoi = m.elo && N && m.elo[N.id] || null;   // Elo (serveur) et copains croisés
       const Pa = ILCA.partie; if (m.flotte && Pa && Pa.ajouterCopains) Pa.ajouterCopains(m.flotte.filter(f => !f.bot && f.pseudo).map(f => f.pseudo)); }
     const r = pts.moi || {};
-    if (!j.jury && !j.spectateur) gagnerBoite();
+    if (!j.jury && !j.spectateur) gagnerCles(j, r.place, C.flotte.length, ["DNF", "DNS", "DNC"].includes(j.moi.P && j.moi.P.statut));
     if (!j.jury && !j.spectateur && C.flotte.length >= 3) ST.ajouterTrophee(r.place, { lieu: j.cfg.lieu, mode: "multi" });
     if (!j.jury && !j.spectateur) ST.ajouterHisto({ d: Date.now(), mode: "multi", lieu: j.cfg.lieu, place: r.place, code: r.code, n: C.flotte.length, t: j.moi.P && j.moi.P.arriveeT });
     // régate en plusieurs manches : classement général envoyé par le serveur
@@ -1372,7 +1372,12 @@
     }
     podiumPuis(j);
   }
-  function gagnerBoite() { const K = ST.skins; K.boites = (K.boites || 0) + 1; ST.sauverSkins(); }
+  // clés des boîtes (data/skins.js cles) : manche finie, abandon, podium ; le total de la manche est montré dans les résultats
+  function gagnerCles(j, place, n, abandon) {
+    const G = ILCA.skins.cles, K = ST.skins; let c = abandon ? G.abandon : G.finie;
+    if (!abandon && n >= 3 && place) c += place === 1 ? G.victoire : place <= 3 ? G.podium : 0;
+    K.cles = (K.cles || 0) + c; j.cles = (j.cles || 0) + c; ST.sauverSkins(); return c;
+  }
   function finDeCourse() {
     const j = J; if (j.fini) return; j.fini = true; j.accel = 1;
     const C = j.C;
@@ -1380,8 +1385,8 @@
     majJury();
     const pts = ILCA.course.points(C);
     j.resultat = pts;
-    if (!j.mode.startsWith("entr")) gagnerBoite();   // une boîte de skin à chaque manche
     const P = j.moi.P, r = pts.moi;
+    if (!j.mode.startsWith("entr")) gagnerCles(j, r.place, C.flotte.length, ["DNF", "DNS", "DNC"].includes(P.statut));
     if (j.mode === "chrono" && P.statut === "arrive" && !P.dsq) {
       const rec = ST.record(j.cle);
       j.nouveauRecord = !rec || P.arriveeT < rec.t; j.ancienRecord = rec ? rec.t : null;
@@ -2290,6 +2295,11 @@
     abandonner() { if (J && J.moi.P && J.moi.P.statut === "course") { J.moi.P.statut = "DNF"; if (J.flotte.length > 1) J.accel = ILCA.physique.accelSpectateur || 3; else finDeCourse(); } },
     toast, bandeau, majSon, fmtT1, fmtT, fmtH, hex
   };
-  window.ILCA.jeu = { get course() { return J && J.C; }, get bateau() { return J && J.moi.s; }, get partie() { return J; }, avancer(n) { for (let i = 0; i < n && J; i++) pasMonde(DT); } };   // accès console (tests)
+  // partie quittée avant la fin : une clé quand même, si on a vraiment couru un moment
+  function clesAbandon() {
+    const j = J; if (!j || j.fini || j.cleAbandon || j.jury || j.spectateur || j.equipier || j.mode.startsWith("entr") || !j.C || !(j.C.t > ILCA.skins.cles.abandonMin)) return 0;
+    j.cleAbandon = true; return gagnerCles(j, null, 0, true);
+  }
+  window.ILCA.jeu = { clesAbandon, get course() { return J && J.C; }, get bateau() { return J && J.moi.s; }, get partie() { return J; }, avancer(n) { for (let i = 0; i < n && J; i++) pasMonde(DT); } };   // accès console (tests)
   requestAnimationFrame(frame);
 }

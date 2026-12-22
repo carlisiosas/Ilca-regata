@@ -45,7 +45,7 @@
     drapeau(code) { const n = NATIONS[code] || NATIONS.FRA; return { drapeau: n.c, drapeauHoriz: !!n.h }; },
     visuelJoueur() { const p = S.profil; return Object.assign({ numero: p.numero, nation: p.nation, gilet: p.gilet, skin: S.skinIds(), id: 0 }, S.drapeau(p.nation)); },
     // Skins gagnés dans les boîtes (data/skins.js) : gardés sur l'appareil. equip = { catégorie: id }
-    skins: Object.assign({ owned: [], equip: {}, boites: 0 }, lire("ilca-skins", {})),
+    skins: (s => { if (s.cles == null) { s.cles = 5 * (s.boites || 0) + 5; s.boites = 0; } return s; })(Object.assign({ owned: [], equip: {}, boites: 0 }, lire("ilca-skins", {}))),   // v1.75 : clés ; une ancienne boîte pas ouverte = 5 clés
     sauverSkins() { ecrire("ilca-skins", S.skins); },
     // garage du zod (v1.64) : voir data/semirigide.js ILCA.garageZod
     zod: lire("ilca-zod", null),

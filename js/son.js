@@ -75,7 +75,7 @@
     }
   };
   // corne du comité : n coups
-  // roulette des boîtes : un tic à chaque case qui passe, un ding à l'arrivée (plus aigu si c'est rare)
+  // petits signaux : tic (bref), ding (réussite, plus aigu si n monte)
   S.tic = function (k) {
     if (!S.actif || S.coupe || !S.ctx) return;
     const c = S.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();

@@ -62,16 +62,8 @@
     nuit:      { nom: "Nuit",             nomEn: "Night",     heure: 22.5 }   // course de nuit à la pleine lune (Charles 20/12)
   };
 
-  // Raretés des skins (boîtes) : c commun, r rare, e épique, l légendaire, d de série
+  // Raretés des skins : c commun, r rare, e épique, l légendaire, d de série
   ILCA.couleursRarete = { d: "#8E8E93", c: "#AEB4BA", r: "#2F7BF6", e: "#A350F0", l: "#F2A60C", s: "#FF375F" };   // s : saisonnier
-
-  // Club-house 3D (js/clubhouse.js) : pièce, étagères, coupes, plaque du club
-  ILCA.clubHouse = { fond: "#2A2420", mur: "#CFC3AE", lambris: "#5C3B22", plancher: "#7A5233", etagere: "#4A2F1B",
-    lumiereHaut: "#FFE9C7", lumiereBas: "#3A2A1E", spot: "#FFF2DC", or: "#D9A93A", argent: "#C9CED3", bronze: "#A8693A", plaque: "#1F3A2E", plaqueTexte: "#E6C36A",
-    // club-house sur l'eau (v1.60) : ciel, mer de la marina, rive, ponton, bâtiment
-    ciel: "#B9D7EA", brume: "#CFE2EE", cielHaut: "#DDEBFA", cielBas: "#4E6B5C", soleil: "#FFF1D9", merProfond: "#0E3B52", merCiel: "#9CC7E0",
-    collines: "#6F8F7A", rive: "#B9A98A", herbe: "#7D9A5E", ponton: "#9C7A55", flotteur: "#5D646B", bardage: "#F1EEE6", toit: "#3C434B",
-    vitre: "#2C4A5E", vitreLueur: "#1A2C38", pavillon: "#1F4FB8", etiquette: "rgba(15,20,26,.62)" };
 
   // ---------- Faune selon le spot (Charles : mouettes, dauphins, pêcheur) ----------
   // mouettes : nombre autour du bateau ; dauphins : "dauphin", "marsouin" (plus petit, roule à la surface) ou false ;

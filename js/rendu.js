@@ -3710,7 +3710,7 @@
     }
     return (tenuesPretes[id] = { g, chapeau: !!inf.chapeau, visage: !!inf.visage });
   }
-  // Portrait d'un marin debout avec ses skins (boîtes, collection) : image faite une fois, gardée en mémoire
+  // Portrait d'un marin debout avec sa tenue (Profil) : image faite une fois, gardée en mémoire
   const portraits = {}; let rdP = null, tFinP = 0;
   R.portrait = function (ids, gilet, taille) {
     const cle = [ids, gilet, taille].join("|"); if (portraits[cle]) return portraits[cle];
@@ -3740,9 +3740,6 @@
     return portraits[cle];
   };
   R.appliquerSkin = appliquerSkin;
-  // club-house (js/clubhouse.js) : un bateau du joueur posé dans une autre scène
-  R.modeleVitrine = (scene, o) => construireModele(scene, o);
-  R.poserVitrine = (B, s, t) => majBateau(B, s, t, 1 / 60, false);
   R.ajouterBateau = function (o) {
     const V = construireModele(R.scene, o || {});
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)

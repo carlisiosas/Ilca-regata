@@ -368,7 +368,6 @@
   D.addEventListener("fullscreenchange", majPlein); D.addEventListener("webkitfullscreenchange", majPlein); majPlein();
   // Quitter : la partie est libérée (scène, flotte, parcours) et l'accueil retrouve son bateau au calme
   async function quitter() {
-    const cA = ILCA.jeu && ILCA.jeu.clesAbandon ? ILCA.jeu.clesAbandon() : 0; if (cA) Pt.toast("+" + nCles(cA));   // partie abandonnée en route
     if (ILCA.reseau && (ILCA.reseau.salon || ILCA.reseau.voulu)) { ILCA.reseau.envoyer({ t: "quitter" }); ILCA.reseau.deconnecter(); }
     $("juryPanel").hidden = true;
     $("chargLieu").textContent = ""; $("chargVent").textContent = "";
@@ -385,135 +384,40 @@
     else if (!$("m_options").hidden) $("bOptionsOk").click();
   }
 
-  // ---------------- Boîtes de skins (data/skins.js) : une boîte par manche, gratuit ----------------
+  // ---------------- Tenue et couleurs (data/skins.js) : tout est libre (Charles 22/12 : plus de coffres) ----------------
   const SK = () => ILCA.skins, en = () => ST.profil.langue === "en";
-  const nomSkin = x => en() ? x.nomEn : x.nom, nomCat = c => SK().nomsCats[c][en() ? 1 : 0], nomRar = r => SK().nomsRar[r][en() ? 1 : 0];
+  const nomSkin = x => en() ? x.nomEn : x.nom, nomCat = c => SK().nomsCats[c][en() ? 1 : 0];
   const couleurSkin = x => typeof x.v === "string" ? x.v : x.v.c;
   const imageSkin = (el, x, t) => {   // tenue : portrait 3D du marin ; le reste : pastille de couleur
     const im = x.cat === "tenue" && ILCA.rendu.portrait ? ILCA.rendu.portrait(x.id, ST.profil.gilet, t) : null;
     el.style.background = im ? (t > 256 ? "center/contain" : "50% 4%/230%") + " no-repeat url(" + im + ")" : couleurSkin(x); el.classList.toggle("marin", !!im);
   };
-  // boîtes en vente aujourd'hui (celle de saison seulement pendant l'événement)
-  const boitesDispo = () => { const Sa = ILCA.saisonActive && ILCA.saisonActive(); return SK().boites.filter(b => !b.saison || Sa); };
-  const objets = (b, rar) => { const Sa = ILCA.saisonActive && ILCA.saisonActive(); return SK().liste.filter(s => s.rar === rar && (rar !== "s" || (Sa && s.saison === Sa.id)) && (!b.cats || b.cats.includes(s.cat))); };
-  const tirerRar = b => { let u = Math.random() * 100; for (const k of ["s", "l", "e", "r", "c"]) { const p = b.tirage[k] || 0; if (u < p) return k; u -= p; } return "r"; };
-  // la rareté suit exactement les pourcentages affichés ; dans cette rareté, plutôt un objet pas encore gagné
-  function tirerSkin(b) {
-    const K = SK(), owned = new Set(ST.skins.owned), L = objets(b, tirerRar(b)), neufs = L.filter(s => !owned.has(s.id)), P = neufs.length && Math.random() < K.neufDabord ? neufs : L;
-    const x = P[Math.floor(Math.random() * P.length)], nouveau = !owned.has(x.id), rendu = nouveau ? 0 : K.cles.doublon[x.rar] || 1;
-    if (nouveau) ST.skins.owned.push(x.id);
-    ST.skins.cles = Math.max(0, ST.skins.cles - b.prix) + rendu; ST.sauverSkins();
-    return { x, nouveau, rendu };
-  }
   function equiperSkin(x) {
     if (x.cat === "gilet") { ST.profil.gilet = x.v; ST.sauver(); }
     else { ST.skins.equip[x.cat] = x.rar === "d" ? null : x.id; ST.sauverSkins(); }
     ILCA.rendu.setProfil(ST.visuelJoueur());
-    if (ILCA.clubHouse$) ILCA.clubHouse$.envoyerVitrine();   // le club voit tout de suite le nouveau skin
   }
   Pt.equiperSkin = equiperSkin;
-  const CLE = '<svg class="i cle" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="4.5"/><path d="M11.3 11.3L20 20M16 16l2.5-2.5M18.5 18.5l2-2"/></svg>';
-  const nomL = L => L[en() ? 1 : 0], nCles = n => n + " " + (en() ? (n > 1 ? "keys" : "key") : (n > 1 ? "clés" : "clé"));
-  let bxCour = null, bxEnCours = false;
-  // vitrine des boîtes : prix en clés et chances de chaque rareté
-  function ouvrirBoite() {
-    const K = SK(), G = K.cles, CR = ILCA.couleursRarete || {}; bxCour = null;
-    $("m_boite").hidden = false; $("boiteScene").hidden = true; $("boiteRow").hidden = true; $("boiteShop").hidden = false; $("bBoiteQuitter").hidden = false;
-    $("boiteTitre").textContent = T("Boîtes"); $("boiteCles").innerHTML = CLE + "<b>" + (ST.skins.cles || 0) + "</b>";
-    $("boiteAide").textContent = en() ? `Finish a race: ${G.finie} keys. Win: +${G.victoire}. Podium: +${G.podium}. Quit midway: ${G.abandon}. Keys are only earned by sailing, nothing is for sale.`
-      : `Manche finie : ${G.finie} clés. Victoire : +${G.victoire}. Podium : +${G.podium}. Abandon en route : ${G.abandon}. Les clés se gagnent en naviguant, rien ne s'achète.`;
-    const el = $("boiteListe"); el.innerHTML = "";
-    for (const b of boitesDispo()) {
-      const c = document.createElement("div"); c.className = "bxC"; const ok = (ST.skins.cles || 0) >= b.prix;
-      c.innerHTML = `<div class="caisse bx-${b.id}" style="--b1:${b.coul[0]};--b2:${b.coul[1]};--b3:${b.coul[2]}"><i></i><b></b><u></u></div><strong></strong><small></small><div class="chances"></div><button></button>`;
-      c.querySelector("strong").textContent = nomL(b.nom);
-      const n = ["c", "r", "e", "l", "s"].reduce((a, r) => a + (b.tirage[r] ? objets(b, r).length : 0), 0);
-      c.querySelector("small").textContent = b.sous ? nomL(b.sous) : n + (en() ? " possible items" : " objets possibles");
-      for (const r of ["c", "r", "e", "l", "s"]) if (b.tirage[r]) { const l = document.createElement("div"); l.style.setProperty("--rar", CR[r]); l.innerHTML = "<span></span><em></em>"; l.firstChild.textContent = nomRar(r); l.lastChild.textContent = b.tirage[r] + " %"; c.querySelector(".chances").appendChild(l); }
-      const bt = c.querySelector("button"); bt.innerHTML = CLE + "<b>" + b.prix + "</b>"; bt.className = ok ? "go" : ""; bt.disabled = !ok;
-      bt.setAttribute("aria-label", T("Ouvrir") + " " + nomL(b.nom) + ", " + nCles(b.prix)); if (!ok) bt.title = (en() ? "Missing " : "Il manque ") + nCles(b.prix - (ST.skins.cles || 0));
-      bt.onclick = () => ouvrirCaisse(b); el.appendChild(c);
-    }
-  }
-  // roulette façon caisse (Charles 21/12, « un peu comme CSGO ») : l'objet est tiré d'abord, puis la bande défile et ralentit dessus
-  function caseRoulette(x, b) {
-    const CR = ILCA.couleursRarete || {};
-    const auHasard = () => { const L = objets(b, tirerRar(b)); return L[Math.floor(Math.random() * L.length)] || x; };
-    const N = 44, GAGNE = 36, bande = $("roulBande"); bande.innerHTML = "";
-    const items = []; for (let i = 0; i < N; i++) items.push(i === GAGNE ? x : auHasard());
-    items.forEach((q, i) => { const d = document.createElement("div"); d.className = "rc"; d.style.setProperty("--rar", CR[q.rar] || "#888");
-      const p = document.createElement("span"); imageSkin(p, q, 256); d.appendChild(p); const n = document.createElement("div"); n.textContent = nomSkin(q); d.appendChild(n); bande.appendChild(d); });
-    const pas = 94, larg = $("boiteScene").clientWidth || 380, x0 = larg / 2 - 43 - pas * 2;
-    const xT = larg / 2 - (GAGNE * pas + 43) + (Math.random() - 0.5) * 60, dur = 5200, t0 = performance.now();
-    let derniere = -1;
-    bande.style.transform = "translate(" + x0 + "px,-50%)"; $("roul").hidden = false;
-    return new Promise(fin => {
-      const pasA = now => {
-        const u = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - u, 4), xx = x0 + (xT - x0) * e;
-        bande.style.transform = "translate(" + xx.toFixed(1) + "px,-50%)";
-        const c = Math.floor((larg / 2 - xx) / pas); if (c !== derniere) { derniere = c; if (ILCA.son && ILCA.son.tic) ILCA.son.tic(); if (navigator.vibrate && u > 0.6) try { navigator.vibrate(6); } catch (e2) {} }
-        if (u < 1) requestAnimationFrame(pasA);
-        else { bande.children[GAGNE].classList.add("gagne"); if (ILCA.son && ILCA.son.ding) ILCA.son.ding({ c: 0, r: 1, e: 2, l: 2, s: 2 }[x.rar] || 0); setTimeout(fin, 900); }
-      };
-      requestAnimationFrame(pasA);
-    });
-  }
-  function ouvrirCaisse(b) {
-    if (bxEnCours || !((ST.skins.cles || 0) >= b.prix)) return; bxEnCours = true; bxCour = b;
-    if (ILCA.son && ILCA.son.demarrer && !ILCA.son.actif) try { ILCA.son.demarrer(); } catch (e) {}
-    const bx = $("boite"); bx.className = "caisse bx-" + b.id; b.coul.forEach((c, i) => bx.style.setProperty("--b" + (i + 1), c)); bx.innerHTML = "<i></i><b></b><u></u>"; bx.hidden = false;
-    $("boiteShop").hidden = true; $("boiteScene").hidden = false; $("boiteRow").hidden = false; $("bBoiteQuitter").hidden = true; $("boiteObj").hidden = true; $("roul").hidden = true;
-    for (const i of ["bBoiteOuvrir", "bBoiteEquiper", "bBoiteFermer"]) $(i).hidden = true;
-    const { x, nouveau, rendu } = tirerSkin(b), CR = ILCA.couleursRarete || {};   // tiré et enregistré tout de suite : fermer le jeu pendant l'animation ne perd rien
-    $("boiteTitre").textContent = nomL(b.nom); $("boiteCles").innerHTML = CLE + "<b>" + (ST.skins.cles - rendu) + "</b>";
-    if (objets(b, "c").concat(objets(b, "r"), objets(b, "e"), objets(b, "l")).some(q => q.cat === "tenue")) for (const q of SK().liste) if (q.cat === "tenue" && b.tirage[q.rar]) { imageSkin(document.createElement("i"), q, 256); }   // portraits prêts avant que la bande défile
-    setTimeout(() => bx.classList.add("secoue"), 60);
-    setTimeout(() => { bx.classList.remove("secoue"); bx.classList.add("ouvre");
-      setTimeout(() => { bx.hidden = true; caseRoulette(x, b).then(() => {
-        $("roul").hidden = true; bxEnCours = false;
-        if (navigator.vibrate) try { navigator.vibrate(x.rar === "l" ? [60, 40, 120] : 40); } catch (e) {}
-        const o = $("boiteObj"); o.hidden = false; o.style.setProperty("--rar", CR[x.rar] || "#888"); o.classList.toggle("rare", x.rar !== "c");
-        imageSkin(o.querySelector(".pastille"), x, 512);
-        $("boiteCat").textContent = nomCat(x.cat); $("boiteNom").textContent = nomSkin(x); $("boiteRar").textContent = nomRar(x.rar);
-        $("boiteTxt").textContent = nouveau ? T("Nouveau dans ta collection") + " (" + ST.skins.owned.length + " / " + nbSkins() + ")" : T("Déjà dans ta collection") + " : +" + nCles(rendu);
-        $("boiteCles").innerHTML = CLE + "<b>" + ST.skins.cles + "</b>";
-        $("bBoiteEquiper").hidden = false; $("bBoiteEquiper").onclick = () => { equiperSkin(x); $("bBoiteEquiper").hidden = true; Pt.toast(T("Équipé") + " : " + nomSkin(x)); };
-        const re = $("bBoiteOuvrir"); re.hidden = !(ST.skins.cles >= b.prix); re.innerHTML = T("Encore une") + " " + CLE + b.prix; re.onclick = () => ouvrirCaisse(b);
-        $("bBoiteFermer").hidden = false; majBoutonBoite(); if (!$("m_profil").hidden) collection();
-      }); }, 350);
-    }, 620);
-  }
-  const nbSkins = () => SK().liste.filter(x => x.rar !== "d").length;
-  $("bBoiteFermer").onclick = ouvrirBoite;   // retour aux boîtes
-  $("bBoiteQuitter").onclick = () => { $("m_boite").hidden = true; majBoutonBoite(); };
-  function majBoutonBoite() {
-    const n = ST.skins.cles || 0, b = $("bResBoite"), dispo = SK() && boitesDispo().some(q => n >= q.prix);
-    if (b) { b.hidden = false; b.innerHTML = T("Boîtes") + " " + CLE + n; b.classList.toggle("boiteDispo", !!dispo); }
-    const ba = $("bAccBoites"); if (ba) ba.innerHTML = T("Boîtes") + " " + CLE + n;
-    const bp = $("bColBoite"); if (bp) bp.innerHTML = T("Ouvrir une boîte") + " " + CLE + n;
-  }
-  $("bResBoite").onclick = ouvrirBoite; $("bAccBoites").onclick = ouvrirBoite;
-  // collection dans le profil : pastilles par catégorie, celles qu'on a sont cliquables (équiper)
+  // choix dans le profil : une ligne de pastilles par catégorie ; les portraits des tenues arrivent un par un pour ne pas figer l'écran
+  let nCol = 0;
   function collection() {
     const K = SK(), el = $("collection"); if (!K || !el) return;
-    const owned = new Set(ST.skins.owned), CR = ILCA.couleursRarete || {};
-    $("colCompte").textContent = owned.size + " / " + nbSkins();
-    el.innerHTML = "";
-    const bp = document.createElement("button"); bp.id = "bColBoite"; bp.className = "go"; bp.onclick = ouvrirBoite; el.appendChild(bp);
+    const n = ++nCol, tard = []; el.innerHTML = "";
     for (const c of K.cats) {
       const d = document.createElement("div"); d.className = "cat"; d.innerHTML = "<span></span><div class='sw'></div>"; d.firstChild.textContent = nomCat(c);
       const eq = c === "gilet" ? null : (ST.skins.equip[c] || K.liste.find(x => x.cat === c && x.rar === "d").id);
       for (const x of K.liste.filter(x => x.cat === c)) {
-        const b = document.createElement("button"), a = x.rar === "d" || owned.has(x.id);
-        if (a) imageSkin(b, x, 256); else b.style.background = "var(--line)"; b.style.setProperty("--rar", a ? CR[x.rar] : "transparent");
-        b.title = a ? nomSkin(x) + " · " + nomRar(x.rar) : nomRar(x.rar); b.disabled = !a;
-        b.classList.toggle("on", c === "gilet" ? String(ST.profil.gilet).toLowerCase() === x.v.toLowerCase() : eq === x.id);
-        b.onclick = () => { equiperSkin(x); collection(); };
+        const b = document.createElement("button"); if (c === "tenue") { b.className = "marin"; tard.push([b, x]); } else imageSkin(b, x, 256);
+        b.title = nomSkin(x); b.setAttribute("aria-label", nomCat(c) + " : " + nomSkin(x));
+        const on = c === "gilet" ? String(ST.profil.gilet).toLowerCase() === x.v.toLowerCase() : eq === x.id;
+        b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+        b.onclick = () => { equiperSkin(x); for (const q of d.lastChild.children) { q.classList.toggle("on", q === b); q.setAttribute("aria-pressed", q === b); } if (c === "gilet") collection(); };
         d.lastChild.appendChild(b);
       }
       el.appendChild(d);
     }
-    majBoutonBoite();
+    const suite = () => { if (n !== nCol || !tard.length || $("m_profil").hidden) return; const [b, x] = tard.shift(); imageSkin(b, x, 256); setTimeout(suite, 30); };
+    setTimeout(suite, 80);   // le profil s'affiche d'abord
   }
 
   // ---------------- Classement Elo des copains (multi) ----------------
@@ -533,12 +437,6 @@
     const me = L.find(x => x.nom.toLowerCase() === moi);
     if (me) { for (const x of L) { const k = x.nom.toLowerCase(); if (k !== moi && x.elo > me.elo && avant[k] != null && avant[k] <= (avant[moi] != null ? avant[moi] : me.elo)) Pt.toast(x.nom + " " + T("est passé devant toi au classement") + " (" + x.elo + ")"); } }
     try { localStorage.setItem("ilca-copains-vu", JSON.stringify(Object.fromEntries(L.map(x => [x.nom.toLowerCase(), x.elo])))); } catch (e) {}
-    if (afficher && $("profClubs")) {
-      const C2 = r.clubs || [], mc = (ST.profil.club || "").toLowerCase(), ec = $("profClubs");
-      ec.innerHTML = C2.length ? "<table class='tl'><tr><th>#</th><th>" + T("Club") + "</th><th>Elo</th><th>" + T("Membres") + "</th><th>" + T("Victoires") + "</th></tr>" + C2.map((x, i) => `<tr class="${x.club.toLowerCase() === mc ? "moi" : ""}"><td>${i + 1}</td><td></td><td>${x.elo}</td><td>${x.membres}</td><td>${x.v}</td></tr>`).join("") + "</table>"
-        : "<p class='small'>" + T("Indique ton club dans le profil : il entre au classement après une course en multijoueur.") + "</p>";
-      ec.querySelectorAll("tr").forEach((tr, i) => { if (i) tr.children[1].textContent = C2[i - 1].club; });
-    }
     if (!afficher || !el) return;
     el.innerHTML = L.length ? "<table class='tl'><tr><th>#</th><th>" + T("Nom") + "</th><th>Elo</th><th>" + T("Courses") + "</th><th>" + T("Victoires") + "</th></tr>" + L.map((x, i) => `<tr class="${x.nom.toLowerCase() === moi ? "moi" : ""}"><td>${i + 1}</td><td></td><td>${x.elo}</td><td>${x.n}</td><td>${x.v}</td></tr>`).join("") + "</table>"
       : "<p class='small'>" + T("Fais une course en multijoueur pour entrer au classement.") + "</p>";
@@ -604,7 +502,6 @@
   // ---------------- Profil ----------------
   function profil() {
     const p = ST.profil;
-    $("f_club").value = p.club || "";
     $("f_nom").value = p.nom; $("f_numero").value = p.numero; $("f_serie").value = p.serie;
     const sel = $("f_nation"); sel.innerHTML = "";
     Object.keys(ST.NATIONS).forEach(k => { const o = document.createElement("option"); o.value = o.textContent = k; sel.appendChild(o); });
@@ -632,8 +529,7 @@
     p.nom = $("f_nom").value.trim().slice(0, 16) || "Moi"; if (p.nom !== "Moi") p.pseudoChoisi = true;
     p.numero = ($("f_numero").value.replace(/\D/g, "") || "206").slice(0, 6);
     p.nation = $("f_nation").value; p.serie = $("f_serie").value;
-    p.club = $("f_club").value.replace(/[<>]/g, "").trim().slice(0, 24);
-    ST.sauver(); ILCA.rendu.setProfil(ST.visuelJoueur()); syncCompte(); if (ILCA.clubHouse$) ILCA.clubHouse$.envoyerVitrine();
+    ST.sauver(); ILCA.rendu.setProfil(ST.visuelJoueur()); syncCompte();
     if (menuPrec === "m_pause") montrer("m_pause"); else accueil();
   };
 
@@ -748,10 +644,8 @@
     }
     if (j.juryTxt.length) h += `<h2>${T("Jury")}</h2>` + j.juryTxt.join("");
     else if (j.flotte.length > 1) h += `<p class="small">${T("Pas de réclamation.")}</p>`;
-    if (j.cles) h = `<p class="clesGagnees">${CLE}<b>+${nCles(j.cles)}</b></p>` + h;
     $("resCorps").innerHTML = h;
     if (j.mode === "chrono") recordsEnLigne(j);
-    majBoutonBoite();
     const champFini = j.mode === "champ" && ST.champ && ST.champ.manches.length >= ST.champ.nb;
     const Nr = ILCA.reseau, chef = j.multi && Nr.salon && Nr.salon.prive && Nr.salon.createur === Nr.id;
     $("bResSuite").textContent = T(j.mode === "champ" ? (champFini ? "Classement final" : "Classement et manche suivante") : j.multi && !chef ? "Retour au salon" : "Relancer");
@@ -947,6 +841,5 @@
     $("bJuryRien").onclick = () => { ILCA.reseau.envoyer({ t: "verdict", n: m.n, sanction: false }); prochainJury(); };
   }
 
-  if (SK()) majBoutonBoite();   // nombre de clés dès l'accueil
   ILCA.ui = { montrer, accueil, quitter, pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger, lancer };
 })();

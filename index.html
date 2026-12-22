@@ -240,14 +240,6 @@ body.replay #hud .jeu,body.replay #carte,body.replay #info{display:none!importan
 .card{background:var(--glass2);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:0 20px 60px var(--shadow),inset 0 0 0 .5px var(--line);
  border-radius:24px;padding:18px 22px 20px;width:min(100%,820px);max-height:100%;overflow:auto;touch-action:pan-y;user-select:text;-webkit-user-select:text;
  animation:monte .5s var(--spring)}
-/* club-house */
-#m_club{z-index:8}
-.clubC{width:min(100%,1100px);height:100%;display:flex;flex-direction:column}
-.clubFl{position:absolute;top:50%;margin-top:-24px;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--glass,rgba(255,255,255,.75));-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-#bClubPrec{left:10px}#bClubSuiv{right:10px}.clubFl:disabled{opacity:.3}
-#clubVue{position:relative;flex:1;min-height:180px;border-radius:16px;overflow:hidden}
-#clubCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-#clubTxt{position:absolute;left:12px;right:12px;bottom:8px;margin:0;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.7);font-size:14px}
 body.zodCourse #bRouge,body.zodCourse #bVert,body.zodCourse #bRemorque{display:none}
 /* Brand Gazeau : garage du zod */
 #m_garage{z-index:8}
@@ -289,8 +281,6 @@ body.zodCourse #bRouge,body.zodCourse #bVert,body.zodCourse #bRemorque{display:n
 .admT{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.admT th{text-align:left;color:var(--ink2);font-weight:500;padding:4px 6px 4px 0}.admT td{padding:6px 6px 6px 0;border-top:1px solid var(--fill);overflow-wrap:anywhere}
 .admG{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.admG div{background:var(--fill);border-radius:14px;padding:10px 12px}.admG b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.admG small{color:var(--ink2);font-size:12px}
 .admAlerte{margin:0;font-size:13px;color:var(--bad)}
-/* boîtes de skins */
-#m_boite{z-index:8}
 #m_clip{z-index:9}
 #reactions{left:calc(var(--m) + var(--sl));top:42%;display:flex;flex-direction:column;gap:6px;pointer-events:none;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;z-index:4}
 #reactions .r{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);color:var(--ink);font-size:13px;padding:5px 11px;border-radius:14px;box-shadow:0 4px 14px var(--shadow);opacity:0;transform:translateX(-14px);transition:opacity .3s,transform .3s;white-space:nowrap}
@@ -313,51 +303,11 @@ body.spectateur #rNext,body.spectateur #bl,body.spectateur #bQuick,body.spectate
 #clipMenu{position:absolute;top:calc(112px + var(--st));right:calc(var(--m) + var(--sr));display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:16px;background:var(--glass, rgba(255,255,255,.8));-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);z-index:6;width:200px}
 #clipMenu .go{display:flex;align-items:center;justify-content:center;gap:6px}
 #bClip15{font-size:13px;padding:0 8px}
-.boiteC{width:min(100%,820px);text-align:center}
-/* roulette façon caisse (Charles 21/12 : « un peu comme CSGO ») : la bande défile puis ralentit sur l'objet tiré */
-#roul{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
-#roulBande{position:absolute;left:0;top:50%;display:flex;gap:8px;will-change:transform}
-.rc{width:86px;height:104px;flex:none;border-radius:12px;background:var(--glass2,rgba(127,127,127,.12));box-shadow:inset 0 0 0 1px var(--line);border-bottom:5px solid var(--rar,#888);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:10px;line-height:1.1;padding:4px;box-sizing:border-box;overflow:hidden}
-.rc span{width:44px;height:44px;border-radius:50%;flex:none;box-shadow:0 0 0 2px var(--rar,#888)}
-.rc.gagne{box-shadow:inset 0 0 0 2px var(--rar,#888),0 0 24px var(--rar,#888)}
-#roulRepere{position:absolute;left:50%;top:10px;bottom:10px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-#boiteScene{height:236px;z-index:0;display:flex;align-items:center;justify-content:center;position:relative}
-#boiteScene[hidden],#boiteRow[hidden],#boiteShop[hidden]{display:none}
-#boiteTitre{text-align:left}#boiteCles{display:inline-flex;align-items:center;gap:6px;font-size:17px;font-variant-numeric:tabular-nums;margin-right:4px}.cle{width:18px;height:18px;vertical-align:-3px}
-#boiteListe{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px}
-.bxC{background:var(--fill);border-radius:18px;padding:16px 11px 10px;display:flex;flex-direction:column;align-items:center;gap:2px}
-.bxC strong{font-size:14.5px;margin-top:8px;line-height:1.2}.bxC small{font-size:11.5px;color:var(--ink2);line-height:1.25;min-height:15px}
-.bxC .chances{width:100%;margin:5px 0 8px;font-size:12px;font-variant-numeric:tabular-nums;flex:1}
-.chances div{display:flex;justify-content:space-between;padding:1px 0}.chances span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--rar);margin-right:6px}.chances em{font-style:normal;font-weight:600}
-.bxC button{width:100%;min-height:36px;height:36px;font-size:15px;gap:6px;font-variant-numeric:tabular-nums}.bxC button:disabled{opacity:.45}
-#boiteAide{margin:10px 0 0}
-/* caisses : corps, sangle, couvercle, serrure ; une matière par type */
-.caisse{width:98px;height:68px;border-radius:12px;background:linear-gradient(160deg,var(--b1),var(--b2));position:relative;box-shadow:0 12px 26px var(--shadow),inset 0 0 0 1px rgba(255,255,255,.16)}
-.caisse i{position:absolute;left:50%;top:0;bottom:0;width:14px;margin-left:-7px;background:var(--b3);opacity:.92}
-.caisse b{position:absolute;left:-5px;right:-5px;top:-9px;height:26px;border-radius:9px;background:linear-gradient(170deg,var(--b1),var(--b2));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 3px 6px rgba(0,0,0,.28)}
-.caisse u{position:absolute;left:50%;top:12px;width:20px;height:22px;margin-left:-10px;border-radius:5px;background:var(--b3);box-shadow:0 2px 5px rgba(0,0,0,.35)}.caisse u::after{content:"";position:absolute;left:8px;top:6px;width:4px;height:9px;border-radius:2px;background:rgba(0,0,0,.6)}
-.bx-port{background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 2px,transparent 2px 19px),linear-gradient(160deg,var(--b1),var(--b2))}.bx-port i{width:100%;left:0;margin:0;top:auto;bottom:10px;height:6px;opacity:.7}
-.bx-vestiaire{border-radius:8px;background:repeating-linear-gradient(90deg,transparent 0 24px,rgba(0,0,0,.35) 24px 26px),linear-gradient(160deg,var(--b1),var(--b2))}.bx-vestiaire i{width:34px;margin-left:-17px;top:28px;bottom:14px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.55) 0 3px,transparent 3px 9px)}.bx-vestiaire u{left:auto;right:8px;margin:0;top:28px;width:12px}.bx-vestiaire u::after{left:4px}
-.bx-carbone{background:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 4px,transparent 4px 8px),repeating-linear-gradient(-45deg,rgba(0,0,0,.3) 0 4px,transparent 4px 8px),linear-gradient(160deg,var(--b1),var(--b2))}.bx-carbone i{width:5px;margin-left:-2.5px;box-shadow:-38px 0 0 var(--b3),38px 0 0 var(--b3)}
-.bx-coupe{border-radius:14px 14px 10px 10px;box-shadow:0 0 34px rgba(226,182,74,.55),inset 0 0 0 1px rgba(255,255,255,.5)}.bx-coupe b{height:34px;top:-17px;border-radius:26px 26px 6px 6px}.bx-coupe i{opacity:.55;box-shadow:-34px 0 0 var(--b3),34px 0 0 var(--b3);width:7px;margin-left:-3.5px}
-.bx-saison i{box-shadow:none;width:16px}.bx-saison u{top:-24px;width:34px;height:18px;margin-left:-17px;border-radius:50% 50% 8px 8px}.bx-saison u::after{display:none}
-#boite{transform-origin:50% 100%}
-.rc span.marin,.pal .marin,#collection .marin{border-radius:10px}.rc span.marin{width:64px;height:66px;box-shadow:none}
-#boiteObj .pastille.marin{width:150px;height:150px;border-radius:0;box-shadow:none;filter:drop-shadow(0 0 16px var(--rar))}
-#boiteObj.rare::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle at 50% 42%,var(--rar),transparent 62%);opacity:.28}
-.clesGagnees{display:flex;align-items:center;gap:8px;font-size:17px;margin:0 0 8px}
-#boite.secoue{animation:secoue .5s ease-in-out}
-#boite.ouvre b{transition:transform .5s var(--spring),opacity .5s;transform:translateY(-60px) rotate(-18deg);opacity:0}
-#boite.ouvre{transition:opacity .4s .25s;opacity:0}
-@keyframes secoue{0%,100%{transform:none}15%{transform:rotate(-7deg)}30%{transform:rotate(7deg)}45%{transform:rotate(-9deg) scale(1.04)}60%{transform:rotate(9deg) scale(1.06)}75%{transform:rotate(-5deg) scale(1.08)}}
-#boiteObj{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;animation:monte .5s var(--spring)}
-#boiteObj .pastille{width:74px;height:74px;border-radius:50%;box-shadow:0 0 0 4px var(--rar,#888),0 0 34px var(--rar,#888);margin-bottom:8px}
-#boiteObj strong{font-size:20px}#boiteObj em{font-style:normal;font-weight:600;color:var(--rar,#888);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
 #collection .cat{display:grid;grid-template-columns:6.2em 1fr;gap:6px;align-items:center;margin:4px 0;font-size:13px}
-#collection .sw{display:flex;flex-wrap:wrap;gap:5px}
-#collection .sw button{width:24px;height:24px;min-height:24px;padding:0;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line),0 0 0 2px var(--rar,transparent)}
-#collection .sw button.on{outline:2px solid var(--accent);outline-offset:2px}
-#collection .sw button:disabled{opacity:.18}
+#collection .sw{display:flex;flex-wrap:wrap;gap:9px;padding:4px}
+#collection .sw button{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line),0 0 0 2px var(--rar,transparent)}
+#collection .sw button.on{outline:3px solid var(--acc);outline-offset:2px}
+#collection .sw .marin{transition:none;width:46px;height:52px;min-height:52px;border-radius:12px;background-color:var(--fill)}
 @keyframes monte{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
 .card h1{font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:0 0 10px;display:flex;align-items:center;gap:10px}
 .card h1 .sp{flex:1}
@@ -726,7 +676,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.77</small></h1>
+      <h1>Régate ILCA<small>v1.78</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -737,8 +687,6 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <button class="sec" id="bModes" data-t="Multijoueur">Multijoueur</button>
       <button class="sec" id="bEquipe" data-t="Équipe technique">Équipe technique</button>
       <i class="saut"></i>
-      <button class="sec pt" id="bAccBoites">Boîtes</button>
-      <button class="sec pt" id="bAccClub" data-t="Club-house">Club-house</button>
       <button class="sec pt" id="bAccGarage">Brand Gazeau</button>
       <button class="sec pt" id="bAccIdees" data-t="Idées">Idées</button>
       <button class="sec pt" id="bReglages" data-t="Réglages">Réglages</button>
@@ -821,7 +769,6 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <label class="f"><span data-t="Nom">Nom</span> <input type="text" id="f_nom" maxlength="16"><span></span></label>
       <label class="f"><span data-t="Numéro de voile">Numéro de voile</span> <input type="text" id="f_numero" maxlength="6" inputmode="numeric"><span></span></label>
       <label class="f"><span data-t="Nation">Nation</span> <select id="f_nation"></select><span></span></label>
-      <label class="f"><span data-t="Club">Club</span> <input type="text" id="f_club" maxlength="24" autocomplete="off"><span></span></label>
       <label class="f"><span data-t="Série préférée">Série préférée</span> <select id="f_serie"><option>ILCA 4</option><option>ILCA 6</option><option>ILCA 7</option><option>iQFoil</option><option>Formula Kite</option><option>470</option><option>Nacra 17</option><option>J70</option><option>J80</option><option>AC40</option><option>AC75</option><option>F50</option></select><span></span></label>
       <div style="display:grid;grid-template-columns:8.5em 1fr;gap:8px;align-items:center;margin:5px 0;font-size:13.5px"><span data-t="Gilet">Gilet</span><div class="pal" id="f_gilet"></div></div>
     </div>
@@ -830,13 +777,10 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <button id="bProfAdmin" data-t="Administration">Administration</button>
       <p class="small" id="profCompte"></p>
       <p class="small" data-t="Les fantômes et les championnats sont gardés sur cet appareil. L'Elo et les records du contre-la-montre sont en ligne.">Les fantômes et les championnats sont gardés sur cet appareil. L'Elo et les records du contre-la-montre sont en ligne.</p>
-      <h2><span data-t="Collection">Collection</span> <small id="colCompte"></small></h2>
+      <h2 data-t="Tenue et couleurs">Tenue et couleurs</h2>
       <div id="collection"></div>
-      <button id="bClubHouse" data-t="Club-house">Club-house</button>
       <h2 data-t="Classement des copains">Classement des copains</h2>
       <div id="profClassement"></div>
-      <h2 data-t="Classement des clubs">Classement des clubs</h2>
-      <div id="profClubs"></div>
       <h2 data-t="Dernières courses">Dernières courses</h2>
       <div id="histo"></div>
     </div>
@@ -908,13 +852,6 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
 </div></div>
 
-<div class="ov" id="m_boite" hidden><div class="card boiteC">
-  <h1><span id="boiteTitre">Boîtes</span><span class="sp"></span><span id="boiteCles"></span><button class="go" id="bBoiteQuitter" data-t="Fermer">Fermer</button></h1>
-  <div id="boiteShop"><div id="boiteListe"></div><p class="small" id="boiteAide"></p></div>
-  <div id="boiteScene" hidden><div id="boite"><i></i><b></b></div><div id="roul" hidden><div id="roulBande"></div><i id="roulRepere"></i></div><div id="boiteObj" hidden><span class="pastille"></span><small id="boiteCat"></small><strong id="boiteNom"></strong><em id="boiteRar"></em><p class="small" id="boiteTxt"></p></div></div>
-  <div class="row" id="boiteRow" hidden><button class="go" id="bBoiteOuvrir">Encore une</button><button id="bBoiteEquiper" data-t="Équiper" hidden>Équiper</button><button id="bBoiteFermer" data-t="Autres boîtes">Autres boîtes</button></div>
-</div></div>
-
 <div class="ov" id="m_clip" hidden><div class="card clipC">
   <h1><span data-t="Clip">Clip</span><span class="sp"></span><button id="bClipFermer" data-t="Fermer">Fermer</button></h1>
   <div id="clipChoix">
@@ -931,13 +868,6 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
 </div></div>
 <div id="clipEnr" hidden><div id="clipApercu"></div><p id="clipEnrT"></p><button id="bClipAnnuler" data-t="Annuler">Annuler</button></div>
-
-<div class="ov" id="m_club" hidden><div class="card clubC">
-  <h1><span id="clubTitre">Club-house</span><span class="sp"></span><button class="go" id="bClubFermer" data-t="Fermer">Fermer</button></h1>
-  <div id="clubVue"><canvas id="clubCanvas"></canvas><p class="small" id="clubTxt"></p>
-    <button class="clubFl" id="bClubPrec" aria-label="Précédent"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <button class="clubFl" id="bClubSuiv" aria-label="Suivant"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
-</div></div>
 
 <div class="ov" id="m_idees" hidden><div class="card">
   <h1><span id="ideesTitre">Idées des joueurs</span><span class="sp"></span><button class="go" id="bIdeesFermer">Fermer</button></h1>
@@ -972,7 +902,6 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <div id="resCorps"></div>
   <div class="row">
     <button class="go" id="bResSuite" data-t="Relancer">Relancer</button>
-    <button id="bResBoite" hidden></button>
     <button id="bResReplay" data-t="Replay" hidden>Replay</button>
     <button id="bResClips" hidden>Clips</button>
     <button id="bResLibre" data-t="Continuer à naviguer">Continuer à naviguer</button>
@@ -1060,7 +989,6 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/jeu.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/equipejeu.js"></script>
-<script src="js/clubhouse.js"></script>
 <script src="js/garage.js"></script>
 <script src="js/idees.js"></script>
 <script src="js/gif.js"></script>

@@ -44,8 +44,8 @@
     sauver() { ecrire("ilca-profil", S.profil); ecrire("ilca-options", S.options); ecrire("ilca-course", S.course); },
     drapeau(code) { const n = NATIONS[code] || NATIONS.FRA; return { drapeau: n.c, drapeauHoriz: !!n.h }; },
     visuelJoueur() { const p = S.profil; return Object.assign({ numero: p.numero, nation: p.nation, gilet: p.gilet, skin: S.skinIds(), id: 0 }, S.drapeau(p.nation)); },
-    // Skins gagnés dans les boîtes (data/skins.js) : gardés sur l'appareil. equip = { catégorie: id }
-    skins: (s => { if (s.cles == null) { s.cles = 5 * (s.boites || 0) + 5; s.boites = 0; } return s; })(Object.assign({ owned: [], equip: {}, boites: 0 }, lire("ilca-skins", {}))),   // v1.75 : clés ; une ancienne boîte pas ouverte = 5 clés
+    // Tenue et couleurs choisies (data/skins.js), gardées sur l'appareil. equip = { catégorie: id }
+    skins: Object.assign({ equip: {} }, lire("ilca-skins", {})),
     sauverSkins() { ecrire("ilca-skins", S.skins); },
     // garage du zod (v1.64) : voir data/semirigide.js ILCA.garageZod
     zod: lire("ilca-zod", null),
@@ -53,9 +53,6 @@
     // équipe technique : RIB choisi, étoiles et meilleurs temps par épreuve, indications déjà comprises
     equipe: (e => { for (const k of ["etoiles", "temps", "aides"]) if (!e[k] || typeof e[k] !== "object") e[k] = {}; return e; })(Object.assign({ rib: "leger" }, lire("ilca-equipe", {}))),
     sauverEquipe() { ecrire("ilca-equipe", S.equipe); },
-    // coupes du club-house : un podium (flotte de 3 bateaux ou plus) = une coupe or / argent / bronze
-    trophees: lire("ilca-trophees", []),
-    ajouterTrophee(place, r) { if (!(place >= 1 && place <= 3)) return; S.trophees.push(Object.assign({ p: place, d: Date.now() }, r || {})); S.trophees = S.trophees.slice(-60); ecrire("ilca-trophees", S.trophees); },
     skinIds() { return Object.values(S.skins.equip || {}).filter(Boolean).join(","); },
 
     // Records et fantômes, par parcours (clé = lieu, parcours, tours, longueur, série)

@@ -1,12 +1,12 @@
 // Hors ligne : garde une copie du jeu pour naviguer en solo sans réseau.
 // Changer VERSION à chaque mise à jour pour que les téléphones la récupèrent.
-const VERSION = "ilca-v1.77";
+const VERSION = "ilca-v1.78";
 const FICHIERS = ["./", "index.html", "manifest.json", "icone-192.png", "icone-512.png",
   "data/langues.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/palette.js", "data/qualite.js", "data/semirigide.js", "data/equipe.js", "data/sono.js", "data/commentateur.js", "data/skins.js", "data/saisons.js", "data/reseau.js",
   "data/relief-garda.js", "data/relief-le-havre.js", "data/relief-marseille.js", "data/relief-quiberon.js", "data/relief-hyeres.js",
   "data/relief-carnac.js", "data/relief-la-rochelle.js", "data/relief-brest.js", "data/relief-palma.js", "data/relief-kiel.js", "data/relief-weymouth.js",
   "js/vent.js", "js/son.js", "js/physique.js", "js/semirigide.js", "js/equipe.js", "js/equipejeu.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/idees.js", "js/stockage.js", "js/meteo.js", "js/oceanFFT.js", "js/sillage.js", "js/qrcode.js", "js/reseau.js",
-  "js/rendu.js", "js/replay.js", "js/jeu.js", "js/ui.js", "js/clubhouse.js", "js/garage.js", "js/gif.js", "js/clip.js",
+  "js/rendu.js", "js/replay.js", "js/jeu.js", "js/ui.js", "js/garage.js", "js/gif.js", "js/clip.js",
   "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"];
 self.addEventListener("install", e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));

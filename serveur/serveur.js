@@ -629,7 +629,6 @@ function sauverCL() {
     catch (e) { log("classement : sauvegarde impossible", e.message); }
   }, 800);
 }
-const nomClub = c => String(c || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 24);
 const ELO = { depart: 1000, K: 32, bots: { debutant: 850, club: 1050, regatier: 1300 }, poidsBot: 0.5 };
 const fiche = nom => { const k = nomPropre(nom).toLowerCase(); if (!k) return null; return CL.joueurs[k] || (CL.joueurs[k] = { nom: nomPropre(nom), elo: ELO.depart, n: 0, v: 0 }); };
 const eloDe = nom => { const k = nomPropre(nom).toLowerCase(), f = CL.joueurs[k]; return f && f.n ? Math.round(f.elo) : null; };
@@ -639,7 +638,6 @@ function majElo(s, lignes) {
   if (!p || ["libre", "chat"].includes(cfg.jeu)) return null;
   const parId = new Map(p.flotte.map(f => [f.id, f]));
   const L = lignes.map((l, i) => { const f = parId.get(l.id) || {}; const m = !f.bot && s.membres.get(l.id);
-    if (m) { const fi = fiche(m.pseudo); if (fi) fi.club = m.club || fi.club || ""; }
     return { id: l.id, rang: l.pts && l.pts.pts != null ? l.pts.pts : i, gagne: !!(l.pts && l.pts.place === 1), bot: !!f.bot, fiche: m ? fiche(m.pseudo) : null, cote: f.bot ? (ELO.bots[cfg.niveau] || 1050) : null }; })
     .filter(x => x.bot || x.fiche);
   const humains = L.filter(x => x.fiche);
@@ -676,11 +674,7 @@ function routeClassement(req, res, url) {
     const noms = String(q.get("noms") || "").split(",").map(n => nomPropre(n).toLowerCase()).filter(Boolean).slice(0, 60);
     const vue = f => ({ nom: f.nom, elo: Math.round(f.elo), n: f.n, v: f.v });
     const tous = Object.values(CL.joueurs).filter(f => f.n > 0).sort((a, b) => b.elo - a.elo);
-    // clubs : Elo moyen des 5 meilleurs membres
-    const parClub = new Map();
-    for (const f of tous) if (f.club) { const k = f.club.toLowerCase(); if (!parClub.has(k)) parClub.set(k, { club: f.club, elos: [], membres: 0, v: 0 }); const c = parClub.get(k); c.membres++; c.v += f.v || 0; if (c.elos.length < 5) c.elos.push(f.elo); }
-    const clubs = [...parClub.values()].map(c => ({ club: c.club, elo: Math.round(c.elos.reduce((a, b) => a + b, 0) / c.elos.length), membres: c.membres, v: c.v })).sort((a, b) => b.elo - a.elo).slice(0, 15);
-    return fin(200, { copains: noms.map(k => CL.joueurs[k]).filter(f => f && f.n).map(vue), top: tous.slice(0, 20).map(vue), total: tous.length, clubs });
+    return fin(200, { copains: noms.map(k => CL.joueurs[k]).filter(f => f && f.n).map(vue), top: tous.slice(0, 20).map(vue), total: tous.length });
   }
   if (req.method !== "POST") return fin(405, { erreur: "GET ou POST" });
   let corps = "";
@@ -696,43 +690,7 @@ function routeClassement(req, res, url) {
     sauverCL(); return fin(200, { records: L.slice(0, 10), rang: L.findIndex(r => r.nom.toLowerCase() === k) + 1, ameliore: true });
   });
 }
-// ---------- Club-house sur l'eau (Charles 21/12) : chaque joueur expose son bateau (série + skins) ----------
-// POST /club { nom, club, code?, vit: { serie, skin, gilet, numero, nation }, coupes: { o, a, b } } ; un pseudo avec compte doit donner son code.
-// GET /club?nom=<club> : les bateaux des membres du club ; GET /club?noms=a,b : ceux des copains (joueur sans club).
 const SERIES_OK = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17", "J70", "J80", "AC40", "AC75", "F50"];
-function vitrinePropre(v) {
-  v = v || {}; const o = {};
-  o.serie = SERIES_OK.includes(v.serie) ? v.serie : "ILCA 6";
-  o.skin = String(v.skin || "").split(",").filter(id => /^[a-z0-9-]{2,40}$/.test(id)).slice(0, 8).join(",");
-  if (typeof v.gilet === "string" && /^#[0-9a-f]{6}$/i.test(v.gilet)) o.gilet = v.gilet;
-  o.numero = String(v.numero || "").replace(/\D/g, "").slice(0, 6); o.nation = String(v.nation || "").replace(/[^A-Z]/g, "").slice(0, 3);
-  return o;
-}
-function routeClub(req, res, url) {
-  const fin = (code, o) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" }); res.end(JSON.stringify(o)); };
-  if (req.method === "OPTIONS") return fin(204, {});
-  const vue = f => ({ nom: f.nom, elo: f.n ? Math.round(f.elo) : null, n: f.n || 0, v: f.v || 0, club: f.club || "", vit: f.vit, coupes: f.coupes || null });
-  if (req.method === "GET") {
-    const q = new URL(url, "http://x").searchParams, club = nomClub(q.get("nom")).toLowerCase();
-    let L;
-    if (club) L = Object.values(CL.joueurs).filter(f => f.vit && (f.club || "").toLowerCase() === club);
-    else { const noms = String(q.get("noms") || "").split(",").map(n => nomPropre(n).toLowerCase()).filter(Boolean).slice(0, 40); L = noms.map(k => CL.joueurs[k]).filter(f => f && f.vit); }
-    L.sort((a, b) => (b.n ? b.elo : 0) - (a.n ? a.elo : 0) || (b.vu || 0) - (a.vu || 0));
-    return fin(200, { membres: L.slice(0, 16).map(vue), total: L.length });
-  }
-  if (req.method !== "POST") return fin(405, { erreur: "GET ou POST" });
-  let corps = "";
-  req.on("data", d => { corps += d; if (corps.length > 2048) req.destroy(); });
-  req.on("end", () => {
-    let o; try { o = JSON.parse(corps); } catch (e) { return fin(400, { erreur: "JSON" }); }
-    const nom = nomPropre(o.nom), k = nom.toLowerCase();
-    if (nom.length < 2) return fin(400, { erreur: "pseudo" });
-    const c = comptes[k]; if (c && c.h !== hashCode(k, o.code)) return fin(403, { erreur: "code" });   // pseudo protégé par un compte
-    const f = fiche(nom); f.club = nomClub(o.club); f.vit = vitrinePropre(o.vit); f.vu = Date.now();
-    const cp = o.coupes || {}; f.coupes = { o: Math.max(0, Math.min(999, cp.o | 0)), a: Math.max(0, Math.min(999, cp.a | 0)), b: Math.max(0, Math.min(999, cp.b | 0)) };
-    sauverCL(); return fin(200, { ok: true });
-  });
-}
 // idées des joueurs, présence et compte admin (serveur/admin.js)
 const ADMIN = require("./admin.js")({ dossier: DOSSIER_DONNEES, log, hashCode, codeOk, bloque, rate, nomPropre, series: SERIES_OK, salons, comptes: () => comptes, classement: () => CL });
 const serveurHttp = http.createServer((req, res) => {
@@ -740,7 +698,6 @@ const serveurHttp = http.createServer((req, res) => {
   if (ADMIN.routes[p]) { ADMIN.routes[p](req, res, req.url || "/"); return; }
   if (p === "/compte") { routeCompte(req, res); return; }
   if (p === "/classement") { routeClassement(req, res, req.url || "/"); return; }
-  if (p === "/club") { routeClub(req, res, req.url || "/"); return; }
   if (p === "/etat") { res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }); res.end("Régate ILCA : serveur multijoueur en marche. Salons : " + salons.size + "\n"); return; }
   if (p === "/deezer") { chercherDeezer(req, res); return; }   // sono du jury : recherche de titres (extraits officiels de 30 s)
   if (p.endsWith("/")) p += "index.html";
@@ -781,8 +738,7 @@ wss.on("connection", ws => {
       m.numero = String(msg.numero || "1").replace(/\D/g, "").slice(0, 6) || "1";
       m.nation = String(msg.nation || "FRA").replace(/[^A-Z]/g, "").slice(0, 3) || "FRA";
       m.gilet = typeof msg.gilet === "string" ? msg.gilet.slice(0, 9) : "#2E6BD6";
-      m.club = typeof msg.club === "string" ? nomClub(msg.club) : "";
-      m.skin = typeof msg.skin === "string" ? msg.skin.replace(/[^a-z0-9,-]/g, "").slice(0, 170) : "";   // skins des boîtes (data/skins.js)
+      m.skin = typeof msg.skin === "string" ? msg.skin.replace(/[^a-z0-9,-]/g, "").slice(0, 170) : "";   // tenue et couleurs (data/skins.js)
       m.zod = zodPropre(msg.zod);   // garage du zod (v1.64) : moteurs, couleurs, accessoires, nom
       envoyer(m, { t: "bienvenue", id: m.id, jeton: m.jeton });
       if (m.salon) { diffuser(m.salon, infoSalon(m.salon)); if (m.salon.partie) envoyerDepart(m.salon, m); }

@@ -26,7 +26,7 @@
       let ws; try { ws = new WebSocket(url); } catch (e) { ko(e); return; }
       N.ws = ws;
       const delai = setTimeout(() => { if (!fini) { fini = true; try { ws.close(); } catch (e) {} ko(new Error("Le serveur ne répond pas")); } }, 8000);
-      ws.onopen = () => { const p = N.profil || {}; ws.send(JSON.stringify({ t: "bonjour", v: VERSION, jeton: N.jeton, pseudo: p.nom, numero: p.numero, nation: p.nation, gilet: p.gilet, club: p.club || "", skin: ILCA.stock && ILCA.stock.skinIds ? ILCA.stock.skinIds() : "", zod: ILCA.stock && ILCA.stock.zod ? JSON.stringify(ILCA.stock.zod) : "" })); };
+      ws.onopen = () => { const p = N.profil || {}; ws.send(JSON.stringify({ t: "bonjour", v: VERSION, jeton: N.jeton, pseudo: p.nom, numero: p.numero, nation: p.nation, gilet: p.gilet, skin: ILCA.stock && ILCA.stock.skinIds ? ILCA.stock.skinIds() : "", zod: ILCA.stock && ILCA.stock.zod ? JSON.stringify(ILCA.stock.zod) : "" })); };
       ws.onmessage = ev => {
         let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m.t === "bienvenue") { N.id = m.id; N.jeton = m.jeton; N.essais = 0; try { sessionStorage.setItem("ilca-jeton", m.jeton); } catch (e) {} if (!fini) { fini = true; clearTimeout(delai); ok(); } emettre("connecte", m); N.ping(); return; }

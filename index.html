@@ -422,6 +422,35 @@ details.plus[open] summary::after{transform:rotate(45deg)}
 #salonListe .pl{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}#salonListe .pl .n{flex:1}#salonListe .pl small{color:var(--ink2)}
 #salonListe .pl .pt{width:8px;height:8px;border-radius:50%;background:var(--ink2)}#salonListe .pl .pt.on{background:var(--acc)}
 #salonListe .pl button{padding:6px 12px;font-size:13px}#salonListe .pl button.on{background:var(--acc);color:var(--acc-ink)}
+/* équipe technique : joystick, gaz, action, indications */
+body.equipeT #classt,body.equipeT #race,body.equipeT #bAbandon,body.equipeT #zbTrace{display:none!important}
+body.equipeT #carte{right:auto;left:calc(var(--m) + var(--sl));top:calc(82px + var(--st))}
+#eqHud{inset:0}#eqHud[hidden],#eqTop[hidden],#eqAide[hidden]{display:none}
+body:not(.equipeT) #eqTop,body:not(.equipeT) #eqAide{display:none}
+#eqTop{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;padding:7px 14px;border-radius:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#eqTop svg{width:17px;height:17px;color:var(--acc);transition:transform .15s linear}#eqChr{min-width:50px;text-align:right}#eqChr.tard{color:var(--ink2);font-weight:500}
+#eqAide{font-size:13px;font-weight:600;padding:6px 13px;border-radius:15px;max-width:56vw;text-align:center}
+#eqJoy{position:fixed;left:calc(var(--m) + var(--sl) + 6px);bottom:calc(16px + var(--sb));width:124px;height:124px;border-radius:50%;pointer-events:none;opacity:.62;transition:opacity .2s;display:flex;align-items:center;justify-content:center}
+#eqJoy.on{opacity:1}#eqBoule{width:54px;height:54px;border-radius:50%;background:var(--knob);box-shadow:0 4px 14px var(--shadow)}
+#eqJoy::before,#eqJoy::after{content:"";position:absolute;top:50%;width:8px;height:8px;margin-top:-5px;border:solid var(--ink2);border-width:2px 0 0 2px}#eqJoy::before{left:12px;transform:rotate(-45deg)}#eqJoy::after{right:12px;transform:rotate(135deg)}
+#eqD{position:fixed;right:calc(var(--m) + var(--sr));bottom:calc(14px + var(--sb));display:flex;align-items:flex-end;gap:14px;pointer-events:none}#eqD>*{pointer-events:auto}
+#eqGaz{width:76px;height:min(52vh,212px);border-radius:28px;touch-action:none;padding:12px 0 26px;position:relative;box-sizing:border-box}
+#eqRail{position:relative;height:100%;width:100%}#eqRail::before{content:"";position:absolute;left:50%;top:2%;bottom:0;width:8px;margin-left:-4px;border-radius:4px;background:var(--fill2)}
+#eqRail::after{content:"";position:absolute;left:50%;top:70%;width:30px;height:2px;margin:-1px 0 0 -15px;background:var(--ink2)}
+#eqRemp{position:absolute;left:50%;width:8px;margin-left:-4px;border-radius:4px;background:var(--acc)}
+#eqPoi{position:absolute;left:50%;width:56px;height:32px;margin:-16px 0 0 -28px;border-radius:13px;background:var(--knob);box-shadow:0 3px 10px var(--shadow),inset 0 0 0 .5px var(--line);z-index:1}
+#eqGazV{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+#eqAct{width:84px;height:84px;min-height:84px;border-radius:50%;padding:0;font-size:15px;font-weight:600;position:relative;touch-action:none}
+#eqAct svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);fill:none}#eqActA{stroke:var(--acc-ink);stroke-width:4;stroke-dasharray:100;stroke-dashoffset:100}
+#eqAct.pret{background:var(--acc);color:var(--acc-ink);animation:eqPouls 1s ease-in-out infinite}@keyframes eqPouls{50%{transform:scale(1.07)}}
+.etoiles{display:inline-flex;gap:2px}.etoile{width:18px;height:18px;fill:var(--fill2);display:block;flex:none}.etoiles .on .etoile,li.ok .etoile{fill:var(--acc)}
+.eqC{width:min(100%,860px)}.eqCols{display:grid;grid-template-columns:1fr 1.12fr;gap:20px;align-items:start}
+#eqImg{height:min(34vh,150px);background:center/contain no-repeat}.eqChoix{display:flex;align-items:center;gap:8px;text-align:center}.eqChoix>div{flex:1}.eqChoix b{font-size:17px;display:block}.eqChoix small{color:var(--ink2);font-size:12.5px}
+.eqSt{display:grid;grid-template-columns:62px 1fr 104px;align-items:center;gap:8px;font-size:12.5px;margin-top:6px}.eqSt i{height:6px;border-radius:3px;background:var(--fill2);overflow:hidden}.eqSt b{display:block;height:100%;border-radius:3px;background:var(--ink)}.eqSt em{font-style:normal;color:var(--ink2);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#eqListe button{min-height:56px}
+.eqR{width:min(100%,440px);text-align:center}#eqREt .etoile{width:52px;height:52px}#eqREt i{animation:eqEt .5s var(--spring) both}#eqREt i:nth-child(2){animation-delay:.18s}#eqREt i:nth-child(3){animation-delay:.36s}@keyframes eqEt{from{transform:scale(0) rotate(-40deg)}}
+#eqRT{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}#eqRB{color:var(--ink2);font-size:13px}#eqRC{list-style:none;margin:10px auto;padding:0;display:inline-flex;flex-direction:column;gap:6px;text-align:left;font-size:15px}#eqRC li{display:flex;align-items:center;gap:9px;color:var(--ink2)}#eqRC li.ok{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){#eqAct.pret,#eqREt i{animation:none}}
 /* jury : semi-rigide */
 body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,body.jury #portant,body.jury #hails,body.jury #tele{display:none!important}
 #juryHud{inset:0}
@@ -520,6 +549,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 #bvNom,#bvCode{font:inherit;font-size:17px;padding:10px 12px;border-radius:12px}
 #bvCode{text-transform:uppercase;letter-spacing:.15em}
 #accBtns{display:flex;gap:10px 8px;flex-wrap:wrap}
+@media (min-width:800px){#accBas{max-width:700px}}
 #accBtns .saut{flex-basis:100%;height:0}
 #accBtns .pt{min-height:36px;height:36px;font-size:13px;padding:0 10px;gap:4px;white-space:nowrap}#accBtns .pt .cle{width:14px;height:14px}
 #accMoment{right:calc(24px + var(--sr));bottom:calc(30px + var(--sb));-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);background:var(--glass);padding:3px;border-radius:13px;box-shadow:0 6px 20px var(--shadow),inset 0 0 0 .5px var(--line)}
@@ -558,6 +588,8 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <div class="hud jeu" id="top">
     <canvas class="v" id="compass" width="460" height="72"></canvas>
     <div class="v" id="rNext"><svg id="rFl" viewBox="0 0 24 24" style="display:none"><path d="M12 3l6 15-6-3.5L6 18z" fill="currentColor"/></svg><span id="rNextT"></span></div>
+    <div class="v" id="eqTop"><svg id="eqFl" viewBox="0 0 24 24"><path d="M12 3l6 15-6-3.5L6 18z" fill="currentColor"/></svg><span id="eqTxt"></span><span id="eqChr"></span></div>
+    <div class="v" id="eqAide" hidden></div>
   </div>
   <div class="hud" id="tr">
     <div class="v jeu" id="race" hidden><span id="rFlags"></span><span id="rRang"></span><i class="sep"></i><span id="rT"></span></div>
@@ -646,6 +678,13 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
         <text class="m" x="34" y="200">B</text><text class="m" x="86" y="200">T</text></svg><small id="jGazV">N</small></div>
     </div>
   </div>
+  <div class="hud jeu" id="eqHud" hidden>
+    <div id="eqJoy" class="v" aria-hidden="true"><div id="eqBoule"></div></div>
+    <div id="eqD">
+      <button id="eqAct" title="Action (Espace)"><svg viewBox="0 0 84 84"><circle id="eqActA" cx="42" cy="42" r="38" pathLength="100"/></svg><span id="eqActT"></span></button>
+      <div id="eqGaz" class="v" role="slider" aria-label="Gaz" aria-valuemin="-100" aria-valuemax="100"><div id="eqRail"><i id="eqRemp"></i><div id="eqPoi"></div></div><div id="eqGazV">N</div></div>
+    </div>
+  </div>
   <div class="hud" id="toast"></div>
   <div class="hud jeu" id="contactFx" hidden data-t="CONTACT">CONTACT</div>
   <div class="hud jeu" id="band" hidden></div>
@@ -677,7 +716,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   </div>
   <div id="accBas">
     <div>
-      <h1>Régate ILCA<small>v1.75</small></h1>
+      <h1>Régate ILCA<small>v1.76</small></h1>
       <p id="accSous"></p>
       <label id="accPseudo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input type="text" id="accNom" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Ton pseudo" data-tp="Ton pseudo" aria-label="Pseudo"><span id="accProfil"></span></label>
     </div>
@@ -686,6 +725,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <button class="go" id="bRegater" data-t="Compétition">Compétition</button>
       <button class="sec" id="bEntr" data-t="Entraînement">Entraînement</button>
       <button class="sec" id="bModes" data-t="Multijoueur">Multijoueur</button>
+      <button class="sec" id="bEquipe" data-t="Équipe technique">Équipe technique</button>
       <i class="saut"></i>
       <button class="sec pt" id="bAccBoites">Boîtes</button>
       <button class="sec pt" id="bAccClub" data-t="Club-house">Club-house</button>
@@ -697,6 +737,20 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
   <div class="seg" id="accMoment" role="radiogroup"><button data-v="matin" data-t="Matin">Matin</button><button data-v="apresMidi" data-t="Après-midi">Après-midi</button><button data-v="coucher" data-t="Coucher">Coucher</button><button data-v="nuit" data-t="Nuit">Nuit</button></div>
   <button id="bLang" hidden>English</button>
 </div>
+
+<div class="ov" id="m_equipe" hidden><div class="card eqC">
+  <h1><span id="eqTitre">Équipe technique</span><span class="sp"></span><button id="eqRetour">Retour</button></h1>
+  <div class="eqCols">
+    <div><div id="eqImg"></div>
+      <div class="eqChoix"><button class="rond" id="eqPrec" aria-label="RIB précédent"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><div><b id="eqNom"></b><small id="eqSous"></small></div><button class="rond" id="eqSuiv" aria-label="RIB suivant"><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+      <div id="eqStats"></div></div>
+    <div class="liste" id="eqListe"></div>
+  </div>
+</div></div>
+<div class="ov" id="eqRes" hidden><div class="card eqR">
+  <h2 id="eqRNom"></h2><div id="eqREt"></div><div id="eqRT"></div><div id="eqRB"></div><ul id="eqRC"></ul>
+  <div class="row" style="justify-content:center"><button id="eqRRet"></button><button id="eqRRe"></button><button class="go" id="eqRSuiv"></button></div>
+</div></div>
 
 <div class="ov" id="m_modes" hidden><div class="card feuille">
   <h1><span id="modesTitre">Modes</span><span class="sp"></span><button id="bModesRetour" data-t="Fermer">Fermer</button></h1>
@@ -971,6 +1025,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="data/palette.js"></script>
 <script src="data/qualite.js"></script>
 <script src="data/semirigide.js"></script>
+<script src="data/equipe.js"></script>
 <script src="data/sono.js"></script>
 <script src="data/commentateur.js"></script>
 <script src="data/skins.js"></script>
@@ -980,6 +1035,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/son.js"></script>
 <script src="js/physique.js"></script>
 <script src="js/semirigide.js"></script>
+<script src="js/equipe.js"></script>
 <script src="js/course.js"></script>
 <script src="js/regles.js"></script>
 <script src="js/ia.js"></script>
@@ -993,6 +1049,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/reseau.js"></script>
 <script src="js/jeu.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/equipejeu.js"></script>
 <script src="js/clubhouse.js"></script>
 <script src="js/garage.js"></script>
 <script src="js/idees.js"></script>

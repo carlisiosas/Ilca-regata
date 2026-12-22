@@ -42,6 +42,8 @@
     // multijoueur : même vent que le serveur (même graine, puis ses risées et grains), parcours envoyé par le serveur
     const net = cfg.net || null;
     if (net) { j.multi = true; j.net = net; j.jury = !!net.jury; j.spectateur = !!net.spect && !net.jury; vent.appliquer(net.vent); ILCA.reseau.vider(); }
+    if (cfg.mode === "equipe") j.jury = j.equipeT = true;   // Équipe technique (js/equipejeu.js) : on pilote le RIB d'assistance
+    if (ILCA.equipeJeu) ILCA.equipeJeu.viderScene();
     if (cfg.zodSolo && !net) j.jury = true;   // Brand Gazeau > Essayer : je pilote mon zod pendant une régate de bots
     J = j;
     { const bv = document.getElementById("bVmg"); if (bv) bv.classList.remove("on"); }
@@ -52,7 +54,7 @@
       (reel && reel.nuages) || (jr && jr.nuages) || null);   // couches de nuages : météo réelle, sinon la journée (lieux.js), sinon déduites
     R.setBrouillard(reel && reel.visibilite != null && reel.visibilite < 8000 ? reel.visibilite : null);   // brouillard : météo réelle seulement
     // course
-    if (!["libre", "entr-virement", "chat", "survie"].includes(j.mode)) creerCourse();
+    if (!["libre", "entr-virement", "chat", "survie"].includes(j.mode) && !(j.equipeT && !cfg.flotte)) { creerCourse(); if (j.equipeT) j.C.t = -6; }
     else { j.C = null; R.viderCourse(); }
     // joueur
     const wdir = vent.base().dir, u = j.C ? j.C.u : { x: Math.sin(wdir * D2R), z: -Math.cos(wdir * D2R) };
@@ -73,7 +75,7 @@
     j.moi = moi; j.flotte.push(moi);
     // jury : semi-rigide piloté, mouillé sous le vent du comité
     R.viderSemis(); j.semisD = {}; if (SONO.m) jouerSono(null);
-    document.body.classList.toggle("jury", !!j.jury); $("juryHud").hidden = !j.jury;
+    document.body.classList.toggle("jury", !!j.jury); $("juryHud").hidden = !j.jury || !!j.equipeT; document.body.classList.toggle("equipeT", !!j.equipeT); $("eqHud").hidden = !j.equipeT;
     document.body.classList.toggle("spectateur", !!j.spectateur); majRoue(!!j.spectateur);   // spectateur venu par le lien « regarder » : pas de bateau, il suit la course et réagit
     if (j.jury) {
       const mc = j.C ? j.C.mk.C : { x: x0, z: z0 }, pp = j.C ? j.C.p : { x: -u.z, z: u.x };
@@ -86,14 +88,17 @@
         if (!estEau(xs, zs)) { xs = x0; zs = z0; }
         j.zodCourse = { circuit: ILCA.course.circuitZod(j.C), r: {} };
       }
+      if (j.equipeT) j.semi0 = { x: xs, z: zs, cap: wdir * D2R, estEau };   // le RIB est posé plus bas, une fois la flotte construite
+      else {
       const zc = ILCA.semirigide.normaliserZod(ST.zod);   // mon zod du garage
       j.semi = { Z: ILCA.semirigide.creer({ x: xs, z: zs, cap: j.zodCourse ? Math.atan2(j.C.nL.x, -j.C.nL.z) : wdir * D2R, zod: zc }), V: R.ajouterSemi({ zod: zc }) };
       document.body.classList.toggle("zodCourse", !!j.zodCourse);
       j.gazB = j.gazT = 0; j.cible = null; placerGaz(0, 0);
+      }
     }
     j.ralenti = null; j.tRalenti = -99; if ($("ralLab")) $("ralLab").hidden = true;
     j.podium = null; if (R.retirerPodium) R.retirerPodium(); if ($("podium")) { $("podium").hidden = true; document.body.classList.remove("podiumOn"); }
-    j.com = j.mode === "vitrine" || j.mode.startsWith("entr") ? null : { tDernier: -99, etat: {}, legLeader: 1, leader: null, tLeader: -99, premierFait: false };
+    j.com = j.mode === "vitrine" || j.equipeT || j.mode.startsWith("entr") ? null : { tDernier: -99, etat: {}, legLeader: 1, leader: null, tLeader: -99, premierFait: false };
     j.tv = null;
     // bateaux à moteur qui passent (décor, chacun les siens en multi)
     j.moteurs = j.mode === "vitrine" || j.jury ? null : [];
@@ -112,7 +117,7 @@
     R.viderFlotte(); if (R.viderSillage) R.viderSillage();
     // team race (solo) : toi + (n-1) équipiers bots contre n bots
     const nEq = j.mode === "regate" && !net ? (cfg.equipes | 0) : 0;
-    const nIA = nEq ? 2 * nEq - 1 : j.mode === "chat" ? ILCA.modesFun.chat.bots : ["regate", "champ", "entr-depart", "survie"].includes(j.mode) ? clamp(cfg.flotte | 0, 0, 19) : 0;
+    const nIA = nEq ? 2 * nEq - 1 : j.mode === "chat" ? ILCA.modesFun.chat.bots : ["regate", "champ", "entr-depart", "survie", "equipe"].includes(j.mode) ? clamp(cfg.flotte | 0, 0, 19) : 0;
     const ids = cfg.adversaires || genererAdversaires(nIA, j.rnd);
     const CE = ILCA.couleursEquipes;
     if (nEq) { j.equipes = nEq; j.moi.equipe = "A"; ids.slice(0, nIA).forEach((a, i) => { a.equipe = i < nEq - 1 ? "A" : "B"; a.gilet = CE[a.equipe].gilet; }); R.setProfil(Object.assign(ST.visuelJoueur(), { gilet: CE.A.gilet })); }
@@ -134,6 +139,7 @@
       j.flotte.push(e);
     });
     j.adversaires = ids;
+    if (j.equipeT) ILCA.equipeJeu.demarrer(j, j.semi0);
     // multijoueur : les autres bateaux (joueurs et bots du serveur), positions reçues du réseau
     if (net) net.flotte.forEach((f, i) => {
       if (f.id === net.toi || f.id === net.equipierDe) return;
@@ -190,7 +196,7 @@
     fondCle = "";
     // faune du spot (mouettes, dauphins, pêcheur au mouillage) et bulletin météo du comité
     if (R.setFaune) R.setFaune(fauneDe(cfg.lieu, lieu), pecheurPos(j));
-    if (j.C && !j.C.libre && cfg.mode !== "vitrine" && !j.equipier) setTimeout(() => { if (J === j && !j.fini) bulletinMeteo(j); }, 1800);
+    if (j.C && !j.C.libre && cfg.mode !== "vitrine" && !j.equipeT && !j.equipier) setTimeout(() => { if (J === j && !j.fini) bulletinMeteo(j); }, 1800);
     return j;
   }
   function fauneDe(cle, lieu) {
@@ -288,6 +294,7 @@
     const j = J;
     creerCourse(garderCentre);
     for (const e of j.flotte) { e.P = ILCA.course.inscrire(j.C, e.id, e.nom); e.s.fiche = e.P; e.s.fini = false; }
+    if (j.jury && j.moi && j.moi.P) j.moi.P.statut = "jury";   // le pilote du semi-rigide ne court pas
     j.A = ILCA.regles.creerArbitre(); j.incJoueur = null; j.protets = []; j.juryTxt = []; j.autreProt = null;
     j.stats.departMesure = false;
   }
@@ -337,6 +344,16 @@
     if (document.body.classList.contains("menu")) { if (e.code === "Escape") ILCA.ui.echap(); return; }
     keys[e.code] = true;
     const k = e.code;
+    if (J && J.equipeT) {   // équipe technique : flèches = barre et gaz, Espace = action, X = point mort
+      if (k === "KeyC") changerVue();
+      if (k === "Escape" || k === "KeyP") ILCA.ui.pause();
+      if (k === "KeyM") toggleCarte();
+      if (k === "KeyS") toggleSon();
+      if (k === "Space" && !e.repeat) ILCA.equipeJeu.appui(true);
+      if (k === "KeyX") ILCA.equipeJeu.pointMort();
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(k)) e.preventDefault();
+      return;
+    }
     if (J && J.jury) {   // jury : flèches = volant et gaz, Espace = point mort, E / D = trim, R / V = drapeau, N = bateau suivant
       if (k === "KeyC") changerVue();
       if (k === "Escape" || k === "KeyP") ILCA.ui.pause();
@@ -364,7 +381,7 @@
     if (!$("hails").hidden && /^Digit[1-8]$/.test(k)) { $("hails").hidden = true; emote((J && J.spectateur ? ROUE_S : ROUE_J)[+k.slice(5) - 1]); }
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Enter"].includes(k)) e.preventDefault();
   });
-  addEventListener("keyup", e => { keys[e.code] = false; });
+  addEventListener("keyup", e => { keys[e.code] = false; if (e.code === "Space" && J && J.equipeT) ILCA.equipeJeu.appui(false); });
   addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
 
   function curseur(el, onVal) {
@@ -719,6 +736,7 @@
     let pts = [{ x: B.x, z: B.z }];
     const zoneJeu = j.surv ? { c: j.surv.centre, r: MSURV().zone } : j.chat ? { c: j.chat.centre, r: MCHAT().zone } : null;   // modes sans parcours : la zone
     if (j.C && !j.C.libre) pts = pts.concat(Object.values(j.C.mk));
+    if (j.equipeT) pts = pts.concat(ILCA.equipeJeu.pointsCarte(j));
     if (zoneJeu) pts.push({ x: zoneJeu.c.x - zoneJeu.r, z: zoneJeu.c.z - zoneJeu.r }, { x: zoneJeu.c.x + zoneJeu.r, z: zoneJeu.c.z + zoneJeu.r });
     const x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), z0 = Math.min(...pts.map(p => p.z)), z1 = Math.max(...pts.map(p => p.z));
     const ext = Math.max(x1 - x0, z1 - z0, 500) * 1.25, cxm = (x0 + x1) / 2, czm = (z0 + z1) / 2;
@@ -774,6 +792,7 @@
       kx.fillStyle = hex(e.gilet); kx.globalAlpha = e.P && e.P.statut !== "course" ? 0.4 : 0.95;
       kx.beginPath(); kx.arc(X(e.s.x), Z(e.s.z), 2.6, 0, 7); kx.fill(); kx.globalAlpha = 1;
     }
+    if (j.equipeT) ILCA.equipeJeu.carte(j, kx, X, Z);
     if (j.fantome && j.fantome.s) { kx.fillStyle = "rgba(255,255,255,.6)"; kx.beginPath(); kx.arc(X(j.fantome.s.x), Z(j.fantome.s.z), 3, 0, 7); kx.fill(); }
     kx.save(); kx.translate(X(B.x), Z(B.z)); kx.rotate(B.cap);
     kx.fillStyle = (ILCA.themeUI || {}).accent || "#E4570B"; kx.beginPath(); kx.moveTo(0, -8); kx.lineTo(5, 6); kx.lineTo(-5, 6); kx.closePath(); kx.fill(); kx.restore();
@@ -1379,7 +1398,9 @@
     K.cles = (K.cles || 0) + c; j.cles = (j.cles || 0) + c; ST.sauverSkins(); return c;
   }
   function finDeCourse() {
-    const j = J; if (j.fini) return; j.fini = true; j.accel = 1;
+    const j = J; if (j.fini) return;
+    if (j.equipeT) { if (j.C) nouvelleProcedure(true); return; }   // équipe technique : la flotte d'entraînement repart pour une manche
+    j.fini = true; j.accel = 1;
     const C = j.C;
     for (const pr of j.protets) pr.t = -99;   // réclamations encore en attente : jugées tout de suite
     majJury();
@@ -1457,6 +1478,7 @@
   // ---------------------------------------------------------------
   let trimTenu = 0;
   function pasJury(dt) {
+    if (J.equipeT) { ILCA.equipeJeu.pas(J, dt, { keys, barre: barreKey, estEau, vibrer, hail: hailIn }); return; }
     const j = J, Z = j.semi.Z, vent = j.vent, SR = ILCA.semirigide;
     const tactile = zoneB.actif && barreTouch != null;
     const vol = tactile ? Math.sign(barreTouch) * Math.pow(Math.abs(barreTouch), 1.25) : barreKey;
@@ -2072,6 +2094,7 @@
         if (e.joueur) continue;
         if (e.distant) { ILCA.reseau.interpoler(e.id, e.s); e.s.fini = !e.P || e.P.statut !== "course"; continue; }
         const s = e.s, we = ventBateau(s);
+        if (e.panne) { ILCA.equipeJeu.pasPanne(e, dt2, we, j.mer); continue; }   // ILCA arrêté, voile qui faseye
         const inp = ILCA.ia.piloter(e.I, s, { C, P: e.P, vent: we, flotte: j.etats, t: j.t, dt: dt2, estEau, modele: j.vent });
         inp.courant = vent.courant(s.x, s.z);
         const sx = s.x, sz = s.z;
@@ -2199,7 +2222,8 @@
       if (j.jury && j.semi) {
         const Z = j.semi.Z;
         ILCA.son.maj({ AWS: (Z.TWS || 0) + Math.abs(Z.v) / S.KN * 0.7, v: Z.v * 0.6, incidence: 30, surf: Z.plane * 0.7 * (Z.vol ? 0 : 1), choc: Z.choc > 1.6 ? Math.min(1.3, (Z.choc - 1.2) / 3) : 0 }, j.t);
-        ILCA.son.v10(Z.rpm, 1, Math.abs(Z.gaz)); if (ILCA.son.motG) ILCA.son.moteur(0, 0);   // mon zod : V10 biturbo
+        if (j.equipeT) { ILCA.son.moteur(Z.rpm, 1); if (ILCA.son.V10) ILCA.son.v10(0, 0, 0); }   // RIB d'assistance : hors-bord
+        else ILCA.son.v10(Z.rpm, 1, Math.abs(Z.gaz)); if (!j.equipeT && ILCA.son.motG) ILCA.son.moteur(0, 0);   // mon zod : V10 biturbo
       } else ILCA.son.maj(B, j.t);
       evenements(dt);
       if (J !== j) { requestAnimationFrame(frame); return; }
@@ -2239,9 +2263,10 @@
     }
     else if (!j.jury) { if (ILCA.son.motG) ILCA.son.moteur(0, 0); if (ILCA.son.V10) ILCA.son.v10(0, 0, 0); }
     if (j.jury && j.semi) {
-      semis.push(j.semi);
+      semis.push(j.semi); if (j.equipeT) ILCA.equipeJeu.image(j, tR);
       R.maj(j.semi.Z, tR, dtV, { aide: ST.options.mode === "aide", vue, mer: ST.options.mer, orbite: orb, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: null, joueur: j.semi.Z, visuelCible: j.semi.V, cacherJoueur: true, camEch: 1.6 * Math.max(1, (j.semi.V.long || 6.5) / 7.5), autres, semis });
-      if (!j.zodCourse) { const e = j.cible && j.parId[j.cible]; R.marquerCible(e ? e.s : null); }
+      if (j.equipeT) ILCA.equipeJeu.apres(j);
+      else if (!j.zodCourse) { const e = j.cible && j.parId[j.cible]; R.marquerCible(e ? e.s : null); }
       for (const ev of j.semi.Z.evts) { if (ev.k === "choc" && ev.f > 3) vibrer(Math.min(80, 15 + ev.f * 8)); if (ev.k === "touche") { vibrer(120); ILCA.son.contact(0.8); }
         if (ev.k === "retournement") { toast(T("Zod retourné !")); vibrer([250, 80, 250]); ILCA.son.contact(1); } if (ev.k === "remisEndroit") toast(T("Remis à l'endroit"));
         if (ev.k === "figure") { toast(nomFigure(ev.nP, ev.nR)); vibrer([30, 40, 60]); ILCA.son.ding(Math.min(3, Math.abs(ev.nP) + Math.abs(ev.nR))); }
@@ -2273,7 +2298,7 @@
     volumeSono(j);
     for (const q of semis) q.Z.evts.length = 0;
     tHud += dt; tCarte += dt;
-    if (tHud > 0.1) { tHud = 0; if (j.com && !j.pause) majCommentaire(); if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); if (j.chat) majChatHud(); if (j.surv) majSurvieHud(); majIdeal(); dessineCompas(B); } }
+    if (tHud > 0.1) { tHud = 0; if (j.com && !j.pause) majCommentaire(); if (j.equipeT) { ILCA.equipeJeu.hud(j); dessineCompas(j.semi.Z); } else if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); if (j.chat) majChatHud(); if (j.surv) majSurvieHud(); majIdeal(); dessineCompas(B); } }
     if (j.jury && j.semi) $("jVolSvg").style.transform = "rotate(" + (j.semi.Z.volant * 540).toFixed(1) + "deg)";   // comme un vrai volant : 1,5 tour de chaque côté
     if (tCarte > 0.25 && ST.options.carteVisible) { tCarte = 0; dessineCarte(); }
     // penons seulement au près : ailleurs la voile se règle seule, ils ne serviraient à rien (Charles)

@@ -3621,7 +3621,7 @@
       const an = new T.Mesh(new T.TorusGeometry(3.2, 0.1, 6, 40), mat); an.rotation.x = Math.PI / 2; an.position.y = -6.3; g.add(an);
       g.renderOrder = 4; R.scene.add(g); R.cibleG = g;
     }
-    R.cibleG.visible = !!s;
+    R.cibleG.visible = !!s; R.cibleG.scale.setScalar(1);
     if (s) { const y = R.surface(s.x, s.z, R.UA.uT ? 0 : 0); R.cibleG.position.set(s.x, 6.8 + Math.sin(performance.now() / 300) * 0.25, s.z); R.cibleG.children[1].position.y = -6.6; }
   };
   // Flotte : bateaux supplémentaires (IA, fantômes, replay)
@@ -3723,6 +3723,19 @@
     const cam = new T.PerspectiveCamera(26, 1, 0.1, 20); cam.position.set(0, 1.35, -4.75); cam.lookAt(0, 1.0, 0); rdP.render(sc, cam);
     portraits[cle] = rdP.domElement.toDataURL("image/png"); g.traverse(q => { if (q.isMesh && !(q.parent && q.parent === M.torse.userData.tenue)) q.geometry.dispose(); });
     clearTimeout(tFinP); tFinP = setTimeout(() => { if (rdP) { rdP.dispose(); if (rdP.forceContextLoss) rdP.forceContextLoss(); rdP = null; } }, 4000);   // on rend le contexte WebGL au téléphone
+    return portraits[cle];
+  };
+  // Image d'un RIB pour les écrans de choix (Équipe technique) : même moteur de portrait
+  R.portraitZod = function (zod, l, h) {
+    const cle = "zod" + JSON.stringify(zod) + l; if (portraits[cle]) return portraits[cle];
+    if (!rdP) { const cv = document.createElement("canvas"); rdP = new T.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, preserveDrawingBuffer: true }); rdP.outputEncoding = T.sRGBEncoding; }
+    rdP.setSize(l, h, false);
+    const sc = new T.Scene(); sc.add(new T.HemisphereLight(0xffffff, 0x6a7280, 0.95)); const l1 = new T.DirectionalLight(0xfff2e0, 1.15); l1.position.set(-3, 5, -3); sc.add(l1); const l2 = new T.DirectionalLight(0x9fc6ff, 0.5); l2.position.set(4, 2, 3); sc.add(l2);
+    const V = R.modeleZod(zod); V.root.rotation.set(0, 0.95, 0); sc.add(V.root); V.root.updateMatrixWorld(true);
+    const cam = new T.PerspectiveCamera(24, l / h, 0.1, 80), bo = new T.Box3().setFromObject(V.root), c = bo.getCenter(new T.Vector3()), t = bo.getSize(new T.Vector3()), d = Math.max(t.y * 0.62, Math.hypot(t.x, t.z) * 0.36 / (l / h)) / Math.tan(12 * Math.PI / 180) + 1.5;
+    cam.position.set(c.x, c.y + d * 0.24, c.z - d * 0.97); cam.lookAt(c); rdP.render(sc, cam);
+    portraits[cle] = rdP.domElement.toDataURL("image/png"); jeterGeo(V.root);
+    clearTimeout(tFinP); tFinP = setTimeout(() => { if (rdP) { rdP.dispose(); if (rdP.forceContextLoss) rdP.forceContextLoss(); rdP = null; } }, 4000);
     return portraits[cle];
   };
   R.appliquerSkin = appliquerSkin;

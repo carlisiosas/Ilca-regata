@@ -6,7 +6,7 @@
   const ILCA = window.ILCA, ST = ILCA.stock, Pt = ILCA.partie, S = ILCA.sim;
   const $ = id => document.getElementById(id);
   const T = s => ILCA.t(s), TR = s => ILCA.tr(s);
-  const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code", "m_bienv"];
+  const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code", "m_bienv", "m_equipe", "eqRes"];
   const TITRES = { multi: "Salon privé", regate: "Compétition", chat: "Chat et souris", survie: "Survie", champ: "Championnat", chrono: "Entraînement", libre: "Navigation libre", "entr-depart": "Entraînement : départs", "entr-virement": "Entraînement : virements", "entr-bouee": "Entraînement : bouées" };
   let menuPrec = "m_accueil", modePrep = "regate", cfgCourant = null;
   const C = ST.course;
@@ -380,7 +380,7 @@
   $("bMenu").onclick = quitter;
   function echap() {
     if (!$("m_pause").hidden) jouer();
-    else if (!$("m_prep").hidden || !$("m_aide").hidden || !$("m_modes").hidden) accueil();
+    else if (!$("m_prep").hidden || !$("m_aide").hidden || !$("m_modes").hidden || !$("m_equipe").hidden) accueil();
     else if (!$("m_profil").hidden) $("bProfilOk").click();
     else if (!$("m_options").hidden) $("bOptionsOk").click();
   }
@@ -948,5 +948,5 @@
   }
 
   if (SK()) majBoutonBoite();   // nombre de clés dès l'accueil
-  ILCA.ui = { pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger, lancer };
+  ILCA.ui = { montrer, accueil, quitter, pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger, lancer };
 })();

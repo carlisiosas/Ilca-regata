@@ -50,6 +50,9 @@
     // garage du zod (v1.64) : voir data/semirigide.js ILCA.garageZod
     zod: lire("ilca-zod", null),
     sauverZod() { ecrire("ilca-zod", S.zod); },
+    // équipe technique : RIB choisi, étoiles et meilleurs temps par épreuve, indications déjà comprises
+    equipe: (e => { for (const k of ["etoiles", "temps", "aides"]) if (!e[k] || typeof e[k] !== "object") e[k] = {}; return e; })(Object.assign({ rib: "leger" }, lire("ilca-equipe", {}))),
+    sauverEquipe() { ecrire("ilca-equipe", S.equipe); },
     // coupes du club-house : un podium (flotte de 3 bateaux ou plus) = une coupe or / argent / bronze
     trophees: lire("ilca-trophees", []),
     ajouterTrophee(place, r) { if (!(place >= 1 && place <= 3)) return; S.trophees.push(Object.assign({ p: place, d: Date.now() }, r || {})); S.trophees = S.trophees.slice(-60); ecrire("ilca-trophees", S.trophees); },

@@ -123,99 +123,226 @@
   // la vague passe sous le voilier : il roule, sa voile se vide, il perd de la vitesse
   function secouer(s, force) { const S = D().sillage; s.v *= 1 - Math.min(0.6, S.ralenti * force); s.thd = (s.thd || 0) + (Math.sin(s.x * 7.3) > 0 ? 1 : -1) * S.roulis * force; s.choc = Math.max(s.choc || 0, 0.5 * force); }
 
-  // Écart entre les bordés du RIB et d'un ILCA (m, < 0 = contact), et direction du RIB vers l'ILCA
-  function ecartCoques(Z, s) {
-    const L = Z.P.long, fx = Math.sin(Z.cap), fz = -Math.cos(Z.cap), gx = Math.sin(s.cap), gz = -Math.cos(s.cap); let d = 1e9, nx = 0, nz = 0;
-    for (let i = -3; i <= 3; i++) for (let k = -2; k <= 2; k++) {
-      const a = i / 3 * (L / 2 - 1), b = k / 2 * 1.5, ex = s.x + gx * b - Z.x - fx * a, ez = s.z + gz * b - Z.z - fz * a, e = Math.hypot(ex, ez);
-      if (e < d) { d = e; nx = ex / (e || 1); nz = ez / (e || 1); }
-    }
-    return { d: d - 1.15 * (0.75 + 0.25 * L / 6.5) - 0.68, nx, nz };
+
+  // ================================================================= la journée du F50
+  const AV = a => ({ x: Math.sin(a), z: -Math.cos(a) });
+  const VOILE = { convoi: 1, course: 1, rentrer: 1 };
+  // ctx = { port: { x, z, cap } (place au ponton, cap vers le large), largage: { x, z }, ligne: { x, z }, rnd }
+  function creerJournee(id, ctx) {
+    const o = D().chapitres[id] || D().chapitres.journee, a = AV(ctx.port.cap), c = { x: -a.z, z: a.x }, k = D().f50.demiLarg + 3;
+    const E = { id: D().chapitres[id] ? id : "journee", o, n: 0, etape: o.etapes[0], t: 0, tE: 0, etat: "encours", evts: [], rnd: ctx.rnd, port: ctx.port, largage: ctx.largage, ligne: ctx.ligne,
+      ponton: { x: ctx.port.x - c.x * k - a.x * 4, z: ctx.port.z - c.z * k - a.z * 4, cap: ctx.port.cap, L: 19, l: 1.7 },
+      corde: null, lance: null, prise: null, repos: 0, trop: 0, ph: 0, bute: 0, courseT: null,
+      note: { ruptures: 0, acoups: 0, chocs: 0, aile: 0, vert: 0, vol: 0, ordres: 0, bons: 0, couches: 0, redresses: 0, tRedresse: 0, rude: 0, place: null, sur: 0 },
+      coach: { h: 0.5, trim: 0, derive: 0, tEv: 4, finEv: 0, fm: null, tS: 0, risee: 0, refus: 0, k: 1, haut: 0, loin: false, tOrdre: -9, sens: 0, chutes: 0 } };
+    E.rafaleT = E.id === "journee" ? D().coach.chavire[0] + ctx.rnd() * (D().coach.chavire[1] - D().coach.chavire[0]) : null;
+    return E;
+  }
+  const enVoile = (E, s) => !!VOILE[E.etape] && !s.couche && !(E.repos > 0) && E.etat !== "fini";
+  function suivante(E) {
+    E.evts.push({ k: "etape", de: E.etape }); E.n++; E.tE = 0;
+    if (E.n >= E.o.etapes.length) finir(E); else E.etape = E.o.etapes[E.n];
   }
 
-  // ---------------------------------------------------------------- épreuves
-  // ctx = { x, z, cap (rad, vers le large), libre(x, z) (eau dégagée), rnd, marques (parcours de régate) }
-  function dansLEau(ctx, pts) { return pts.every(p => ctx.libre(p.x, p.z)); }
-  function creerEpreuve(id, ctx) {
-    const o = D().epreuves[id], E = { id, o, t: 0, i: 0, etat: "attente", evts: [], secoues: 0, chocs: 0, rates: 0, touches: 0, portes: [], cibles: [], points: [], tenue: 0, depart: { x: ctx.x, z: ctx.z, cap: ctx.cap } };
-    if (id === "slalom") {
-      let P = null;
-      for (let k = 0; k < 36 && !P; k++) {   // une direction où tout le slalom tient dans l'eau libre, en partant du large
-        const a = ctx.cap + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 18, fx = Math.sin(a), fz = -Math.cos(a), L = [];
-        for (let n = 0; n < o.portes; n++) { const av = 90 + n * o.ecart, lat = n === 0 || n === o.portes - 1 ? 0 : (n % 2 ? 1 : -1) * o.decalage; L.push({ x: ctx.x + fx * av - fz * lat, z: ctx.z + fz * av + fx * lat, fx, fz }); }
-        if (dansLEau(ctx, L) || k === 35) { P = L; E.depart.cap = a; }
-      }
-      const l = o.largeur / 2;
-      E.portes = P.map(p => ({ x: p.x, z: p.z, fx: p.fx, fz: p.fz, b: { x: p.x + p.fz * l, z: p.z - p.fx * l }, t: { x: p.x - p.fz * l, z: p.z + p.fx * l }, fait: 0 }));
-    }
-    if (id === "approche") {
-      let px = ctx.x, pz = ctx.z, a = ctx.cap;
-      for (let n = 0; n < o.bateaux; n++) {
-        let q = null; for (let k = 0; k < 40 && !q; k++) { const b = a + (ctx.rnd() - 0.5) * (1.6 + k * 0.12), d = o.distance * (n ? 1 : 0.7), c = { x: px + Math.sin(b) * d, z: pz - Math.cos(b) * d }; if (ctx.libre(c.x, c.z) && E.cibles.every(e => Math.hypot(e.x - c.x, e.z - c.z) > 90)) { q = c; a = b + (ctx.rnd() < 0.5 ? -1 : 1) * 1.1; } }
-        q = q || { x: px + 60, z: pz }; E.cibles.push({ x: q.x, z: q.z, fait: false }); px = q.x; pz = q.z;
-      }
-    }
-    if (id === "patrouille") E.points = ctx.marques.filter(p => ctx.libre(p.x, p.z)).map(p => ({ x: p.x, z: p.z, fait: false }));
-    return E;
+  // ---------------------------------------------------------------- la corde : un ressort qui ne pousse jamais
+  // attaches a (RIB) et b (F50) : { x, y, z, vx, vz } ; renvoie la force sur b vers a. Trop fort trop longtemps : elle casse.
+  function tirer(E, a, b, dt) {
+    const K = D().corde, c = E.corde, dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d = Math.hypot(dx, dy, dz) || 1, ux = dx / d, uy = dy / d, uz = dz / d;
+    const ext = d - c.L, vit = (a.vx - b.vx) * ux + (a.vz - b.vz) * uz;
+    c.d = d; c.T = ext > 0 ? Math.max(0, K.raideur * ext + K.amorti * vit) : 0; c.k = c.T / K.casse;
+    c.vis = (c.vis || 0) + (c.k - (c.vis || 0)) * Math.min(1, dt * 8);
+    if (c.k > K.acoup && c.calme !== false) { c.calme = false; E.note.acoups++; E.evts.push({ k: "acoup" }); } else if (c.k < K.acoup * 0.55) c.calme = true;
+    c.dep = c.k > 1 ? (c.dep || 0) + dt : 0;
+    if (c.dep > K.casseDuree) { E.corde = null; E.note.ruptures++; E.evts.push({ k: "casse" }); return null; }
+    return { ux, uy, uz, T: c.T };
   }
-  // segment du RIB (px,pz)->(x,z) à travers la porte ? 1 = dedans, -1 = à côté, 0 = pas encore
-  function passe(p, px, pz, Z) {
-    const a = (px - p.x) * p.fx + (pz - p.z) * p.fz, b = (Z.x - p.x) * p.fx + (Z.z - p.z) * p.fz; if (!(a < 0 && b >= 0)) return 0;
-    const k = a / (a - b), lat = Math.abs(-((px + (Z.x - px) * k) - p.x) * p.fz + ((pz + (Z.z - pz) * k) - p.z) * p.fx);
-    return lat < Math.hypot(p.b.x - p.t.x, p.b.z - p.t.z) / 2 ? 1 : -1;
+  const crochet = Z => { const f = AV(Z.cap), l = Z.P.long / 2 - 0.2; return { x: Z.x - f.x * l, y: 1.1, z: Z.z - f.z * l, vx: Z.vx, vz: Z.vz }; };
+  function tirerRib(Z, F, dt) {
+    const f = AV(Z.cap), M = Z.P.masse, l = -F.ux * F.T, m = -F.uz * F.T;
+    Z.v += (l * f.x + m * f.z) / M * dt; Z.lat += (-l * f.z + m * f.x) / M * dt;
   }
-  // bateaux : ILCA visés de l'approche [{ id, s }] ; action = bouton tenu ; secousses et chocs comptés par noter()
-  function majEpreuve(E, Z, dt, o) {
-    if (E.etat === "fini" || E.id === "libre") return E;
-    const px = E.px != null ? E.px : Z.x, pz = E.pz != null ? E.pz : Z.z; E.px = Z.x; E.pz = Z.z;
-    if (E.etat === "encours") E.t += dt;
-    if (E.id === "slalom") {
-      const p = E.portes[E.i], r = passe(p, px, pz, Z);
-      if (r && !(E.i === 0 && r < 0)) {
-        if (E.i === 0) E.etat = "encours";
-        p.fait = r; if (r < 0) { E.rates++; E.t += 5; }
-        E.evts.push({ k: r > 0 ? "porte" : "rate", n: E.i + 1 }); if (++E.i >= E.portes.length) finir(E);
-      }
-      for (const q of E.portes) for (const m of [q.b, q.t]) {
-        const dx = Z.x - m.x, dz = Z.z - m.z, d = Math.hypot(dx, dz), R = 0.55 + 1.3;
-        if (d < R && d > 0.01) { m.vx = (m.vx || 0) + Z.vx * 0.5 - dx / d; m.vz = (m.vz || 0) + Z.vz * 0.5 - dz / d; if (!m.touche) { m.touche = 1; E.touches++; Z.v *= 0.88; E.evts.push({ k: "bouee" }); } }
-        if (m.vx || m.vz) { m.x += m.vx * dt; m.z += m.vz * dt; m.vx *= Math.exp(-dt * 2); m.vz *= Math.exp(-dt * 2); }   // la bouée est poussée, son mouillage la freine
-      }
-    } else if (E.id === "approche") {
-      if (E.etat === "attente" && Math.abs(Z.v) > 0.6) E.etat = "encours";
-      E.prise = null; let tenu = false;
-      o.bateaux.forEach((b, i) => {
-        const c = E.cibles[i]; if (!c || c.fait) return; c.x = b.s.x; c.z = b.s.z;
-        const e = ecartCoques(Z, b.s), vr = Math.hypot(Z.vx - b.s.vx, Z.vz - b.s.vz); if (e.d > E.o.portee) return;
-        E.prise = { i, pret: vr < E.o.vMax, vr };
-        if (o.action && (E.tenu === i || vr < E.o.vMax)) {
-          tenu = true; E.tenu = i; E.tenue += dt; const k = Math.min(1, dt * 3);   // on se tient au bateau : les deux vont ensemble
-          Z.v += (((b.s.vx - Z.vx) * Math.sin(Z.cap) - (b.s.vz - Z.vz) * Math.cos(Z.cap))) * k; Z.lat += ((b.s.vx - Z.vx) * Math.cos(Z.cap) + (b.s.vz - Z.vz) * Math.sin(Z.cap)) * k; Z.omega *= 1 - k;
-          if (E.tenue >= E.o.tenue) { c.fait = true; E.i++; E.tenue = 0; E.tenu = null; E.evts.push({ k: "tenu", n: E.i }); }
-        }
-      });
-      if (!tenu) { E.tenue = Math.max(0, E.tenue - dt * 2); E.tenu = null; }
-      if (E.i >= E.cibles.length) finir(E);
-    } else if (E.id === "patrouille") {
-      if (E.etat === "attente" && Math.abs(Z.v) > 0.6) E.etat = "encours";
-      const p = E.points[E.i]; if (p && Math.hypot(p.x - Z.x, p.z - Z.z) < E.o.rayon) { p.fait = true; E.i++; E.evts.push({ k: "point", n: E.i }); if (E.i >= E.points.length) finir(E); }
+  // où le bout s'attache sur le F50 : étrave (remorque) ou coque haute (redressement)
+  function attacheF50(s) {
+    const f = AV(s.cap), F = D().f50, C = D().couche;
+    if (!s.couche) return { x: s.x + f.x * F.etrave, y: 1.2, z: s.z + f.z * F.etrave, vx: (s.vx || 0) - f.z * (s.omega || 0) * F.etrave, vz: (s.vz || 0) + f.x * (s.omega || 0) * F.etrave };
+    const m = coteAile(s), k = C.ecart * (0.5 - Math.cos(s.phi));
+    return { x: s.x + m.x * k, y: 0.6 + C.ecart * Math.sin(s.phi), z: s.z + m.z * k, vx: (s.vx || 0) + m.x * C.ecart * Math.sin(s.phi) * (s.phid || 0), vz: (s.vz || 0) + m.z * C.ecart * Math.sin(s.phi) * (s.phid || 0) };
+  }
+  // côté où l'aile est tombée (vecteur horizontal, perpendiculaire aux coques)
+  const coteAile = s => ({ x: Math.cos(s.cap) * s.couche, z: Math.sin(s.cap) * s.couche });
+
+  // ---------------------------------------------------------------- F50 posé sur ses coques : à la remorque, ou à la dérive
+  function pasPose(E, Z, s, dt, env) {
+    const F = D().f50, f = AV(s.cap), r = { x: -f.z, z: f.x }, v = s.v || 0, lat = s.lat || 0, w = s.omega || 0, vR = env.vent.force * 0.5144, wd = env.vent.dir * Math.PI / 180;
+    let fx = 0, fz = 0, couple = 0;
+    if (E.corde && !E.corde.haut) {
+      const a = tirer(E, crochet(Z), attacheF50(s), dt);
+      if (a) { fx += a.ux * a.T; fz += a.uz * a.T; couple += (a.ux * r.x + a.uz * r.z) * a.T * F.etrave; tirerRib(Z, a, dt); }
     }
-    return E;
+    const pv = 0.6 * F.prisePortVent * vR * vR; fx -= Math.sin(wd) * pv; fz += Math.cos(wd) * pv;
+    // trop vite sur ses coques, sans aile pour le tenir : il embarde de plus en plus
+    if (E.corde) { E.ph += dt * 6.283 / F.perEmbardee; const k = clamp((v - F.vEmbardee) / 2.5, 0, 1.6); couple += F.embardee * k * k * (1 + k) * Math.sin(E.ph) * v / 5; E.embarde = k; } else E.embarde = 0;
+    s.v = v + ((fx * f.x + fz * f.z - F.frein * v - F.freinV2 * v * Math.abs(v)) / F.masse + w * lat) * dt;
+    s.lat = lat + ((fx * r.x + fz * r.z - F.freinLat * lat - F.freinLatV2 * lat * Math.abs(lat)) / F.masse - w * v) * dt;
+    s.omega = w + (couple - F.amortLacet * w * (0.4 + 0.25 * Math.abs(v)) - 5000 * lat * Math.abs(v) * 0.4) / F.inertie * dt;
+    s.cap = wrapPi(s.cap + s.omega * dt); s.th = 0; s.vol = Math.max(0, (s.vol || 0) - dt); s.volOn = false; s.chavire = 0;
+    s.vx = f.x * s.v + r.x * s.lat + env.courant.x; s.vz = f.z * s.v + r.z * s.lat + env.courant.z; s.x += s.vx * dt; s.z += s.vz * dt; s.sog = Math.hypot(s.vx, s.vz);
+    E.trop = E.corde && v > F.vCouche ? E.trop + dt : Math.max(0, E.trop - dt); if (E.trop > F.tCouche) { E.trop = 0; coucher(E, s, Math.sin(E.ph) > 0 ? 1 : -1, "vitesse"); }
+  }
+
+  // ---------------------------------------------------------------- F50 couché : phi = 90° sur le flanc, 0 = droit, 180 = à l'envers
+  function coucher(E, s, cote, pourquoi) {
+    s.couche = cote || 1; s.coteBome = s.couche; s.phi = 0.35; s.phid = 1.1; s.chavire = s.couche; s.tChute = 0; s.vol = 0; s.volOn = false; s.omega = 0; s.lat = 0; s.hVol = 0;
+    E.sombre = 0; E.tCouche = 0; E.corde = null; E.lance = null; E.tombe = true; E.note.couches++; E.evts.push({ k: "couche", pourquoi });
+  }
+  function pasCouche(E, Z, s, dt, env) {
+    const C = D().couche, F = D().f50, RD = Math.PI / 180, m = coteAile(s), f = AV(s.cap); let droit = 0, fx = 0, fz = 0;
+    E.tCouche += dt;
+    if (E.tombe) { if (s.phi > 1.45) E.tombe = false; }
+    else E.sombre = Math.min(C.sombreMax, E.sombre + (E.corde && E.corde.k > 0.12 ? 0 : C.sombre * dt));
+    if (E.corde && E.corde.haut) {
+      const at = attacheF50(s), a = tirer(E, crochet(Z), at, dt);
+      if (a) { tirerRib(Z, a, dt); fx = a.ux * a.T; fz = a.uz * a.T; const h = C.ecart * Math.sin(s.phi); droit = -(fx * m.x + fz * m.z) * h - a.uy * a.T * C.ecart * Math.cos(s.phi) * 0.6; E.axe = -(a.ux * m.x + a.uz * m.z); }
+    } else E.axe = null;
+    const eq = (90 + E.sombre) * RD, p = s.phi, plat = sst(55 * RD, 70 * RD, p);
+    if (E.tombe) droit -= C.tombe * 1.6; else droit += -C.resiste * clamp((eq - p) / (9 * RD), -1, 1) * plat + C.tombe * sst(60 * RD, 38 * RD, p) * (0.35 + 0.65 * Math.cos(p));
+    s.phid += (-droit - C.amorti * s.phid) / C.inertie * dt; s.phi = clamp(p + s.phid * dt, -0.05, 150 * RD);
+    if (s.phi > 140 * RD) s.phid = Math.min(0, s.phid);
+    // les coques flottent et traînent dans l'eau
+    const vf = (s.v || 0), vl = (s.lat || 0), r = { x: -f.z, z: f.x }, fr = q => C.frein * q + C.freinV2 * q * Math.abs(q);
+    s.v = vf + (fx * f.x + fz * f.z - fr(vf)) / F.masse * dt; s.lat = vl + (fx * r.x + fz * r.z - 2.2 * fr(vl)) / F.masse * dt;
+    const wd = env.vent.dir * Math.PI / 180, dv = env.vent.force * 0.5144 * 0.02;
+    s.vx = f.x * s.v + r.x * s.lat + env.courant.x - Math.sin(wd) * dv; s.vz = f.z * s.v + r.z * s.lat + env.courant.z + Math.cos(wd) * dv; s.x += s.vx * dt; s.z += s.vz * dt; s.sog = Math.hypot(s.vx, s.vz); s.tChute = (s.tChute || 0) + dt;
+    if (!E.tombe && s.phi <= 0.02) {
+      const choc = Math.abs(s.phid); E.dernChoc = choc;
+      if (choc > C.brutal) {   // tiré trop fort : la coque retombe et le bateau bascule de l'autre côté
+        E.note.rude++; const c = -s.couche; E.corde = null; s.couche = c; s.coteBome = c; s.chavire = c; s.phi = 0.1; s.phid = 0.9; E.tombe = true; E.sombre = 0; E.evts.push({ k: "autreCote" }); return;
+      }
+      if (choc > C.doux) E.note.rude++;
+      E.note.redresses++; E.note.tRedresse += E.tCouche; s.couche = 0; s.chavire = 0; s.phi = null; s.phid = 0; s.v = 0.4; s.lat = 0; s.vol = 0; s.volOn = false; s.envol = 0; s.th = 0; E.corde = null; E.repos = 5;
+      Object.assign(E.coach, { h: 0.5, trim: 0, derive: 0, tEv: 8, haut: 0 }); E.evts.push({ k: "droit", doux: choc <= C.doux, t: E.tCouche });
+    }
+  }
+
+  // ---------------------------------------------------------------- coach : la hauteur de vol du F50, en direct à la radio
+  // vent(x, z) -> { dir, force } ; I = pilote du F50 (js/ia.js), pour les bascules
+  function pasCoach(E, Z, s, dt, vent, I) {
+    const K = D().coach, C = E.coach, n = E.note, al = (a, b) => a + E.rnd() * (b - a);
+    C.loin = Math.hypot(Z.x - s.x, Z.z - s.z) > K.portee;
+    C.tS -= dt;
+    if (C.tS <= 0) {
+      C.tS = 0.4; const ici = vent(s.x, s.z), v7 = { x: s.x + (s.vx || 0) * 6, z: s.z + (s.vz || 0) * 6 }, la = vent(v7.x, v7.z); C.f = ici.force; C.fm = C.fm == null ? ici.force : C.fm + (ici.force - C.fm) * 0.035;
+      C.risee = la.force - ici.force; C.dirMoy = C.dirMoy == null ? ici.dir : C.dirMoy + deg(ici.dir - C.dirMoy) * 0.008;
+      const b = deg(ici.dir - C.dirMoy), tri = s.coteBome < 0, pres = Math.abs(s.TWA || 0) < 90; C.pres = pres; C.refus = (tri ? -b : b) * (pres ? 1 : -1);   // > 0 : virer (ou empanner) fait gagner
+    }
+    if (!s.volOn) { C.h += (0.5 - C.h) * Math.min(1, dt); C.haut = 0; C.k = 1; s.hVol = 0; return; }
+    if (E.t > C.finEv) C.derive = 0;
+    C.tEv -= dt; if (C.tEv <= 0) { C.tEv = al(K.ecartEv[0], K.ecartEv[1]); C.derive = (E.rnd() < 0.5 ? -1 : 1) * al(K.derive[0], K.derive[1]); C.finEv = E.t + al(K.dureeEv[0], K.dureeEv[1]); }
+    C.trim *= 1 - Math.min(1, dt / K.oubli);
+    const raf = E.rafale ? 0.9 : clamp((C.f - C.fm) * K.rafale, -0.2, 0.22);
+    C.vise = 0.5 + C.derive + raf + C.trim; C.h += (C.vise - C.h) * Math.min(1, dt / K.reponse); C.h = clamp(C.h, 0, 1.02);
+    const e = C.h - 0.5, vert = Math.abs(e) < K.vert; C.vert = vert; n.vol += dt; if (vert) n.vert += dt;
+    C.k += ((vert ? K.bonus : C.h < 0.2 ? K.bas : C.h > 0.83 ? K.haut : K.neutre) - C.k) * Math.min(1, dt * 1.5);
+    s.x += (s.vx || 0) * (C.k - 1) * dt; s.z += (s.vz || 0) * (C.k - 1) * dt; s.hVol = e * 1.5;
+    C.haut = C.h > K.tropHaut ? C.haut + dt : 0;
+    if (C.haut > K.tTropHaut) {
+      C.haut = 0;
+      if (E.rafale || (n.couches < 2 && C.chutes >= 1)) { E.rafale = false; coucher(E, s, s.coteBome || 1, "vol"); }
+      else { C.chutes++; s.volOn = false; s.vol = 0; s.v *= 0.5; C.h = 0.3; C.trim = 0; C.derive = 0; C.tEv = 6; E.evts.push({ k: "decroche" }); }
+    }
+  }
+  const deg = a => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
+  // ordre du coach : 1 = plus haut, -1 = plus bas, "virer". Renvoie "bon", "mauvais" ou "loin"
+  function ordonner(E, s, quoi) {
+    const K = D().coach, C = E.coach, n = E.note; if (C.loin) return "loin";
+    if (quoi === "virer") { const ok = C.refus > K.bascule; n.ordres++; if (ok) n.bons++; C.dirMoy = C.dirMoy == null ? null : C.dirMoy + C.refus * 0.5 * (s.coteBome < 0 ? -1 : 1) * (C.pres ? 1 : -1); return ok ? "bon" : "mauvais"; }
+    const e = C.vise == null ? 0 : 0.5 * (C.h + C.vise) - 0.5, ok = quoi * e < -0.07 || (quoi < 0 && C.risee > 1.5);
+    C.trim = clamp(C.trim + quoi * K.ordre, -0.45, 0.45); C.tOrdre = E.t; C.sens = quoi; n.ordres++; if (ok) n.bons++; return ok ? "bon" : "mauvais";
+  }
+
+  // ---------------------------------------------------------------- contacts : ponton et F50
+  // cercle (x, z, r) contre le ponton : { nx, nz, d } si on touche (n vers l'extérieur)
+  function bordPonton(P, x, z, r) {
+    const f = AV(P.cap), dx = x - P.x, dz = z - P.z, a = clamp(dx * f.x + dz * f.z, -P.L, P.L), ex = dx - f.x * a, ez = dz - f.z * a, d = Math.hypot(ex, ez) || 0.01, p = d - P.l - r;
+    return p < 0 ? { nx: ex / d, nz: ez / d, d: -p } : null;
+  }
+  // RIB contre F50 : { nx, nz, d, aile } (n = pour écarter le RIB)
+  function contactF50(Z, s) {
+    const F = D().f50, f = AV(s.cap), r = { x: -f.z, z: f.x }, g = AV(Z.cap), l = Z.P.long / 2 - 1; let best = null;
+    const boite = (a, b, a0, a1, b0, b1, aile) => { const m = 1.2, p = [a1 + m - a, a - a0 + m, b1 + m - b, b - b0 + m], k = p.indexOf(Math.min(...p)); if (p[k] <= 0) return; const n = [[1, 0], [-1, 0], [0, 1], [0, -1]][k]; if (!best || p[k] > best.d) best = { nx: f.x * n[0] + r.x * n[1], nz: f.z * n[0] + r.z * n[1], d: p[k], aile }; };
+    for (const u of [-1, 0, 1]) {
+      const dx = Z.x + g.x * l * u - s.x, dz = Z.z + g.z * l * u - s.z, a = dx * f.x + dz * f.z, b = dx * r.x + dz * r.z;
+      if (!s.couche) boite(a, b, -F.long / 2, F.long / 2, -F.demiLarg, F.demiLarg);
+      else { boite(a, b, -F.long / 2, F.long / 2, 4.1 * s.couche - 1.4, 4.1 * s.couche + 1.4); if (Math.sin(s.phi || 0) > 0.8) { const k = s.couche; boite(a, b, -2.4, 3.6, Math.min(k * 5, k * 26), Math.max(k * 5, k * 26), true); } }
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------- un pas de la journée (120 Hz)
+  // o = { vent: {dir, force}, courant, ventA(x, z), I, action (appui du moment), course: { t, etat, fini, leg } | null }
+  function pasJournee(E, Z, s, dt, o) {
+    if (E.etat === "fini") { if (!s.couche) pasPose(E, Z, s, dt, o); return; }
+    const K = D().corde, n = E.note; E.t += dt; E.tE += dt; E.repos = Math.max(0, E.repos - dt);
+    const voile = enVoile(E, s), hyp = p => Math.hypot(p.x - s.x, p.z - s.z);
+    // le bout : à portée (de l'étrave, ou le long du F50 : un équipier le porte devant) et presque à la même vitesse, on le lance ; accroché, on peut le larguer
+    const at = attacheF50(s), cr = crochet(Z), dC = Math.hypot(at.x - cr.x, at.z - cr.z), dB = Math.min(dC, Math.hypot(at.x - Z.x, at.z - Z.z), s.couche ? 1e9 : hyp(Z) - 3), dv = Math.hypot(Z.vx - (s.vx || 0), Z.vz - (s.vz || 0)), por = s.couche ? D().couche.portee : K.portee;
+    E.prise = !voile && !E.corde && !E.lance && !(E.repos > 0) && !E.tombe && dB < por + 6 ? { d: dB, pret: dB < por && dv < K.vLancer, vite: dv >= K.vLancer } : null;
+    if (E.lance) { E.lance.t += dt; if (E.lance.t > 0.75) { E.lance = null; if (dB < por + 5) { E.corde = { L: Math.max(s.couche ? K.longueurRedresse : K.longueur, dC + 1), haut: !!s.couche, T: 0, k: 0, d: dB }; E.evts.push({ k: "accroche", haut: !!s.couche }); } else E.evts.push({ k: "rate" }); } }
+    if (o.action) {
+      if (E.prise && E.prise.pret) { E.lance = { t: 0 }; E.evts.push({ k: "lance" }); }
+      else if (E.corde && !E.lance) { E.corde = null; E.evts.push({ k: "largue", ok: E.etape === "sortir" && hyp(E.largage) < 40 }); }
+    }
+    // le F50
+    if (s.couche) pasCouche(E, Z, s, dt, o);
+    else if (!voile) { if (E.etape === "prendre" && !E.corde) { s.v = 0; s.lat = 0; s.omega = 0; s.vx = s.vz = 0; s.x = E.port.x; s.z = E.port.z; s.cap = E.port.cap; s.vol = 0; } else pasPose(E, Z, s, dt, o); }
+    else {
+      pasCoach(E, Z, s, dt, o.ventA, o.I);
+      if (E.rafaleT != null && E.etape === "course" && o.course && o.course.etat === "course" && o.course.t > E.rafaleT && s.volOn) { E.rafaleT = null; if (n.couches < 1) { E.rafale = true; E.evts.push({ k: "rafale" }); } }
+      if (s.chavire && !s.couche && n.couches < 2) coucher(E, s, s.coteBome || 1, "vol");
+    }
+    if (!voile && !s.couche) s.hVol = 0;
+    // contacts
+    const g = contactF50(Z, s);
+    if (g) {
+      const vn = -((Z.vx - (s.vx || 0)) * g.nx + (Z.vz - (s.vz || 0)) * g.nz), f = AV(Z.cap); Z.x += g.nx * g.d * 0.8; Z.z += g.nz * g.d * 0.8; if (!voile && E.etape !== "prendre") { s.x -= g.nx * g.d * 0.2; s.z -= g.nz * g.d * 0.2; }
+      if (vn > 0) { Z.v += vn * (g.nx * f.x + g.nz * f.z) * 0.9; Z.lat += vn * (-g.nx * f.z + g.nz * f.x) * 0.9; }
+      if (vn > (g.aile ? 0.5 : 1.3) && !(E.t - (E.tChoc || -9) < 2)) { E.tChoc = E.t; n.chocs++; if (g.aile) n.aile++; if (voile) s.v *= 0.6; E.evts.push({ k: "choc", aile: g.aile, f: vn }); }
+    }
+    const P = E.ponton; E.bute = Math.max(0, E.bute - dt);
+    { const f = AV(Z.cap), l = Z.P.long / 2 - 1; for (const u of [-1, 1]) { const q = bordPonton(P, Z.x + f.x * l * u, Z.z + f.z * l * u, 1.15); if (q) { const vn = -(Z.vx * q.nx + Z.vz * q.nz); Z.x += q.nx * q.d; Z.z += q.nz * q.d; if (vn > 0) { Z.v += vn * (q.nx * f.x + q.nz * f.z); Z.lat += vn * (-q.nx * f.z + q.nz * f.x); } if (vn > 1.5 && !E.bute) { E.bute = 2; if (vn > 2.5) n.chocs++; E.evts.push({ k: "choc", ponton: true, f: vn }); } } } }
+    if (!voile && !s.couche && E.etape !== "prendre") { const f = AV(s.cap); for (const u of [-4, 0, 4]) { const q = bordPonton(P, s.x + f.x * u, s.z + f.z * u, D().f50.demiLarg); if (q) { const vn = -((s.vx || 0) * q.nx + (s.vz || 0) * q.nz); s.x += q.nx * q.d; s.z += q.nz * q.d; if (vn > 0) { s.v += vn * (q.nx * f.x + q.nz * f.z) * 0.9; s.lat += vn * (-q.nx * f.z + q.nz * f.x) * 0.9; s.omega *= 0.8; } if (vn > 0.9 && !E.bute) { E.bute = 2; n.chocs++; E.evts.push({ k: "choc", ponton: true, f50: true, f: vn }); } } } }
+    n.sur = Math.max(n.sur, E.corde ? E.corde.k : 0);
+    // étapes
+    if (s.couche) return;
+    const e = E.etape;
+    if ((e === "prendre" || e === "reprendre") && E.corde) suivante(E);
+    else if (e === "sortir" && !E.corde && hyp(E.largage) < 42) { E.repos = 2.5; suivante(E); }
+    else if (e === "convoi" && hyp(E.ligne) < 190) suivante(E);
+    else if (e === "course" && o.course && o.course.fini) suivante(E);
+    else if (e === "rentrer" && hyp(E.largage) < 75) suivante(E);
+    else if (e === "redresser" && !(E.repos > 3)) suivante(E);
+    else if (e === "accoster") { E.quai = hyp(E.port) < 8 ? (E.quai || 0) + (s.sog < 1.3 ? dt : 0) : 0; if (E.quai > 0.8) { s.v *= 0.3; E.corde = null; suivante(E); } }
   }
   function finir(E) {
-    E.etat = "fini"; const vite = E.t <= E.o.temps, C = [{ k: "temps", ok: vite }];
-    if (E.id === "slalom") C.push({ k: "portes", ok: E.rates === 0, n: E.rates }, { k: "bouees", ok: E.touches === 0, n: E.touches });
-    else C.push({ k: "secousses", ok: E.secoues === 0, n: E.secoues }, { k: "chocs", ok: E.chocs === 0, n: E.chocs });
+    const n = E.note, S = D().etoiles, C = []; E.etat = "fini"; n.pct = n.vol > 5 ? Math.round(100 * n.vert / n.vol) : null;
+    const casse = { k: "casse", ok: n.ruptures === 0 && n.chocs === 0, r: n.ruptures, c: n.chocs }, coach = { k: "coach", ok: (n.pct || 0) >= S.coaching, n: n.pct || 0 }, dr = { k: "droit", ok: n.redresses > 0 && n.tRedresse / Math.max(1, n.redresses) <= S.redresse && n.rude === 0, t: n.tRedresse / Math.max(1, n.redresses), r: n.rude };
+    if (E.id === "journee") C.push(casse, coach, n.couches ? dr : { k: "debout", ok: true });
+    else if (E.id === "coaching") C.push({ k: "place", ok: n.place != null && n.place <= 2, n: n.place }, coach, { k: "debout", ok: n.couches === 0 });
+    else if (E.id === "redressement") C.push({ k: "temps", ok: E.t <= E.o.temps }, { k: "douceur", ok: n.rude === 0 }, { k: "casse", ok: casse.ok, r: n.ruptures, c: n.chocs });
+    else C.push({ k: "temps", ok: E.t <= E.o.temps }, casse, { k: "acoups", ok: n.acoups <= 1, n: n.acoups });
     E.criteres = C; E.etoiles = Math.max(1, C.filter(c => c.ok).length); E.evts.push({ k: "fini" });
   }
   // où aller maintenant (flèche, repère, carte)
-  function viseeEpreuve(E, Z) {
+  function visee(E, Z, s) {
     if (!E || E.etat === "fini") return null;
-    if (E.id === "slalom") return E.portes[E.i] || null;
-    if (E.id === "patrouille") return E.points[E.i] || null;
-    if (E.id === "approche") { let b = null, d = 1e9; for (const c of E.cibles) if (!c.fait) { const e = Math.hypot(c.x - Z.x, c.z - Z.z); if (e < d) { d = e; b = c; } } return b; }
-    return null;
+    if (s.couche) {
+      const m = coteAile(s), a = attacheF50(s); if (E.corde) return { x: s.x - m.x * 70, z: s.z - m.z * 70, loin: true };
+      return { x: a.x - m.x * 7, z: a.z - m.z * 7 };   // côté coques, jamais côté aile
+    }
+    if (enVoile(E, s) || E.repos > 0) return { x: s.x, z: s.z, bateau: true };
+    if (!E.corde) { const f = AV(s.cap); return { x: s.x + f.x * 14, z: s.z + f.z * 14 }; }
+    return E.etape === "accoster" || E.etape === "reprendre" ? E.port : E.largage;
   }
 
-  ILCA.equipe = { parametres, creerRib, mesurer, creerSillage, creuxSillage, majSillage, secouer, ecartCoques, creerEpreuve, majEpreuve, viseeEpreuve };
+  ILCA.equipe = { parametres, creerRib, mesurer, creerSillage, creuxSillage, majSillage, secouer, creerJournee, pasJournee, enVoile, ordonner, visee, coucher, attacheF50, crochet, coteAile, bordPonton };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -312,6 +312,8 @@
       I.virage && (I.virage.tb = I.virage.tb || b.t);
       return inp;
     }
+    // bateau à foils retombé dans l'eau au près : il abat pour reprendre de la vitesse et redécoller, puis il relofe
+    { const F = ILCA.polaires[b.serie] && ILCA.polaires[b.serie].foil; if (cible != null && F && !b.volOn && !b.chavire && Math.abs(cible) < 62 && (b.TWS || 0) > 8) cible = Math.sign(cible) * 62; }
     if (cible != null) err = wrap180(cible - b.TWA);
     else if (capVise != null) err = -wrap180(capVise - b.cap * R2D);
     else err = 0;

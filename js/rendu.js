@@ -2541,8 +2541,9 @@
     // gîte : la physique du dériveur (470) ; le cata vole à plat (un peu de gîte au vent en vol) et chavire sur le flanc
     const th = D.ac ? (ch ? side * Math.min(0.5, (s.tChute || 2) * 0.3) : -side * 0.05 * lisse) : D.cata ? (ch ? side * Math.min(1.4, (s.tChute || 2) * 0.9) : -side * 0.06 * lisse) : s.th * s.coteBome;
     B.root.position.set(s.x, B.bobY - 0.04 + (ch && D.cata ? Math.min(1.2, (s.tChute || 2)) * 0.6 : 0), s.z);
-    B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005) - (ch && D.ac ? 0.12 : 0), -s.cap, -th + 0.6 * B.rollW);   // AC : gros plongeon, étrave dans l'eau
-    B.pl.position.y = (foilB ? ((ILCA.foils && (ILCA.foils[B.double] || ILCA.foils["Nacra 17"]) || {}).hauteurVol || 0.95) : 0.95) * lisse;
+    if (s.phi != null && ch) { const e = 0.5 * 8.2, dq = side * e * (1 - Math.cos(s.phi)); B.root.position.set(s.x + sx * dq, B.bobY + e * Math.sin(s.phi) * 0.97, s.z + sz * dq); }   // couché : il pivote sur la coque qui flotte
+    B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005) - (ch && D.ac ? 0.12 : 0) + (s.hVol || 0) * 0.012, -s.cap, -(s.phi != null && ch ? side * s.phi : th) + 0.6 * B.rollW);   // AC : gros plongeon, étrave dans l'eau
+    B.pl.position.y = (foilB ? ((ILCA.foils && (ILCA.foils[B.double] || ILCA.foils["Nacra 17"]) || {}).hauteurVol || 0.95) : 0.95) * lisse + (s.hVol || 0) * lisse;
     if (B.foilsF50) for (const g of B.foilsF50) {   // F50 : foil au vent remonté en vol, foil sous le vent descendu
       const cible = g.userData.sx === -side && lisse > 0.3 && !ch ? 1.65 : 0;
       g.userData.y += (cible - g.userData.y) * Math.min(1, dt * 1.5); g.position.y = g.userData.y;
@@ -3801,6 +3802,7 @@
   ];
   R.VUES = VUES;
   let camYaw = null, camInit = false, nImg = 0;
+  R.recadrer = () => { camInit = false; camYaw = null; };   // la caméra repart juste derrière le bateau (début de partie)
   const camPos = new T.Vector3(), camLook = new T.Vector3();
 
   // Résolution adaptative : si les images ralentissent, on baisse la définition (et on remonte quand ça va)
@@ -4121,15 +4123,19 @@
     } else {
       const ob = opts.orbite || { yaw: 0, pitch: 0, zoom: 1 };
       // kite : caméra plus loin et regard plus haut pour voir l'aile ; planche : un peu plus loin (gréement haut, vol)
-      const ce = (opts.camEch || 1) * (B.kite ? 2.3 : B.planche ? 1.15 : B.D && B.D.ac ? ((ILCA.foils[B.double] || {}).camEch || 2) : 1), yw = camYaw + ob.yaw, ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
+      const ce = (opts.camEch || 1) * (B.kite ? 2.3 : B.planche ? 1.15 : B.D && B.D.ac ? ((ILCA.foils[B.double] || {}).camEch || 2) : 1), yw = camYaw + ob.yaw + (opts.duo ? opts.duo.lacet : 0), ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
       tp = new T.Vector3(s.x - ox * dd, Math.max(0.8, (V.h * ce + ob.pitch * 8) * ob.zoom) + bobY * 0.5, s.z - oz * dd);
-      tl = new T.Vector3(s.x + cx * V.look * 0.3 * ce, V.lh * ce + bobY * 0.3 + (B.kite ? 3.5 : 0), s.z + cz * V.look * 0.3 * ce);
+      tl = new T.Vector3(s.x + (opts.duo ? ox : cx) * V.look * 0.3 * ce, V.lh * ce + bobY * 0.3 + (B.kite ? 3.5 : 0), s.z + (opts.duo ? oz : cz) * V.look * 0.3 * ce);
       if (B.pl) { tp.y += B.pl.position.y * 0.7; tl.y += B.pl.position.y * 0.7; }   // la caméra monte avec le vol
       roll = -s.th * s.coteBome * 0.16;
       // sensation de vitesse : la caméra traîne un peu plus quand ça va vite, et tremble quand l'étrave tape
       const kn = s.v * (s.fV || 1) / 0.514;
       tp.addScaledVector(new T.Vector3(ox, 0, oz), -S.clamp((kn - 3) / 7, 0, 1) * 0.7);
       tp.y -= S.clamp((kn - 2.5) / 6, 0, 1) * 0.3;   // plus bas quand ça va vite : l'eau défile plus près
+      if (opts.duo && opts.duo.k > 0.002) {   // équipe technique : le RIB et le F50 ensemble dans l'image (remorque, redressement)
+        const q = opts.duo, L = Math.hypot(q.x - s.x, q.z - s.z), mx = s.x + (q.x - s.x) * 0.5, mz = s.z + (q.z - s.z) * 0.5, a = camYaw + ob.yaw + q.cote * q.angle, D = (20 + L * 0.95) * ob.zoom, k = q.k * q.k * (3 - 2 * q.k);
+        tp.lerp(new T.Vector3(mx - Math.sin(a) * D, (7 + L * 0.16 + ob.pitch * 10) * ob.zoom, mz + Math.cos(a) * D), k); tl.lerp(new T.Vector3(mx, 4, mz), k);
+      }
       R.secousse = Math.max((R.secousse || 0) * Math.exp(-dt * 6), Math.min(1, s.semi ? Math.max(0, (s.choc || 0) - 1.2) / 4 : (s.choc || 0) * 0.5));
       if (R.secousse > 0.02) { const a = R.secousse * 0.09; tp.x += (Math.random() - 0.5) * a; tp.y += (Math.random() - 0.5) * a; tp.z += (Math.random() - 0.5) * a; tl.y += (Math.random() - 0.5) * a * 0.6; }
     }

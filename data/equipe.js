@@ -9,10 +9,10 @@ ILCA.equipeData = {
   // charges : m en kg, x en m depuis le milieu du bateau (+ vers l'avant)
   ribs: {
     leger: { nom: ["Le Léger", "The Light One"], sous: ["Petit et vif, tourne sur place", "Small and lively, turns on a dime"],
-      zod: { long: 5.5, forme: "v", n: 1, ch: 115, boud: "gros", cons: "centrale", sieg: "jockey", c: { coque: "#E7ECEE", boudin: "#C71800", console: "#E3E5E7", moteur: "#020202", pilote: "#020C2C", siege: "#020202" } },
+      zod: { long: 5.5, forme: "v", n: 1, ch: 200, boud: "gros", cons: "centrale", sieg: "jockey", c: { coque: "#E7ECEE", boudin: "#C71800", console: "#E3E5E7", moteur: "#020202", pilote: "#020C2C", siege: "#020202" } },
       charges: [] },
-    costaud: { nom: ["Le Costaud", "The Tough One"], sous: ["Lourd, passe dans la mer, long à déjauger", "Heavy, soft in waves, slow to plane"],
-      zod: { long: 8, forme: "grandv", n: 2, ch: 115, boud: "gros", cons: "cabine", sieg: "quatre", arc: "ttop", c: { coque: "#020C2C", boudin: "#979EA5", console: "#E3E5E7", moteur: "#020202", toit: "#E7ECEE", pilote: "#B31001", siege: "#020202" } },
+    costaud: { nom: ["Le Costaud", "The Tough One"], sous: ["Lourd et puissant, le roi du remorquage", "Heavy and powerful, the towing king"],
+      zod: { long: 8, forme: "grandv", n: 2, ch: 300, boud: "gros", cons: "cabine", sieg: "quatre", arc: "ttop", c: { coque: "#020C2C", boudin: "#979EA5", console: "#E3E5E7", moteur: "#020202", toit: "#E7ECEE", pilote: "#B31001", siege: "#020202" } },
       charges: [{ m: 180, x: 1.2 }, { m: 160, x: -1.6 }] },   // caisse à outils et pièces devant, glacière et bouts derrière
     rapide: { nom: ["Le Rapide", "The Fast One"], sous: ["Très vite, saute et vire large", "Very fast, jumps and turns wide"],
       zod: { long: 6.5, forme: "redans", n: 1, ch: 300, boud: "fins", cons: "course", sieg: "baquets", c: { coque: "#020202", boudin: "#950106", console: "#020202", moteur: "#E7ECEE", pilote: "#020202", siege: "#950106" } },
@@ -53,13 +53,57 @@ ILCA.equipeData = {
     seuil: 0.16, delai: 3     // en dessous, le voilier ne sent rien ; s avant qu'il compte une nouvelle secousse
   },
 
-  // --- Épreuves de pilotage : temps en s pour l'étoile de rapidité ---
-  epreuves: {
-    libre: { nom: ["Sortie libre", "Free ride"], sous: ["Balade au milieu d'une flotte d'ILCA", "Ride among an ILCA fleet"], flotte: 7 },
-    slalom: { nom: ["Slalom", "Slalom"], sous: ["Dix portes, rouge à gauche, vert à droite", "Ten gates, red to port, green to starboard"], portes: 10, ecart: 70, decalage: 16, largeur: 14, temps: 62 },
-    approche: { nom: ["Approche douce", "Gentle approach"], sous: ["Viens bord à bord de trois ILCA arrêtés", "Come alongside three stopped ILCAs"], bateaux: 3, distance: 190, temps: 135, tenue: 2, portee: 1.5, vMax: 1.1, choc: 0.9 },
-    patrouille: { nom: ["Patrouille calme", "Quiet patrol"], sous: ["Fais le tour de la flotte sans la secouer", "Go round the fleet without shaking it"], flotte: 9, rayon: 16, temps: 135 }
+  // --- La journée du F50 (Charles 22/12, demande d'un joueur) : du port au retour, coaching et redressement ---
+  // chapitres : étapes dans l'ordre ; temps = s pour l'étoile de rapidité ; flotte = F50 en course (le tien compris)
+  chapitres: {
+    journee: { nom: ["La journée complète", "The full day"], sous: ["Du ponton au ponton, avec ton F50", "Dock to dock, with your F50"], etapes: ["prendre", "sortir", "convoi", "course", "rentrer", "reprendre", "accoster"], flotte: 4, heure: 9 },
+    sortie: { nom: ["Sortie du port", "Leaving port"], sous: ["Lance le bout et remorque-le au large", "Throw the line and tow it out"], etapes: ["prendre", "sortir"], flotte: 1, heure: 9, temps: 120 },
+    coaching: { nom: ["Coach à la radio", "Radio coach"], sous: ["Suis la course et règle son vol", "Follow the race and tune its flight"], etapes: ["course"], flotte: 4, heure: 14 },
+    redressement: { nom: ["Le redresser", "Righting it"], sous: ["Il est couché : remets-le droit", "It has capsized: bring it back up"], etapes: ["redresser"], flotte: 1, heure: 15, temps: 75 },
+    retour: { nom: ["Retour au ponton", "Back to the dock"], sous: ["Le soir, arrive tout doucement", "At dusk, come in very gently"], etapes: ["reprendre", "accoster"], flotte: 1, heure: 19.6, temps: 170 }
   },
-  ordre: ["libre", "slalom", "approche", "patrouille"],
-  couleurs: { babord: "#D7261E", tribord: "#1FA84F", bande: "#FFFFFF", cible: "#E4570B" }   // balisage français : rouge à bâbord, vert à tribord en entrant
+  ordre: ["journee", "sortie", "coaching", "redressement", "retour"],
+  heures: { prendre: 9, sortir: 10, convoi: 12.5, course: 15, rentrer: 18.5, reprendre: 19.6, accoster: 20.2 },   // la lumière avance avec la journée
+  vent: { min: 12, max: 18 },              // nds : un F50 vole à partir de 7, on reste dans du vent qui marche
+
+  f50: {
+    long: 15, demiLarg: 4.4, etrave: 7.4, masse: 2900,        // kg avec les 6 équipiers [H]
+    frein: 70, freinV2: 55, freinLat: 1500, freinLatV2: 900,  // N/(m/s) et N/(m/s)² : coque posée, foils en bas [H]
+    inertie: 72000, amortLacet: 95000,
+    prisePortVent: 5,                                         // m² de fardage, aile en drapeau
+    vEmbardee: 5.4, embardee: 15000, perEmbardee: 5.2,        // m/s (10,5 nds) : au-dessus il embarde de plus en plus
+    vCouche: 8.6, tCouche: 2.5                                // m/s (17 nds) pendant 2,5 s en remorque : il se couche
+  },
+  corde: {
+    longueur: 17, longueurRedresse: 24,   // m
+    raideur: 3600, amorti: 2600,          // N/m, N/(m/s)
+    casse: 15000, casseDuree: 0.07,       // N : au-dessus le bout casse
+    acoup: 0.55,                          // part de la casse à partir de laquelle on compte un à-coup
+    portee: 13, vLancer: 2.6,             // m et m/s (écart de vitesse) pour lancer le bout
+    couleurs: ["#F4F1E6", "#F5B21A", "#E0301E"]   // mou, tendu, prêt à casser
+  },
+  couche: {
+    ecart: 8.2,                           // m entre les deux coques : le bras de levier
+    resiste: 30000,                       // N·m : l'aile dans l'eau retient le bateau tant qu'il est à plat
+    tombe: 40000,                         // N·m : passé 55° il retombe tout seul sur ses coques
+    amorti: 95000, inertie: 230000,
+    sombre: 0.45, sombreMax: 25,          // °/s et ° : l'aile se remplit, il part doucement à l'envers
+    doux: 0.44, brutal: 0.58,              // rad/s à la retombée : en douceur en dessous ; au-dessus il repart de l'autre côté
+    frein: 900, freinV2: 1100,
+    portee: 15
+  },
+  coach: {
+    portee: 380,                          // m : portée de la radio
+    vert: 0.17,                           // demi-largeur de la zone de vol parfait (0 = posé, 1 = le foil sort de l'eau)
+    ordre: 0.21, oubli: 7,                // effet d'un ordre, et s avant que l'équipage revienne à son réglage
+    reponse: 1.2, ecartEv: [5, 9], derive: [0.24, 0.38], dureeEv: [4, 6.5],
+    rafale: 0.06,                         // montée par nœud de vent en plus
+    bonus: 1.09, bas: 0.88, haut: 0.97, neutre: 0.99,
+    tropHaut: 0.93, tTropHaut: 1.5,       // au-dessus pendant 1,5 s : le foil sort de l'eau
+    bascule: 4,                           // ° de bascule à partir desquels virer est un bon ordre
+    chavire: [75, 110]                    // s de course : la grosse rafale de la journée
+  },
+  etoiles: { coaching: 60, redresse: 90 },   // % de vol parfait ; s pour le remettre droit
+
+  couleurs: { babord: "#D7261E", tribord: "#1FA84F", bande: "#FFFFFF", cible: "#E4570B", ponton: "#B08A5E", flotteur: "#DDE2E5", pieu: "#4A5055", cabine: "#F4F6F7", bollard: "#22262A" }   // balisage français : rouge à bâbord, vert à tribord en entrant
 };

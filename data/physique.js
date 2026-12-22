@@ -287,7 +287,7 @@ ILCA.decorMoteurs = {
     palma: ["semi", "vedette"], kiel: ["vedette", "pilote", "semi"], weymouth: ["semi", "peche", "vedette"]
   }
 };
-ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35, port: 0.5, vhf: 0.25, fanfare: 0.16, foil: 0.05 };   // port : ambiance des menus (clapot, drisses, mouettes)
+ILCA.volumesSon = { eau: 0.07, surf: 0.12, choc: 0.35, port: 0.5, vhf: 0.25, fanfare: 0.16, foil: 0.05, deferlante: 0.12 };   // port : ambiance des menus (clapot, drisses, mouettes)
 // Modes drôles (Charles 20/12) :
 // chat et souris : la souris gagne si elle tient `duree` s ; le chat attrape à moins de `rayonPrise` m ;
 //   on reste dans un cercle de `zone` m autour du départ ; les souris ont `avance` s d'avance ; puis on inverse les rôles.

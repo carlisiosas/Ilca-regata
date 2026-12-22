@@ -37,6 +37,9 @@
       S.surfF = ctx.createBiquadFilter(); S.surfF.type = "bandpass"; S.surfF.frequency.value = 1400; S.surfF.Q.value = 0.5;
       S.surfG = ctx.createGain(); S.surfG.gain.value = 0;
       bruit().connect(S.surfF); S.surfF.connect(S.surfG); S.surfG.connect(S.master);
+      // crête qui casse tout près : « chhh » qui monte et retombe avec la déferlante (rendu.js R.deferle)
+      S.defF = ctx.createBiquadFilter(); S.defF.type = "bandpass"; S.defF.frequency.value = 1100; S.defF.Q.value = 0.35;
+      S.defG = ctx.createGain(); S.defG.gain.value = 0; bruit().connect(S.defF); S.defF.connect(S.defG); S.defG.connect(S.master);
       S.actif = true; S.dernierChoc = 0;
     } catch (e) { S.actif = false; }
   };
@@ -49,6 +52,7 @@
     S.ventF.frequency.setTargetAtTime(300 + aws * 28, now, 0.2);
     const v = b.v / 0.514;
     // eau le long de la coque (Charles 20/12 : « horrible ») : souffle doux et grave qui ondule, bien plus bas qu'avant
+    const dfl = (ILCA.rendu && ILCA.rendu.deferle) || 0; S.defG.gain.setTargetAtTime(dfl * (ILCA.volumesSon && ILCA.volumesSon.deferlante != null ? ILCA.volumesSon.deferlante : 0.12), now, dfl > (S.dflP || 0) ? 0.12 : 0.5); S.dflP = dfl; S.defF.frequency.setTargetAtTime(700 + 900 * dfl, now, 0.3);
     const VS = ILCA.volumesSon || {}, ond = 0.7 + 0.3 * Math.sin(t * 1.3) * Math.sin(t * 0.37 + 1);
     S.eauG.gain.setTargetAtTime(Math.min(1, (v / 7) ** 2) * (VS.eau != null ? VS.eau : 0.07) * ond, now, k);
     S.eauF2.frequency.setTargetAtTime(600 + v * 70, now, 0.3);

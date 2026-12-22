@@ -5,7 +5,11 @@
   const ILCA = window.ILCA, T = THREE, S = ILCA.sim;
   const D2R = Math.PI / 180;
   const R = {};
-  const MAXO = 8;
+  const MAXO = 11;
+  // instants relus pour chaque crête (s) : un peu devant elle (l'écume dévale la face) puis derrière (la mousse reste sur place et se défait)
+  const TAUS = [-0.28, -0.12, 0.06, 0.26, 0.5, 0.78, 1.1, 1.45, 1.85, 2.3, 2.9, 3.6];
+  const DEF = () => ILCA.deferlantes || {};
+  let brise = { T: 9, ir: 1, pench: 0, levre: 0, k: 0 };   // déferlantes : seuil, normalisation, penché des crêtes, lèvre, force 0-1
   let ondes = [];
   R.setMer = function (comps) {
     ondes = comps.slice(0, MAXO);
@@ -16,26 +20,41 @@
         const c = ondes[i];
         u.uW.value[i].set(c ? c.dx : 0, c ? c.dz : 0, c ? c.k : 0, c ? c.a : 0);
         u.uP.value[i].set(c ? c.om : 0, c ? c.Q : 0, c ? c.ph0 : 0, 0);
+        for (let q = 0; q < 3; q++) { const o = c ? c.om : 0, v = u.uBc.value, w = TAUS.slice(q * 4, q * 4 + 4).map(x => x * o); v[i * 6 + q * 2].set(...w.map(Math.cos)); v[i * 6 + q * 2 + 1].set(...w.map(Math.sin)); }
       }
-      u.uAmpTot.value = Math.max(0.05, ondes.reduce((s, c) => s + c.a, 0));
+      u.uAmpTot.value = Math.max(0.05, 2.23 * Math.sqrt(ondes.reduce((s, c) => s + c.a * c.a, 0)));
     }
+    majBrise();
   };
+  // Déferlantes : une crête casse quand son accélération dépasse un seuil. Le seuil descend avec le vent (rien sous ~10 nds,
+  // quelques moutons à 13, beaucoup à 25), donc la part de mer blanche suit la réalité quelle que soit la houle.
+  function majBrise() {
+    const D = DEF(), f = vvTws || 0, k = S.clamp((f - (D.debut || 10)) / ((D.plein || 27) - (D.debut || 10)), 0, 1), rms = Math.sqrt(ondes.reduce((s, c) => s + (c.k * c.a) ** 2, 0) / 2) || 1;
+    const Hs = 4 * Math.sqrt(ondes.reduce((s, c) => s + (c.type === "houle" ? 0 : c.a * c.a), 0) / 2);
+    brise = { T: f < (D.debut || 10) ? 9 : (D.seuilDebut || 2.75) + ((D.seuilPlein || 1.6) - (D.seuilDebut || 2.75)) * Math.pow(k, 0.75), ir: 1 / rms, pench: (D.penche != null ? D.penche : 0.5) * Hs * S.clamp((f - 6) / 12, 0, 1), levre: (D.levre != null ? D.levre : 0.16) * Hs, k: k * (D.ecume != null ? D.ecume : 1) };
+    if (R.waterMats) for (const m of R.waterMats) { m.uniforms.uBr.value.set(brise.T, brise.ir, brise.pench, brise.levre); m.uniforms.uBv.value.set(D.ecume != null ? D.ecume : 1, D.vie || 1.7, k, 0); }
+  }
+  const lisse = (a, b, x) => { const u = x < a ? 0 : x > b ? 1 : (x - a) / (b - a); return u * u * (3 - 2 * u); };
+  // force de la déferlante en un point (0 = rien, 1 = la crête s'écroule), et où elle va
+  R.casse = function (x, z, t) { let g = 0; for (const c of ondes) g += c.k * c.a * Math.sin(c.k * (c.dx * x + c.dz * z) - c.om * t + c.ph0); return lisse(brise.T, brise.T + 0.6, g * brise.ir); };
   R.hauteur = (x, z, t) => S.hauteurMer(ondes, x, z, t);
   // Surface exactement comme la dessine la carte graphique (Gerstner + petites vagues de vent) :
   // le bateau et la caméra se posent dessus, rien ne traverse l'eau.
   let rides = [];
   const fadeL = L => { const u = Math.min(1, Math.max(0, (L - 2.5 * 0.625) / (2.5 * 0.625))); return u * u * (3 - 2 * u); };
   R.surface = function (x, z, t) {
-    let px = x, pz = z;
+    let px = x, pz = z, g = 0; const wv = R.UA ? R.UA.uVentC.value : { x: 0, y: 0 };
     for (let it = 0; it < 3; it++) {
-      let dx = 0, dz = 0;
-      for (const c of ondes) { if (c.a <= 0) continue; const a = c.a * fadeL(6.2832 / c.k), ph = c.k * (c.dx * px + c.dz * pz) - c.om * t + c.ph0, q = c.Q * a * Math.cos(ph); dx += q * c.dx; dz += q * c.dz; }
+      let dx = 0, dz = 0; g = 0;
+      for (const c of ondes) { if (c.a <= 0) continue; const a = c.a * fadeL(6.2832 / c.k), ph = c.k * (c.dx * px + c.dz * pz) - c.om * t + c.ph0, q = c.Q * a * Math.cos(ph); g += c.k * a * Math.sin(ph); dx += q * c.dx; dz += q * c.dz; }
+      g *= brise.ir; const pe = brise.pench * lisse(0.5, 3, g); dx += wv.x * pe; dz += wv.y * pe;
       for (const c of rides) { const a = c.a * fadeL(c.L), ph = c.k * (c.dx * px + c.dz * pz) - c.om * t + c.ph, q = c.Q * a * Math.cos(ph); dx += q * c.dx; dz += q * c.dz; }
       px = x - dx; pz = z - dz;
     }
     let y = 0;
     for (const c of ondes) { if (c.a <= 0) continue; y += c.a * fadeL(6.2832 / c.k) * Math.sin(c.k * (c.dx * px + c.dz * pz) - c.om * t + c.ph0); }
     for (const c of rides) y += c.a * fadeL(c.L) * Math.sin(c.k * (c.dx * px + c.dz * pz) - c.om * t + c.ph);
+    y += brise.levre * lisse(brise.T, brise.T + 0.6, g);
     if (R.fftOn) y += R.ocean.A.hauteur(x, z) + R.ocean.C.hauteur(x, z);
     return y;
   };
@@ -71,6 +90,7 @@
       const O = R.ocean;
       for (const m of R.waterMats) { m.uniforms.uFP.value.set(O.A.L, O.A.echD, O.A.echS, 1); m.uniforms.uFQ.value.set(O.B.L, O.B.echS, 0, 0); m.uniforms.uFR.value.set(O.C.L, O.C.echD, O.C.echS, 1); }
     } else for (const m of R.waterMats) m.uniforms.uFP.value.w = 0;
+    majBrise();
     rides.forEach((c, i) => { c.a = c.a0 * kA; for (const m of R.waterMats) m.uniforms.uS.value[i].set(c.dx, c.dz, c.k, c.a); });
   }
 
@@ -98,6 +118,26 @@
     t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter;
     t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
     return t;
+  }
+  // Mousse de vague (répétable, calculée une fois) : R = dentelle (mailles de bulles, plus haut = plus tenace), G = gros volumes, B = petites bulles
+  function texMousse() {
+    const N = 512, d = new Uint8Array(N * N * 4); let seed = 777; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const bruit = n => { const g = Float32Array.from({ length: n * n }, rnd); return (x, y) => { x *= n; y *= n; const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); const a = ((i % n) + n) % n, b = ((j % n) + n) % n, c = (a + 1) % n, e = (b + 1) % n; return (g[b * n + a] * (1 - u) + g[b * n + c] * u) * (1 - v) + (g[e * n + a] * (1 - u) + g[e * n + c] * u) * v; }; };
+    const cell = n => { const P = Array.from({ length: n * n }, () => [rnd(), rnd()]); return (x, y) => { x *= n; y *= n; const i = Math.floor(x), j = Math.floor(y); let f1 = 9, f2 = 9; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const q = P[(((j + b) % n) + n) % n * n + (((i + a) % n) + n) % n], dx = i + a + q[0] - x, dy = j + b + q[1] - y, r = dx * dx + dy * dy; if (r < f1) { f2 = f1; f1 = r; } else if (r < f2) f2 = r; } return Math.sqrt(f2) - Math.sqrt(f1); }; };
+    const b1 = bruit(5), b2 = bruit(11), b3 = bruit(23), b4 = bruit(51), b5 = bruit(117), c1 = cell(9), c2 = cell(21), c3 = cell(47);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = x / N, v = y / N, w1 = b2(u, v) - 0.5, w2 = b2(v, u) - 0.5, w3 = b3(u, v) - 0.5, w4 = b3(v, u) - 0.5, U = u + w1 * 0.07 + w3 * 0.03, V = v + w2 * 0.07 + w4 * 0.03;
+      const vol = b1(u, v) * 0.34 + b2(u, v) * 0.28 + b3(u, v) * 0.2 + b4(u, v) * 0.12 + b5(u, v) * 0.06, m1 = 1 - Math.min(1, c1(U, V) / 0.55), m2 = 1 - Math.min(1, c2(U, V) / 0.6), m3 = 1 - Math.min(1, c3(u, v) / 0.7);
+      const o = (y * N + x) * 4; d[o] = 255 * Math.min(1, Math.max(m1 * m1 * 0.95, m2 * m2 * (0.35 + 0.7 * b2(u, v))) * 0.72 + m3 * 0.1 + b4(u, v) * 0.18); d[o + 1] = 255 * Math.min(1, Math.max(0, (vol - 0.22) * 1.8)); d[o + 2] = 255 * (m3 * 0.6 + b5(u, v) * 0.4); d[o + 3] = 255;
+    }
+    const t = new T.DataTexture(d, N, N, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  }
+  // Éclaboussure : une poignée de gouttes de toutes tailles (chaque particule la tourne à sa façon), au lieu d'une boule blanche
+  function texGouttes() {
+    const N = 128, c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d"); let seed = 99; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 95; i++) { const a = rnd() * 6.283, r = Math.pow(rnd(), 0.8) * 52, R0 = (1 + 8 * Math.pow(rnd(), 4)) * (1.15 - r / 75), X = 64 + Math.cos(a) * r, Y = 64 + Math.sin(a) * r, g = x.createRadialGradient(X, Y, 0, X, Y, R0 * 1.5); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.5, "rgba(255,255,255,.75)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.beginPath(); x.arc(X, Y, R0 * 1.5, 0, 7); x.fill(); }
+    const g = x.createRadialGradient(64, 64, 0, 64, 64, 34); g.addColorStop(0, "rgba(255,255,255,.5)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, N, N);
+    const t = new T.CanvasTexture(c); t.anisotropy = 1; return t;
   }
   const GLSL_NOISE = `
     float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -322,12 +362,13 @@
         uT: { value: 0 }, uW: { value: Array.from({ length: MAXO }, () => new T.Vector4()) },
         uP: { value: Array.from({ length: MAXO }, () => new T.Vector4()) },
         uS: { value: Array.from({ length: NS }, () => new T.Vector4()) }, uSP: { value: Array.from({ length: NS }, () => new T.Vector4()) },
+        uBc: { value: Array.from({ length: MAXO * 6 }, () => new T.Vector4()) }, uBr: { value: new T.Vector4(9, 1, 0, 0) }, uBv: { value: new T.Vector4(1, 1.7, 0, 0) },
         uAmpTot: { value: 0.3 }, uCam: { value: new T.Vector3() }, uSun: { value: sunDir }, uFog: { value: fogCol }, uFogNF: { value: new T.Vector3(900, 16000, 0.92) },
         uFoam: { value: 0.3 }, uMerFx: { value: (ILCA.effetsMer && ILCA.effetsMer.ecume) || 0 }, uChop: { value: 1 }, uG: { value: Array.from({ length: 24 }, () => new T.Vector4(0, 0, 1, 0)) },
         uHole: { value: new T.Vector3(0, 0, 99) }, uLoin: { value: loin ? 1 : 0 }, uWind: { value: new T.Vector2(0, 1) }, uFlux: { value: new T.Vector2(0, 0) },
         uDeep: { value: new T.Color() }, uScat: { value: new T.Color() }, uCreux: { value: new T.Color() }, uCorps: { value: new T.Color() }, uCrete: { value: new T.Color() },
         uBeau: { value: new T.Vector4(1, 1, 1, 1) }, uBeau2: { value: new T.Vector4(0.45, 0.1, 0.6, 0.5) }, uCouv: { value: 0.3 },
-        uDet: { value: R.texDet },
+        uDet: { value: R.texDet }, uMo: { value: R.texMousse || (R.texMousse = texMousse()) },
         uRid: { value: 1 }, uFA: { value: R.texFA }, uFAs: { value: R.texFAs }, uFB: { value: R.texFB },
         uFP: { value: new T.Vector4(37, 1, 0.5, 0) }, uFQ: { value: new T.Vector4(5.9, 0.5, 0, 0) }, uNG: { value: 0.9 },
         uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
@@ -343,19 +384,22 @@
         #define TLOD texture2DLod
         #endif
         uniform sampler2D uFA,uFC;uniform vec4 uFP,uFR;
-        uniform float uT,uAmpTot,uLoin;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec3 uCam;
-        varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;
+        uniform float uT,uAmpTot,uLoin;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec3 uCam;uniform vec2 uWind;uniform vec4 uBc[${MAXO*6}];uniform vec4 uBr,uBv;
+        varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;varying vec3 vB;
         void main(){vec4 w=modelMatrix*vec4(position,1.);vec2 p0=w.xz;vec3 P=vec3(p0.x,0.,p0.y);
           vec3 N=vec3(0.,1.,0.);float J=1.;
           float dc=length(p0-uCam.xz);
           float cell=uLoin>.5?max(1.5,dc*.03):.625;
+          vec2 wd=normalize(uWind);float sg=0.,dg=0.;vec4 b1=vec4(0.),b2=vec4(0.),b3=vec4(0.);
           for(int i=0;i<${MAXO};i++){vec2 d=uW[i].xy;float k=uW[i].z,a=uW[i].w,om=uP[i].x,Q=uP[i].y;
             if(a<=0.)continue;float L=6.2832/k;a*=smoothstep(2.5*cell,5.*cell,L);
             float ph=k*dot(d,p0)-om*uT+uP[i].z;float s=sin(ph),c=cos(ph);
+            float ka=k*a;sg+=ka*s;dg+=k*ka*c*dot(d,wd);   // sin(ph+om*tau) sans nouveau sinus : l'état de la crête un peu avant et un peu après
+            b1+=ka*(s*uBc[i*6]+c*uBc[i*6+1]);b2+=ka*(s*uBc[i*6+2]+c*uBc[i*6+3]);b3+=ka*(s*uBc[i*6+4]+c*uBc[i*6+5]);
             P.x+=Q*a*d.x*c;P.z+=Q*a*d.y*c;P.y+=a*s;
             N.x-=d.x*k*a*c;N.z-=d.y*k*a*c;N.y-=Q*k*a*s;J-=Q*k*a*s;}
           float fs=1.-smoothstep(70.,220.,dc);
-          if(fs>0.)for(int i=0;i<${NS};i++){vec2 d=uS[i].xy;float k=uS[i].z,a=uS[i].w*fs,om=uSP[i].x,Q=uSP[i].y;
+          if(fs>0.&&uFP.w<.5)for(int i=0;i<${NS};i++){vec2 d=uS[i].xy;float k=uS[i].z,a=uS[i].w*fs,om=uSP[i].x,Q=uSP[i].y;
             if(a<=0.)continue;float L=6.2832/k;a*=smoothstep(2.5*cell,5.*cell,L);
             float ph=k*dot(d,p0)-om*uT+uSP[i].z;float s=sin(ph),c=cos(ph);
             P.x+=Q*a*d.x*c;P.z+=Q*a*d.y*c;P.y+=a*s;
@@ -366,11 +410,18 @@
             // longues vagues (3e cascade, 263 m) : jusqu'à l'horizon, elles cassent la répétition des deux autres
             float lodC=clamp(log2(max(cell,.01)/(uFR.x/64.)),0.,6.);float fc=1.-smoothstep(900.,3000.,dc);
             if(fc>0.){vec3 DC=(TLOD(uFC,p0/uFR.x,lodC).rgb*2.-1.)*uFR.y*fc;P+=DC;}}
+          // déferlante : la crête penche sous le vent (face raide, dos doux), une lèvre se forme et la mousse reste derrière
+          {sg*=uBr.y;float u=clamp((sg-.5)/2.5,0.,1.);float pe=u*u*(3.-2.*u);P.xz+=wd*uBr.z*pe;
+           N.y*=clamp(1.+uBr.z*6.*u*(1.-u)/2.5*dg*uBr.y,.45,1.3);
+           float act=smoothstep(uBr.x,uBr.x+.6,sg);P.y+=act*uBr.w;
+           vec4 T0=vec4(uBr.x-.02),T1=vec4(uBr.x+.72),iv=vec4(-1./uBv.y);
+           vec4 m1=smoothstep(T0,T1,b1*uBr.y)*vec4(.7,.95,1.,.95),m2=smoothstep(T0,T1,b2*uBr.y)*exp(vec4(.5,.78,1.1,1.45)*iv)*1.15,m3=smoothstep(T0,T1,b3*uBr.y)*exp(vec4(1.85,2.3,2.9,3.6)*iv)*1.15;
+           m1=max(m1,max(m2,m3));vB=vec3(sg,act,max(max(m1.x,m1.y),max(m1.z,m1.w)));}
           vW=P;vN=normalize(N);vJ=J;vH=P.y/max(uAmpTot,.05);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
       fragmentShader: GLSL_NOISE + GLSL_SKY + `
         uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uFogNF,uHole,uDeep,uScat,uCreux,uCorps,uCrete,uEcume;uniform vec4 uBeau,uBeau2;uniform float uAmpTot;uniform vec2 uWind,uFlux;
-        varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;
+        varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;varying vec3 vB;uniform vec4 uBr,uBv;uniform sampler2D uMo;
         vec2 wv(vec2 p,vec2 d,float k,float a){float ph=k*dot(d,p)-sqrt(9.81*k)*uT;return d*k*a*cos(ph);}
         void main(){
           vec2 p=vW.xz;
@@ -452,25 +503,24 @@
             fK+=env*(1.-smoothstep(1.,9.,al))*.55*smoothstep(.2,.8,cos(ph)*.5+.5);
           }
           // mer FFT : pentes des deux cascades (grandes et petites vagues), plus marquées dans les risées
-          vec2 sF=vec2(0.);float fJ=0.;
+          vec2 sF=vec2(0.);
           if(uFP.w>.5){
             vec2 sa=(texture2D(uFAs,p/uFP.x).rg*2.-1.)*uFP.z;
             vec2 sb=(texture2D(uFB,p/uFQ.x).rg*2.-1.)*uFQ.y;
             vec2 sc=(texture2D(uFCs,p/uFR.x).rg*2.-1.)*uFR.z;
             sF=(sa+sc+sb*(.4+.3*chopK)*(1.+1.2*max(gs,0.)-.5*max(-gs,0.)))*(1.-.35*slick);
-            fJ=smoothstep(.2,.9,texture2D(uFA,p/uFP.x).a)*smoothstep(.3,.8,uFoam)*.7;
           }
           float kD=1.+1.3*smoothstep(25.,700.,dist);   // compense l'écrasement en perspective : la mer garde son relief jusqu'à l'horizon
           // au large (anneaux) : les vagues trop courtes pour la grille sont recalculées au pixel,
           // et ce que le pixel ne peut plus montrer devient de la rugosité (reflet du soleil plus large) au lieu de disparaître
-          vec2 gW=vec2(0.);float varW=0.;
+          vec2 gW=vec2(0.);float varW=0.,sgL=0.;
           if(uLoin>.5){
             vec3 V0=normalize(uCam-vW);float dc=length(p-uCam.xz),cellv=max(1.5,dc*.03),fp=dist*.0016/max(V0.y,.03);
             for(int i=0;i<${MAXO};i++){float a=uW[i].w;if(a<=0.)continue;vec2 d=uW[i].xy;float k=uW[i].z,L=6.2832/k;
               float hors=1.-smoothstep(2.5*cellv,5.*cellv,L);if(hors<=0.)continue;float vis=smoothstep(1.5*fp,5.*fp,L);
-              float ph=k*dot(d,p)-uP[i].x*uT+uP[i].z;gW+=d*(k*a*cos(ph))*hors*vis;varW+=k*k*a*a*hors*(1.-vis)*.5;}
+              float ph=k*dot(d,p)-uP[i].x*uT+uP[i].z;gW+=d*(k*a*cos(ph))*hors*vis;sgL+=k*a*sin(ph)*hors;varW+=k*k*a*a*hors*(1.-vis)*.5;}
             float fs=1.-smoothstep(70.,220.,dc);
-            for(int i=0;i<${NS};i++){float a=uS[i].w;if(a<=0.)continue;vec2 d=uS[i].xy;float k=uS[i].z,L=6.2832/k;
+            if(uFP.w<.5)for(int i=0;i<${NS};i++){float a=uS[i].w;if(a<=0.)continue;vec2 d=uS[i].xy;float k=uS[i].z,L=6.2832/k;
               float hors=1.-fs*(1.-smoothstep(2.5*cellv,5.*cellv,L));float vis=smoothstep(1.5*fp,5.*fp,L);
               float ph=k*dot(d,p)-uSP[i].x*uT+uSP[i].z;gW+=d*(k*a*cos(ph))*hors*vis;varW+=k*k*a*a*hors*(1.-vis)*.5;}
           }
@@ -564,55 +614,49 @@
           c+=(uSol*(pow(sd,mix(2600.,420.,rough))*5.+pow(sd,mix(160.,40.,rough))*.17*(1.-.6*gR))+uSolBas*pow(sd,18.)*uChaud*.55)*smoothstep(0.,.1,uSun.y)*(1.-.35*uCouv)*(1.-ombre);
           // nappe de lumière crème sous le soleil, brisée par les rides (large, douce)
           {float sl=max(dot(normalize(vec3(Rf.x,Rf.y*.6,Rf.z)),normalize(vec3(uSun.x,uSun.y*.6,uSun.z))),0.);
-           float np=ns(p*1.9+wd*uT*.5)*.6+ns(p*4.7-wd*uT*.4)*.4;
-           c+=(mix(uSol,uSolBas,.35*uChaud)*pow(sl,26.)*.2+uCrete*pow(sl,9.)*.1*(1.-.6*uChaud))*uBeau.y*(.15+1.6*smoothstep(.38,.72,np))*smoothstep(0.,.1,uSun.y)*(1.-.6*uCouv)*(1.-ombre)*(1.-.6*gR);}
+           if(sl>.6){float np=ns(p*1.9+wd*uT*.5)*.6+ns(p*4.7-wd*uT*.4)*.4;
+           c+=(mix(uSol,uSolBas,.35*uChaud)*pow(sl,26.)*.2+uCrete*pow(sl,9.)*.1*(1.-.6*uChaud))*uBeau.y*(.15+1.6*smoothstep(.38,.72,np))*smoothstep(0.,.1,uSun.y)*(1.-.6*uCouv)*(1.-ombre)*(1.-.6*gR);}}
           // qualité haute : paillettes qui scintillent sur la traînée du soleil
           #if QUAL>1
-          {float gl=ns(p*7.3+uT*vec2(1.7,.9))*ns(p*11.1-uT*vec2(.8,1.5));
+          if(sd>.86&&dist<420.){float gl=ns(p*7.3+uT*vec2(1.7,.9))*ns(p*11.1-uT*vec2(.8,1.5));
            c+=uSol*smoothstep(.5,.72,gl)*pow(sd,mix(260.,60.,rough))*2.6*(1.-smoothstep(40.,420.,dist))*smoothstep(0.,.1,uSun.y)*(1.-.5*uCouv)*(1.-ombre)*(1.-.6*gR);}
           #endif
-          // écume : crêtes qui déferlent, moutons dans la brise, traînées dans le lit du vent
-          float fn=fbm(p*.55+wd*uT*.3);
-          // dentelle : bulles et trous dans l'écume, plus dense au cœur
-          float lace=smoothstep(.35,.65,ns(p*7.3+uT*.3)*.65+ns(p*15.7-uT*.2)*.35);
-          #if MERFX
-          float crest=smoothstep(.84+.06*uFoam,.52,vJ+fn*.16);   // crêtes des grandes vagues qui déferlent (plus tôt dans la brise)
-          // moutons : petites taches blanches nettes qui naissent et meurent sur les crêtes du clapot
-          // allongés le long de la crête (perpendiculaires au vent), bords nets et déchiquetés
-          vec2 qm=vec2(dot(p,wd)*1.5,dot(p,wp)*.6)-vec2(uT*.9,0.);
-          float mc=fbm(qm)+.22*ns(p*4.1+uT*.6)-.11,mv=fbm(p*.07-wp*uT*.02+3.7);
-          float seuil=.87-.2*uFoam-.03*max(gs,0.);   // Charles 23h47 : un peu moins de mousse
-          float mm=mc*(.8+.4*mv);
-          float coeur=smoothstep(seuil+.02,seuil+.09,mm);
-          float moutons=smoothstep(seuil,seuil+.08,mm)*(.35+.65*max(coeur,lace))*smoothstep(-.3,.5,vH)*smoothstep(.05,.3,uFoam);
-          moutons+=smoothstep(seuil-.07,seuil,mm)*.18*smoothstep(.05,.3,uFoam)*smoothstep(.4,.7,ns(p*2.7));
-          float trainees=0.;
-          #if QUAL>0
-          trainees=smoothstep(.68,.9,fbm(vec2(dot(p,wd)*.04,dot(p,wp)*1.6)))*smoothstep(.2,.7,uFoam)*.3*smoothstep(.3,.7,fbm(p*.6));
-          #endif
-          #endif
-          float tex=smoothstep(.35,.75,fbm(p*2.3+vec2(uT*.4,0.)));
-          // écume de la mer FFT : née où la vague se replie, elle reste en dentelle derrière la crête qui avance (on la voit déferler)
-          float fFFT=fJ*(.35+.65*lace)*(.45+.55*tex);
-#if MERFX
-          float foam=clamp(fFFT+(crest*(.2+.8*uFoam)*(.25+.75*lace)*.4+trainees)*(.45+.55*tex)+moutons*.45*(.3+.7*lace)*(.75+.25*tex),0.,1.)*(.4+.6*fade)*uMerFx;   // Charles 20/12 : pas d'écume de mer, seulement celle des bateaux
-          #else
-          float foam=0.;
-          #endif
           // écume du sillage : se défait en dentelle en vieillissant (la valeur baisse, les trous s'agrandissent)
-          float bul=smoothstep(.25,.75,ns(p*3.3+uT*.12)*.6+ns(p*9.1-uT*.25)*.4);
-          float fTr=(smoothstep(.06,.45,trF)*(.3+.7*bul)*(.55+.45*lace)+fK*(.5+.5*lace))*.85;
-          foam=max(foam,clamp(fTr,0.,1.));
-          // (vidéo de surf) crêtes laiteuses : bulles sous la surface, puis fine dentelle crème tout en haut ; rien sous ~10 nds
-          {float brise=smoothstep(.12,.6,uFoam)*uBeau.z*(1.-.5*smoothstep(200.,900.,dist));
-           float cr=smoothstep(.45,1.05,haut+.7*(fn-.5)+.35*fJ);
-           float lait=cr*brise;
-           c=mix(c,(uCrete*.75+uEcume*.12)*lum,lait*.5);
-           foam=max(foam,smoothstep(.45,.95,cr*(.45+.8*tex))*(.25+.75*lace)*brise*.6);}
+          float foam=0.;
+          if(trF+fK>.012){
+            float lace=smoothstep(.35,.65,ns(p*7.3+uT*.3)*.65+ns(p*15.7-uT*.2)*.35);   // dentelle : bulles et trous, plus dense au cœur
+            float bul=smoothstep(.25,.75,ns(p*3.3+uT*.12)*.6+ns(p*9.1-uT*.25)*.4);
+            foam=clamp((smoothstep(.06,.45,trF)*(.3+.7*bul)*(.55+.45*lace)+fK*(.5+.5*lace))*.85,0.,1.);}
+          // déferlantes : la crête s'écroule en bouillonnant, dévale la face, puis la mousse reste sur place en dentelle et se défait
+          float mEc=0.,ombE=0.;
+          if(uBv.x>0.&&uBr.x<8.){
+            float vif=vB.y,mou=vB.z;
+            if(uLoin>.5){float sL=vB.x+sgL*uBr.y;vif=smoothstep(uBr.x,uBr.x+.6,sL);mou=max(mou,smoothstep(uBr.x-.2,uBr.x+.5,sL)*.9);}
+            // eau pleine de bulles sous et autour de la mousse : turquoise laiteux
+            c=mix(c,(uCrete*.8+uEcume*.1)*lum,smoothstep(.02,.6,mou)*.5*uBv.x);
+            if(mou>.015){
+              float loinE=smoothstep(90.,420.,dist);
+              vec2 pe=vec2(dot(p,wd),dot(p,wp));
+              // mousse posée : immobile sur l'eau, les mailles s'ouvrent et s'amincissent en vieillissant
+              vec4 e1=texture2D(uMo,pe/7.1),e2=texture2D(uMo,vec2(pe.x*.8+pe.y*.6,pe.y*.8-pe.x*.6)/2.7);
+              float L1=e1.r*.6+e2.r*.4,vo=e1.g*.6+e2.g*.4,su=1.02-1.12*mou;
+              float pose=smoothstep(su,su+.2+.12*mou,L1*.72+vo*.38)*smoothstep(0.,.16,mou);
+              // mousse qui roule : bouillonne et court avec la crête
+              vec4 r1=texture2D(uMo,pe/3.7-vec2(uT*.86,0.)),r2=texture2D(uMo,vec2(pe.x*.7-pe.y*.71,pe.y*.7+pe.x*.71)/1.6-vec2(uT*1.3,uT*.5));
+              float vr=r1.g*.55+r2.g*.3+r2.b*.15,roule=smoothstep(.78-1.05*vif,.98-.85*vif,vr)*smoothstep(0.,.2,vif);
+              pose=mix(pose,mou*mou*.95,loinE);roule=mix(roule,vif,loinE);
+              mEc=clamp(max(pose*(.5+.5*mou),roule),0.,1.)*uBv.x*(1.-.35*smoothstep(1500.,6000.,dist));
+              float q=step(pose,roule);ombE=((mix(vo,vr,q)-.5)*1.1+(mix(e2.b,r2.b,q)-.45)*.45*(1.-smoothstep(12.,60.,dist)))*(1.-loinE);   // volume et bulles
+            }
+            // grosse brise : traînées d'écume dans le lit du vent
+            if(uBv.z>.45){vec2 pt=vec2(dot(p,wd)-uT*.4,dot(p,wp));float lt=texture2D(uMo,vec2(pt.x/46.,pt.y/5.3)).r*.6+texture2D(uMo,vec2(pt.x/17.+.3,pt.y/2.1)).r*.4;
+              float tr=smoothstep(.34,.66,lt)*smoothstep(.35,.75,texture2D(uMo,pt/61.).g)*smoothstep(.45,1.,uBv.z)*.3*smoothstep(5.,30.,dist)*(1.-smoothstep(150.,600.,dist));mEc=max(mEc,tr*uBv.x);}
+          }
           // éclats fins : les rides de la face éclairée accrochent un filet de lumière chaude
           {float ec=smoothstep(.10,.30,relief)*(1.-smoothstep(30.,220.,dist))*(1.-.6*uCouv)*jour*(1.-.5*gR);c+=(uCrete*.35+uSol*.18)*lum*ec*uBeau.w;}
           vec3 cEc=uEcume*mix(vec3(1.),min(uSol,vec3(1.15)),.35);   // écume chaude, éclairée par le soleil
           c=mix(c,cEc*(.62+.3*sunUp),foam*.9);
+          c=mix(c,mix(cEc,vec3(1.),.45)*(.62+.36*sunUp)*(1.+clamp(ombE,-.42,.25))*mix(vec3(.66,.86,.95),vec3(1.),clamp(.5+.6*dot(Nm,uSun)+ombE*1.3,0.,1.)),mEc*.95);
           c*=uNuitT;   // nuit (la traînée de la lune reste, uSol est fort)
           // brume vers l'horizon
           c=mix(c,uFog,smoothstep(uFogNF.x,uFogNF.y,dist)*uFogNF.z);
@@ -3125,20 +3169,20 @@
   // GERBES (particules GPU) : chaque goutte a sa taille et sa vie ; le shader dessine des disques doux
   // qui grossissent et s'effacent. Une seule géométrie pour toutes les gerbes (étrave, impacts, livet, dessalage).
   function construireEmbruns(scene) {
-    const N = 1600, geo = new T.BufferGeometry();
-    const pos = new Float32Array(N * 3).fill(-99), vie = new Float32Array(N), tai = new Float32Array(N);
+    const N = 2200, geo = new T.BufferGeometry();   // gouttes (opaques, petites) et brume (grandes bouffées légères, brume = 1)
+    const pos = new Float32Array(N * 3).fill(-99), vie = new Float32Array(N), tai = new Float32Array(N), bru = new Float32Array(N);
     geo.setAttribute("position", new T.BufferAttribute(pos, 3));
     geo.setAttribute("aVie", new T.BufferAttribute(vie, 1));
-    geo.setAttribute("aTaille", new T.BufferAttribute(tai, 1));
+    geo.setAttribute("aTaille", new T.BufferAttribute(tai, 1)); geo.setAttribute("aBrume", new T.BufferAttribute(bru, 1));
     const mat = new T.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uEch: { value: 300 }, uCol: R.UA.uEcume, uSol: R.UA.uSol, uNuit: R.UA.uNuit, uNuitE: R.UNE },
-      vertexShader: "attribute float aVie,aTaille;uniform float uEch;varying float vV,vP;void main(){vV=aVie;vec4 mv=modelViewMatrix*vec4(position,1.);vP=smoothstep(1.5,4.5,-mv.z);gl_Position=projectionMatrix*mv;gl_PointSize=aVie>0.?clamp(aTaille*(.6+.9*(1.-aVie))*uEch/max(-mv.z,.1),1.,40.):0.;}",
-      fragmentShader: "uniform vec3 uCol,uSol;uniform float uNuit,uNuitE;varying float vV,vP;void main(){if(vV<=0.||vP<=0.)discard;vec2 q=gl_PointCoord-.5;float r=dot(q,q)*4.;if(r>1.)discard;float a=(1.-r)*(1.-r)*smoothstep(0.,.25,vV)*.85*vP;gl_FragColor=vec4(uCol*(.85+.15*min(uSol,vec3(1.)))*mix(1.,uNuitE,uNuit),a);}"
+      uniforms: { uEch: { value: 300 }, uGo: { value: texGouttes() }, uCol: R.UA.uEcume, uSol: R.UA.uSol, uNuit: R.UA.uNuit, uNuitE: R.UNE },
+      vertexShader: "attribute float aVie,aTaille,aBrume;uniform float uEch;varying float vV,vP,vB,vA;void main(){vV=aVie;vB=aBrume;vA=aTaille*977.;vec4 mv=modelViewMatrix*vec4(position,1.);vP=smoothstep(1.5,4.5,-mv.z);gl_Position=projectionMatrix*mv;gl_PointSize=aVie>0.?clamp(aTaille*mix(1.75,1.,aBrume)*(.6+.9*(1.-aVie))*uEch/max(-mv.z,.1),1.,mix(64.,120.,aBrume)):0.;}",
+      fragmentShader: "uniform vec3 uCol,uSol;uniform float uNuit,uNuitE;uniform sampler2D uGo;varying float vV,vP,vB,vA;void main(){if(vV<=0.||vP<=0.)discard;vec2 q=gl_PointCoord-.5;float r=dot(q,q)*4.;if(r>1.)discard;float ca=cos(vA),sa=sin(vA);float go=texture2D(uGo,vec2(q.x*ca-q.y*sa,q.x*sa+q.y*ca)+.5).a;float a=mix(go*.95,(1.-r)*(1.-r)*(.12+.12*go),vB)*smoothstep(0.,mix(.25,.7,vB),vV)*vP;gl_FragColor=vec4(mix(uCol*(.85+.15*min(uSol,vec3(1.))),vec3(.62,.74,.9),uNuit*.85)*mix(1.,uNuitE,uNuit),a);}"
     });
     const pts = new T.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 3; scene.add(pts);
-    const P = []; for (let i = 0; i < N; i++) P.push({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, l0: 1, taille: 0.2 });
-    return { geo, pos, vie, tai, P, i: 0, mat, chocPrec: 0, tImpact: -9 };
+    const P = []; for (let i = 0; i < N; i++) P.push({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, l0: 1, taille: 0.2, brume: 0 });
+    return { geo, pos, vie, tai, bru, foyers: [], P, i: 0, mat, chocPrec: 0, tImpact: -9 };
   }
   // Flocons d'écume posés sur l'eau autour du bateau : ils restent sur place et défilent
   // quand on avance (repère de vitesse, comme en vrai).
@@ -3167,6 +3211,41 @@
     });
     F.geo.attributes.position.needsUpdate = true;
   }
+  // Embruns des vagues : chaque crête qui s'écroule devant la caméra est suivie tant qu'elle casse. Elle projette des gouttes
+  // devant sa lèvre et, dans la brise, le vent arrache à son sommet une brume qui file sous le vent.
+  function embrunsCretes(E, s, t, dt, emettre, tws, wx, wz) {
+    const D = DEF(), F = E.foyers, ke = (D.embruns != null ? D.embruns : 1) * ((ILCA.effetsMer && ILCA.effetsMer.embrunsCretes) || 0); R.deferle = 0;
+    if (!ke || brise.T > 8) { F.length = 0; return; }
+    const w = R.UA.uVentC.value, cp = R.cam.position, cy = camYaw != null ? camYaw : s.cap, cl = ondes.reduce((a, c) => c.type === "clapot" && (!a || c.a > a.a) ? c : a, null); if (!cl) return;
+    const vc = Math.sqrt(9.81 / cl.k), kV = S.clamp((tws - 13) / 14, 0, 1), px = brise.pench * 0.8;
+    for (let k = 0; k < 16 && F.length < 12; k++) {   // cherche des crêtes qui cassent dans le champ de la caméra
+      const d = 4 + 62 * Math.pow(Math.random(), 1.4), a = cy + (Math.random() - 0.5) * 2, x = cp.x + Math.sin(a) * d, z = cp.z - Math.cos(a) * d;
+      if (R.casse(x, z, t) > 0.3 && !F.some(f => (f.x - x) ** 2 + (f.z - z) ** 2 < 20)) F.push({ x, z, age: 0 });
+    }
+    for (let i = F.length - 1; i >= 0; i--) {
+      const f = F[i]; f.age += dt; f.x += w.x * vc * dt; f.z += w.y * vc * dt; const c = R.casse(f.x, f.z, t), dc = Math.hypot(f.x - cp.x, f.z - cp.z);
+      if (c < 0.06 || dc > 85 || f.age > 5) { F.splice(i, 1); continue; }
+      R.deferle = Math.max(R.deferle, c * Math.max(0, 1 - Math.hypot(f.x - s.x, f.z - s.z) / 28));
+      const pt = lat => { const x = f.x - w.y * lat, z = f.z + w.x * lat; return [x, z, R.casse(x, z, t)]; }, prox = S.clamp(1.35 - dc / 70, 0.25, 1);
+      emettre(95 * c * ke * prox * (0.45 + 0.8 * kV) * dt, p => {   // gouttes de la lèvre
+        const [x, z, q] = pt((Math.random() + Math.random() - 1) * 4.5); if (q < 0.1) { p.life = 0; p.y = -99; return; }
+        const av = 0.1 + Math.random() * 0.7, vf = vc * (0.75 + Math.random() * 0.55);
+        p.x = x + w.x * (px + av); p.z = z + w.y * (px + av); p.y = R.hauteur(x, z, t) + brise.levre * q + 0.02;
+        p.vx = w.x * vf + (Math.random() - 0.5) * 1.2; p.vz = w.y * vf + (Math.random() - 0.5) * 1.2; p.vy = (0.5 + Math.random() * 1.5) * (0.6 + 0.7 * kV) * q; p.life = 0.3 + Math.random() * 0.5; p.taille = 0.05 + Math.random() * 0.13;
+      });
+      if (kV > 0) emettre(46 * c * ke * kV * prox * dt, p => {   // brume arrachée par le vent
+        const [x, z, q] = pt((Math.random() + Math.random() - 1) * 4); if (q < 0.15) { p.life = 0; p.y = -99; return; }
+        p.brume = 1; p.x = x + w.x * px; p.z = z + w.y * px; p.y = R.hauteur(x, z, t) + brise.levre * q + 0.12; const vf = 0.45 + Math.random() * 0.35;
+        p.vx = wx * vf; p.vz = wz * vf; p.vy = 0.5 + Math.random() * 1.1; p.life = 0.5 + Math.random() * 0.8; p.taille = 0.35 + Math.random() * 0.75;
+      });
+    }
+    // une déferlante attrape le bateau : l'eau blanche claque sur la coque
+    const cb = R.casse(s.x, s.z, t); E.tDef = (E.tDef || 0) - dt;
+    if (cb > 0.45 && E.tDef < 0 && !s.chavire) {
+      E.tDef = 1.6; const lg = s.semi ? 2.4 : 2, fx = Math.sin(s.cap), fz = -Math.cos(s.cap); R.gerbe = Math.max(R.gerbe || 0, 0.35 * cb);
+      emettre(70 * cb * ke, p => { const u = (Math.random() - 0.4) * lg * 2, l = Math.random() * 0.5; p.x = s.x + fx * u - w.x * (0.5 + l); p.z = s.z + fz * u - w.y * (0.5 + l); p.y = R.hauteur(p.x, p.z, t) + 0.15; p.vx = s.vx * 0.6 + w.x * (1 + Math.random() * 2.5); p.vz = s.vz * 0.6 + w.y * (1 + Math.random() * 2.5); p.vy = 1 + Math.random() * 2.4; p.life = 0.5 + Math.random() * 0.8; p.taille = 0.1 + Math.random() * 0.3; });
+    }
+  }
   // Gerbes d'étrave selon la vitesse et l'angle avec les vagues ; grosse gerbe ponctuelle quand l'étrave tape ;
   // éclaboussures du livet à la gîte ; le vent emporte tout (par-dessus le bateau au près).
   function majEmbruns(E, s, t, dt) {
@@ -3179,7 +3258,7 @@
     const twd = s.cap + (s.TWA || 0) * D2R, vw = tws * 0.514 * 0.8, wx = -Math.sin(twd) * vw, wz = Math.cos(twd) * vw;
     const yb = R.hauteur(s.x + fx * 1.9, s.z + fz * 1.9, t);
     const cb = s.coteBome || 1, gite = Math.abs(s.th || 0);
-    const emettre = (n, f) => { n = Math.floor(n * qual + Math.random()); for (let k = 0; k < n; k++) { const p = E.P[E.i]; E.i = (E.i + 1) % E.P.length; f(p); p.l0 = p.life; } };
+    const emettre = (n, f) => { n = Math.floor(n * qual + Math.random()); for (let k = 0; k < n; k++) { const p = E.P[E.i]; E.i = (E.i + 1) % E.P.length; p.brume = 0; f(p); p.l0 = p.life; } };
     const DA = /^AC|^F50/.test(s.serie || "") && DOUBLES[s.serie];
     if (DA && !s.semi) {
       // AC75 / AC40 : en vol, nappe et « queue de coq » là où le bras sous le vent et le safran percent l'eau ;
@@ -3245,26 +3324,6 @@
       p.vx = s.vx * 0.5 + sx * cote * (0.6 + Math.random()); p.vz = s.vz * 0.5 + sz * cote * (0.6 + Math.random()); p.vy = 0.6 + Math.random() * 1.2;
       p.life = 0.4 + Math.random() * 0.5; p.taille = 0.1 + Math.random() * 0.18;
     });
-    // 5) brise (> 18 nds) : embruns arrachés aux crêtes par le vent, autour du bateau et surtout devant la caméra
-    const ke = S.clamp((tws - 21) / 8, 0, 1) * 0.5 * ((ILCA.effetsMer && ILCA.effetsMer.embrunsCretes) || 0);   // Charles 20/12 soir : les particules de la mer faisaient « collées » → rares, fines, au ras de l'eau
-    if (ke > 0) {
-      const cy = camYaw != null ? camYaw : s.cap, cfx = Math.sin(cy), cfz = -Math.cos(cy);
-      const nT = Math.floor(40 * Math.pow(ke, 1.3) * dt * 4 * qual + Math.random());
-      for (let k = 0; k < nT; k++) {
-        const d = 5 + Math.random() * 22, a = (Math.random() - 0.5) * 2.2;
-        const x = s.x + (cfx * Math.cos(a) - cfz * Math.sin(a)) * d, z = s.z + (cfz * Math.cos(a) + cfx * Math.sin(a)) * d, h = R.hauteur(x, z, t);
-        E.hMoy = (E.hMoy || 0.2) * 0.995 + Math.abs(h) * 0.005;
-        if (h < 1.1 * E.hMoy) continue;   // pas une crête : rien (on tire ~4 points pour en garder ~1)
-        // une bouffée : une petite nappe de gouttes arrachée à la crête, qui file sous le vent
-        const nb = 3 + Math.floor(Math.random() * 4), vy0 = 0.25 + Math.random() * 0.45;
-        for (let q = 0; q < nb; q++) {
-          const p = E.P[E.i]; E.i = (E.i + 1) % E.P.length;
-          p.x = x + (Math.random() - 0.5) * 1.2; p.z = z + (Math.random() - 0.5) * 1.2; p.y = h + 0.05 + Math.random() * 0.15;
-          const kv2 = 0.35 + Math.random() * 0.5; p.vx = wx * kv2; p.vz = wz * kv2; p.vy = vy0 * (0.6 + Math.random() * 0.7);
-          p.life = 0.3 + Math.random() * 0.4; p.taille = 0.06 + Math.random() * 0.1; p.l0 = p.life;
-        }
-      }
-    }
     // 4) dessalage : grosse gerbe quand la voile et le bateau tapent l'eau
     if (s.chavire && !E.chav) {
       E.chav = true; R.gerbe = 1;
@@ -3276,19 +3335,20 @@
     }
     if (!s.chavire) E.chav = false;
     }
-    // mouvement : gravité, le vent les emporte
-    const kd = Math.min(1, dt * 1.8);
+    embrunsCretes(E, s, t, dt, emettre, tws, wx, wz);
+    // mouvement : gravité, le vent les emporte (la brume flotte et part avec le vent)
+    const kd = Math.min(1, dt * 1.8), kb = Math.min(1, dt * 3.2);
     E.P.forEach((p, i) => {
       if (p.life > 0) {
-        p.life -= dt; p.vy -= 9.8 * dt;
-        p.vx += (wx - p.vx) * kd; p.vz += (wz - p.vz) * kd;
+        const q = p.brume ? kb : kd; p.life -= dt; if (p.brume) p.vy -= (p.vy + 0.35) * kb; else p.vy -= 9.8 * dt;
+        p.vx += (wx - p.vx) * q; p.vz += (wz - p.vz) * q;
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
         if (p.life <= 0) p.y = -99;
       }
       E.pos[i * 3] = p.x; E.pos[i * 3 + 1] = p.y; E.pos[i * 3 + 2] = p.z;
-      E.vie[i] = p.life > 0 ? p.life / p.l0 : 0; E.tai[i] = p.taille;
+      E.vie[i] = p.life > 0 ? p.life / p.l0 : 0; E.tai[i] = p.taille; E.bru[i] = p.brume;
     });
-    E.geo.attributes.position.needsUpdate = true; E.geo.attributes.aVie.needsUpdate = true; E.geo.attributes.aTaille.needsUpdate = true;
+    E.geo.attributes.position.needsUpdate = true; E.geo.attributes.aVie.needsUpdate = true; E.geo.attributes.aTaille.needsUpdate = true; E.geo.attributes.aBrume.needsUpdate = true;
     R.gerbe = Math.max(0, (R.gerbe || 0) - dt * 0.8);
   }
 

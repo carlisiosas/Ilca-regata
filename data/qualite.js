@@ -29,7 +29,18 @@ ILCA.qualites = {
 
 // Effets propres à la mer (Charles 20/12 20h26 : « je ne veux plus d'effet sur l'eau à part ceux du bateau » : traînée,
 // sillage, gerbes, éclaboussures restent). 0 = coupé, 1 = comme avant (moutons, écume des crêtes, traînées de vent, embruns arrachés).
-ILCA.effetsMer = { ecume: 0, embrunsCretes: 0 };
+ILCA.effetsMer = { ecume: 0, embrunsCretes: 1 };
+// Vagues qui cassent en haut (Charles 22/12 22h56 : « améliorer quand elles cassent en haut, les embruns et tous les trucs de vagues »).
+// Remplace « aucun effet sur l'eau » du 20/12 : l'écume naît seulement sur les crêtes qui s'écroulent, puis se défait derrière elles.
+ILCA.deferlantes = {
+  debut: 9.5, plein: 27,             // nds : premiers moutons, mer très blanche
+  seuilDebut: 2.9, seuilPlein: 1.8,  // plus bas = plus de crêtes qui cassent
+  vie: 1.7,                          // s : la mousse se défait (moitié en ~1,2 s)
+  penche: 0.5,                       // crêtes penchées sous le vent (face plus raide que le dos)
+  levre: 0.16,                       // petite lèvre qui se soulève quand la crête s'écroule (part de la hauteur des vagues)
+  ecume: 1,                          // 0 = aucune écume de mer
+  embruns: 1                         // gouttes arrachées aux crêtes par le vent
+};
 ILCA.qualiteUnique = "unique";
 // Ciel (Charles 20/12 20h35) : nuages bas (stratus, stratocumulus, cumulus) retirés, ils faisaient « beugés ».
 // 21h22 : plus de grains ni de pluie non plus (data/physique.js grains 0) ; restent les nuages moyens et très hauts, décoratifs. 1 = nuages bas comme avant.
@@ -44,7 +55,6 @@ ILCA.beauteVagues = {
   lumiere: 0.62,       // clarté générale de l'eau
   transparence: 1,     // turquoise dans les crêtes traversées par la lumière (0 = aucun)
   nappeSoleil: 1,      // nappe crème sous le soleil
-  ecumeCretes: 1,      // crêtes laiteuses et dentelle d'écume dans la brise (0 = aucune écume de mer)
   relief: 1,           // rides qui prennent la lumière
   reflet: 0.34,        // part maximale du ciel dans l'eau (avant : jusqu'à 1, eau grise et « métal brossé »)
   refletHaut: 0.32,    // le reflet prend un ciel un peu plus haut que l'horizon (plus bleu)

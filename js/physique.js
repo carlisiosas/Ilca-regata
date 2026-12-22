@@ -24,18 +24,18 @@
     const hs = h0 * (1 - (1 - (P.clapotSousHoule != null ? P.clapotSousHoule : 0.45)) * u * u * (3 - 2 * u));
     if (hs > 0.01) {
       const Lp = 8 + 14 * hs;                       // longueur du clapot [H]
-      // Les vagues vont par GROUPES (Charles : elles ne s'enchaînent pas toutes pareilles, elles se forment, grossissent,
-      // déferlent et meurent) : deux composantes de longueurs voisines qui battent ensemble = un paquet de 6-8 vagues
-      // qui avance à la moitié de la vitesse des crêtes ; chaque crête naît à l'arrière du paquet, grossit au milieu
-      // (c'est là qu'elle casse) et s'efface à l'avant. Directions resserrées autour du vent.
-      const def = [[1, 0, .40], [0.87, 6, .36], [0.66, 15, .24], [0.58, 9, .21], [1.25, -12, .22], [0.45, -24, .10]];
+      // Une vraie mer du vent (Charles 22/12 22h56 : « elles arrivent trop de manière linéaire, une par une ») :
+      // des longueurs étalées autour de la longueur principale (elles battent entre elles : séries, accalmies, grosses et petites)
+      // et des directions ouvertes de part et d'autre du vent (crêtes courtes qui naissent, se croisent et meurent, au lieu de
+      // longues rangées parallèles). Les plus longues restent dans l'axe : on garde les rangées, sans la régularité.
+      const def = [[1.34, -7, .30, .4], [1.12, 9, .40, 2.9], [1, -4, .42, 0], [0.89, 15, .36, 4.4], [0.79, -19, .30, 1.2], [0.68, 26, .24, 5.3], [0.59, -31, .20, 3.6], [0.48, 38, .17, 2.2]];
       const norm = Math.sqrt(def.reduce((s, d) => s + d[2] * d[2], 0));
-      def.forEach(([l, da, f], i) => comps.push(Object.assign(onde(Lp * l, etat.ventDir + da, hs / 2 * f / norm * 1.25, 0.75, i * 1.7), { type: "clapot" })));
+      def.forEach(([l, da, f, ph]) => comps.push(Object.assign(onde(Lp * l, etat.ventDir + da, hs / 2 * f / norm * 1.25, 0.75, ph), { type: "clapot" })));
     }
-    if ((etat.houle || 0) > 0.01) {   // houle aussi en séries (les « séries de 7 ») : deux longueurs voisines
-      const Lh = etat.houleLongueur || 60, dh = etat.houleDir != null ? etat.houleDir : etat.ventDir + 20;
-      comps.push(Object.assign(onde(Lh, dh, etat.houle / 2 * 0.71, 0.25, 0.3), { type: "houle" }));
-      comps.push(Object.assign(onde(Lh * 0.88, dh + 4, etat.houle / 2 * 0.71, 0.25, 2.1), { type: "houle" }));
+    if ((etat.houle || 0) > 0.01) {   // houle en séries : trois longueurs voisines, un peu ouvertes (une grosse, deux moyennes, un creux…)
+      const Lh = etat.houleLongueur || 60, dh = etat.houleDir != null ? etat.houleDir : etat.ventDir + 20, dH = [[1, 0, .58, .3], [0.86, 6, .52, 2.1], [1.17, -7, .42, 4.0]];
+      const nH = Math.sqrt(dH.reduce((s, d) => s + d[2] * d[2], 0));
+      dH.forEach(([l, da, f, ph]) => comps.push(Object.assign(onde(Lh * l, dh + da, etat.houle / 2 * f / nH, 0.25, ph), { type: "houle" })));
     }
     return comps;
   }

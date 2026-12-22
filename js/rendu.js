@@ -12,7 +12,7 @@
   let brise = { T: 9, ir: 1, pench: 0, levre: 0, k: 0 };   // déferlantes : seuil, normalisation, penché des crêtes, lèvre, force 0-1
   let ondes = [];
   R.setMer = function (comps) {
-    ondes = comps.slice(0, MAXO);
+    ondes = comps.slice(0, MAXO); R.hsMer = 4 * Math.sqrt(ondes.reduce((s, c) => s + c.a * c.a, 0) / 2);   // hauteur significative (m)
     if (!R.waterMats) return;
     for (const m of R.waterMats) {
       const u = m.uniforms;
@@ -371,7 +371,7 @@
         uDet: { value: R.texDet }, uMo: { value: R.texMousse || (R.texMousse = texMousse()) },
         uRid: { value: 1 }, uFA: { value: R.texFA }, uFAs: { value: R.texFAs }, uFB: { value: R.texFB },
         uFP: { value: new T.Vector4(37, 1, 0.5, 0) }, uFQ: { value: new T.Vector4(5.9, 0.5, 0, 0) }, uNG: { value: 0.9 },
-        uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
+        uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uKc: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(1, 1.9, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
         uFC: { value: R.texFC }, uFCs: { value: R.texFCs }, uFR: { value: new T.Vector4(263, 0.2, 0.25, 0) }, uSSS: { value: 1 },
         uNuitT: R.UA.uNuitM, uNuit: R.UA.uNuit, uCielH: R.UA.uCielH, uCielZ: R.UA.uCielZ, uSol: R.UA.uSol, uSolBas: R.UA.uSolBas, uChaud: R.UA.uChaud, uEcume: R.UA.uEcume, uNuage: R.UA.uNuage, uGrain: R.UA.uGrain, uCouches: R.UA.uCouches, uVentC: R.UA.uVentC, uGradC: R.UA.uGradC, uGradF: R.UA.uGradF, uGradK: R.UA.uGradK,
         uCote: { value: null }, uCoteP: { value: new T.Vector4(0, 0, 1, 1) }, uCoteOn: { value: 0 },
@@ -420,7 +420,7 @@
           vW=P;vN=normalize(N);vJ=J;vH=P.y/max(uAmpTot,.05);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
       fragmentShader: GLSL_NOISE + GLSL_SKY + `
-        uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uFogNF,uHole,uDeep,uScat,uCreux,uCorps,uCrete,uEcume;uniform vec4 uBeau,uBeau2;uniform float uAmpTot;uniform vec2 uWind,uFlux;
+        uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform vec4 uKc[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uFogNF,uHole,uDeep,uScat,uCreux,uCorps,uCrete,uEcume;uniform vec4 uBeau,uBeau2;uniform float uAmpTot;uniform vec2 uWind,uFlux;
         varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;varying vec3 vB;uniform vec4 uBr,uBv;uniform sampler2D uMo;
         vec2 wv(vec2 p,vec2 d,float k,float a){float ph=k*dot(d,p)-sqrt(9.81*k)*uT;return d*k*a*cos(ph);}
         void main(){
@@ -490,12 +490,13 @@
           vec2 gK=vec2(0.);float fK=0.;
           for(int i=0;i<6;i++){vec4 kb=uKb[i];if(abs(kb.w)<.35)continue;
             vec2 fw=vec2(sin(kb.z),-cos(kb.z)),sd=vec2(cos(kb.z),sin(kb.z));
-            vec2 d0=p-kb.xy;float al=1.9-dot(d0,fw);
+            vec4 kc=uKc[i];if(kc.x<.02)continue;   // force, avant (étrave ou foil), écart des coques (catamaran), côté (foil sous le vent)
+            vec2 d0=p-kb.xy;float al=kc.y-dot(d0,fw);
             if(al<0.||al>90.)continue;
-            float la=dot(d0,sd),ala=abs(la),sg=la<0.?-1.:1.;
+            float la=dot(d0,sd)-kc.w,lh=kc.z>0.?abs(la)-kc.z:la,ala=abs(lh),sg=(kc.z>0.&&la<0.?-1.:1.)*(lh<0.?-1.:1.);
             float vv=abs(kb.w),kr=clamp((vv-1.2)/2.8,0.,1.);
             float w=.16+.018*al,arm=ala-al*.354;
-            float env=exp(-arm*arm/(w*w))*kr*inversesqrt(1.+al*.3)*(1.-smoothstep(12.,30.,al));
+            float env=kc.x*exp(-arm*arm/(w*w))*kr*inversesqrt(1.+al*.3)*(1.-smoothstep(12.,30.,al));
             float kd=min(9.81/(vv*vv*.36+.05),14.);
             float ph=kd*(al*.57+ala*.82),A=.007*min(vv/3.,1.6);
             float sn=sin(ph);
@@ -3120,21 +3121,29 @@
     Rb.geo.attributes.position.needsUpdate = true; Rb.geo.attributes.a.needsUpdate = true;
   }
   // Sillage persistant (texture) + V de Kelvin (shader) : joueur et adversaires proches
-  function majTrail(sj, autres, t, dt) {
+  const genreDe = (s, V) => s && s.semi ? "semi" : V ? V.double || (V.kite ? "Formula Kite" : V.planche ? "iQFoil" : "defaut") : (s && s.serie) || "defaut";
+  const _kc = [1, 1.9, 0, 0];
+  function kelvinDe(s, genre) {   // V de Kelvin : à l'étrave de chaque coque quand le bateau est posé, tout petit derrière le foil quand il vole
+    const C = ILCA.Sillage.trace(genre), vol = C.vol ? S.clamp(s.vol || 0, 0, 1) : 0;
+    if (vol > 0.5) { const q = C.vol[0]; _kc[0] = 0.4 * (vol - 0.5) * 2; _kc[1] = q.av; _kc[2] = q.deux ? q.lat : 0; _kc[3] = q.sv ? q.lat * (s.coteBome || 1) : 0; }
+    else { _kc[0] = 1 - 2 * vol; _kc[1] = C.avant || 1.9; _kc[2] = C.ecart || 0; _kc[3] = 0; }
+    return _kc;
+  }
+  function majTrail(sj, autres, t, dt, Vj) {
     const Tr = R.trail; if (!Tr) return;
     Tr.suivre(sj.x, sj.z);
     if (dt > 0) {
       Tr.effacer(dt);
-      Tr.peindre("moi", sj, 1);
-      autres.forEach((a, i) => { if (a.s && !a.cache && a.V && !a.V.o.fantome) Tr.peindre(a.V.o.id != null ? "b" + a.V.o.id : "a" + i, a.s, 0.85); });
-      (R.semisVus || []).forEach((z, i) => { if (z !== sj) Tr.peindre("j" + i, z, 1); });
+      Tr.peindre("moi", sj, 1, genreDe(sj, Vj));
+      autres.forEach((a, i) => { if (a.s && !a.cache && a.V && !a.V.o.fantome) Tr.peindre(a.V.o.id != null ? "b" + a.V.o.id : "a" + i, a.s, 0.85, genreDe(a.s, a.V)); });
+      (R.semisVus || []).forEach((z, i) => { if (z !== sj) Tr.peindre("j" + i, z, 1, "semi"); });
       Tr.tex.needsUpdate = true;
     }
-    const prox = [sj].concat(autres.filter(a => a.s && !a.cache && a.V && a.V.root.visible && !a.V.o.fantome).map(a => a.s), (R.semisVus || []).filter(z => z !== sj))
-      .map(s => ({ s, d: Math.hypot(s.x - sj.x, s.z - sj.z) })).filter(o => o.d < 220).sort((a, b) => a.d - b.d).slice(0, 6);
+    const prox = [{ s: sj, V: Vj }].concat(autres.filter(a => a.s && !a.cache && a.V && a.V.root.visible && !a.V.o.fantome), (R.semisVus || []).filter(z => z !== sj).map(s => ({ s })))
+      .map(q => ({ s: q.s, V: q.V, d: Math.hypot(q.s.x - sj.x, q.s.z - sj.z) })).filter(o => o.d < 220).sort((a, b) => a.d - b.d).slice(0, 6);
     for (const m of R.waterMats) {
       m.uniforms.uTrP.value.set(Tr.cx, Tr.cz, Tr.L, 1);
-      for (let i = 0; i < 6; i++) { const o = prox[i]; m.uniforms.uKb.value[i].set(o ? o.s.x : 0, o ? o.s.z : 0, o ? o.s.cap : 0, o ? (o.s.v || 0) * (o.s.semi ? -1 : 1) : 0); }   // semi-rigide : vitesse négative = vagues d'étrave sans dévent
+      for (let i = 0; i < 6; i++) { const o = prox[i]; m.uniforms.uKb.value[i].set(o ? o.s.x : 0, o ? o.s.z : 0, o ? o.s.cap : 0, o ? (o.s.v || 0) * (o.s.semi ? -1 : 1) : 0); if (o) { const k = kelvinDe(o.s, genreDe(o.s, o.V)); m.uniforms.uKc.value[i].set(k[0], k[1], k[2], k[3]); } }   // semi-rigide : vitesse négative = vagues d'étrave sans dévent
     }
   }
   R.viderSillage = function () { if (R.trail) R.trail.vider(); };
@@ -3145,10 +3154,11 @@
     if (saut) { for (const k of ["c", "g", "d", "e"]) if (W[k]) W[k].pts.length = 0; return true; }
     return false;
   }
-  function majSillage(W, s, t, dt) {
+  function majSillage(W, s, t, dt, genre) {
     if (s.semi) { W.e.mesh.visible = false; return; }
     if (sautSillage(W, s, t) && R.trail && W === R.sillage) R.trail.vider();
-    W.e.mesh.visible = true;
+    // moustache d'étrave : seulement une coque unique posée sur l'eau (en vol, ou entre les deux coques d'un catamaran, il n'y a rien dans l'eau)
+    const Ct = ILCA.Sillage.trace(genre), auSec = (Ct.vol && (s.vol || 0) > 0.35) || Ct.ecart > 0; W.e.mesh.visible = !auSec; if (auSec) { W.e.pts.length = 0; W.acc = 0; return; }
     W.acc += dt;
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap), sx = Math.cos(s.cap), sz = Math.sin(s.cap);
     // sillage bien visible (voulu par Charles) : traînée blanche derrière, vagues d'étrave en V, moustache à l'étrave
@@ -3160,7 +3170,7 @@
       const ls = 0.36 * s.v;
       push(W.g, s.x + fx * 1.55 - sx * 0.32, s.z + fz * 1.55 - sz * 0.32, -sx * ls, -sz * ls, k * 0.8);
       push(W.d, s.x + fx * 1.55 + sx * 0.32, s.z + fz * 1.55 + sz * 0.32, sx * ls, sz * ls, k * 0.8);
-      push(W.e, s.x + fx * 1.9, s.z + fz * 1.9, 0, 0, Math.min(1, s.v / 2.6) * (0.7 + Math.min(0.6, (s.choc || 0) * 2)));
+      push(W.e, s.x + fx * (Ct.avant || 1.9), s.z + fz * (Ct.avant || 1.9), 0, 0, Math.min(1, s.v / 2.6) * (0.7 + Math.min(0.6, (s.choc || 0) * 2)));
     }
     // traînée et V : maintenant dans la texture de sillage et le shader de l'eau ; reste la moustache d'étrave
     W.c.mesh.visible = W.g.mesh.visible = W.d.mesh.visible = false;
@@ -3248,7 +3258,7 @@
   }
   // Gerbes d'étrave selon la vitesse et l'angle avec les vagues ; grosse gerbe ponctuelle quand l'étrave tape ;
   // éclaboussures du livet à la gîte ; le vent emporte tout (par-dessus le bateau au près).
-  function majEmbruns(E, s, t, dt) {
+  function majEmbruns(E, s, t, dt, genre) {
     if (dt <= 0) return;
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap), sx = Math.cos(s.cap), sz = Math.sin(s.cap);
     const v = s.v || 0, tws = s.TWS || 0, twa = Math.abs(s.TWA || 0);
@@ -3256,7 +3266,7 @@
     const travers = Math.sin(S.clamp(twa, 0, 180) * D2R), face = S.clamp(Math.cos(twa * D2R), 0, 1);   // reaching / face aux vagues
     const qual = R.qualiteGerbes != null ? R.qualiteGerbes : 1;
     const twd = s.cap + (s.TWA || 0) * D2R, vw = tws * 0.514 * 0.8, wx = -Math.sin(twd) * vw, wz = Math.cos(twd) * vw;
-    const yb = R.hauteur(s.x + fx * 1.9, s.z + fz * 1.9, t);
+    const avY = ILCA.Sillage.trace(genre).avant || 1.9, yb = R.hauteur(s.x + fx * avY, s.z + fz * avY, t);
     const cb = s.coteBome || 1, gite = Math.abs(s.th || 0);
     const emettre = (n, f) => { n = Math.floor(n * qual + Math.random()); for (let k = 0; k < n; k++) { const p = E.P[E.i]; E.i = (E.i + 1) % E.P.length; p.brume = 0; f(p); p.l0 = p.life; } };
     const DA = /^AC|^F50/.test(s.serie || "") && DOUBLES[s.serie];
@@ -3293,34 +3303,42 @@
       }
       if (!s.chavire) E.chav = false;
     } else if (s.semi) { R.jaillir = emettre; } else {
+    const Ct = ILCA.Sillage.trace(genre), avB = Ct.avant || 1.9, ec = Ct.ecart || 0, volB = Ct.vol ? S.clamp(s.vol || 0, 0, 1) : 0, pose = 1 - volB;   // gerbes là où quelque chose touche l'eau
+    // en vol : petite gerbe fine au ras de l'eau, là où chaque mât de foil et chaque safran la percent
+    if (volB > 0.4 && !s.chavire) for (const q of ILCA.Sillage.sources(s, genre)) if (!q.coque) emettre(110 * q.f * S.clamp((v - 3) / 7, 0, 1) * dt, p => {
+      const a = Math.random() < 0.5 ? -1 : 1, sp = 0.4 + Math.random() * 0.9;
+      p.x = q.x + (Math.random() - 0.5) * 0.08 - fx * Math.random() * 0.2; p.z = q.z + (Math.random() - 0.5) * 0.08 - fz * Math.random() * 0.2; p.y = R.hauteur(p.x, p.z, t) + 0.03;
+      p.vx = s.vx * 0.35 + sx * a * sp - fx * (0.5 + Math.random()); p.vz = s.vz * 0.35 + sz * a * sp - fz * (0.5 + Math.random());
+      p.vy = 0.5 + Math.random() * 1.6; p.life = 0.3 + Math.random() * 0.5; p.taille = 0.08 + Math.random() * 0.16;
+    });
     // 1) gerbe d'étrave continue : presque rien dans la pétole, nappe qui monte avec la vitesse, très forte au reaching dans la brise
     const surf = s.surf || 0;
     const taux = 230 * Math.pow(kv, 1.4) * (0.25 + 0.75 * kw) * (0.55 + 0.9 * travers * kw + 0.4 * face * kw) * (1 + 0.6 * surf);
-    emettre(taux * dt, p => {
-      const side = Math.random() < 0.5 ? -1 : 1, sp = (0.6 + Math.random()) * (0.8 + 1.8 * kv);
-      p.x = s.x + fx * (1.55 + Math.random() * 0.35) + sx * side * 0.22; p.z = s.z + fz * (1.55 + Math.random() * 0.35) + sz * side * 0.22; p.y = yb + 0.05;
+    emettre(taux * pose * dt, p => {
+      const side = Math.random() < 0.5 ? -1 : 1, lc = (ec ? (Math.random() < 0.5 ? -ec : ec) : 0) + side * 0.22, av = avB - 0.35 + Math.random() * 0.35, sp = (0.6 + Math.random()) * (0.8 + 1.8 * kv);
+      p.x = s.x + fx * av + sx * lc; p.z = s.z + fz * av + sz * lc; p.y = yb + 0.05;
       const haut = (surf > 0.5 ? 0.45 : 1) * (0.5 + Math.random() * 1.4) * (0.6 + 1.6 * kv);   // au surf : nappe plus basse et plus large
       p.vx = s.vx * 0.55 + sx * side * sp * (1 + 0.5 * surf); p.vz = s.vz * 0.55 + sz * side * sp * (1 + 0.5 * surf); p.vy = haut;
       p.life = 0.5 + Math.random() * 0.7; p.taille = 0.15 + Math.random() * 0.32;
     });
     // 2) impact : l'étrave retombe dans un creux ou tape une vague (le choc vient de la physique)
     const ch = s.choc || 0;
-    if (ch > 0.3 && ch > E.chocPrec * 1.15 && t - E.tImpact > 0.35) {
+    if (pose > 0.5 && ch > 0.3 && ch > E.chocPrec * 1.15 && t - E.tImpact > 0.35) {
       E.tImpact = t; const I = S.clamp(ch, 0.3, 2.5);
       R.gerbe = Math.max(R.gerbe || 0, S.clamp((I - 0.3) / 1.2, 0, 1) * (0.4 + 0.6 * kw));   // pour les gouttes sur l'écran et le son
       emettre((40 + 110 * Math.min(1, I)) * (0.5 + 0.7 * kw), p => {
         const a = (Math.random() - 0.5) * 2.6, sp = 1.2 + Math.random() * 2.8 * Math.min(1, I);
-        p.x = s.x + fx * (1.7 + Math.random() * 0.4) + sx * (Math.random() - 0.5) * 0.5; p.z = s.z + fz * (1.7 + Math.random() * 0.4) + sz * (Math.random() - 0.5) * 0.5; p.y = yb + 0.1;
+        const av = avB - 0.2 + Math.random() * 0.4, lc = (ec ? (Math.random() < 0.5 ? -ec : ec) : 0) + (Math.random() - 0.5) * 0.5; p.x = s.x + fx * av + sx * lc; p.z = s.z + fz * av + sz * lc; p.y = yb + 0.1;
         p.vx = s.vx * 0.4 + (sx * Math.sin(a) + fx * Math.cos(a) * 0.6) * sp; p.vz = s.vz * 0.4 + (sz * Math.sin(a) + fz * Math.cos(a) * 0.6) * sp;
         p.vy = 1.6 + Math.random() * 3.2 * Math.min(1.3, I); p.life = 0.8 + Math.random() * 0.9; p.taille = 0.2 + Math.random() * 0.4;
       });
     }
     E.chocPrec = E.chocPrec * 0.9 + ch * 0.1;
     // 3) gîte excessive : le livet sous le vent frôle l'eau et soulève des éclaboussures
-    const kg = S.clamp((gite - 0.42) / 0.3, 0, 1) * S.clamp((v - 1.2) / 2.5, 0, 1);
+    const kg = S.clamp((gite - 0.42) / 0.3, 0, 1) * S.clamp((v - 1.2) / 2.5, 0, 1) * pose, lBord = Ct.etrave ? Ct.etrave.lat + 0.08 : 0.7;
     if (kg > 0) emettre(90 * kg * dt, p => {
       const u = Math.random() * 2.6 - 1.4, cote = -cb;   // côté sous le vent
-      p.x = s.x + fx * u + sx * cote * 0.7; p.z = s.z + fz * u + sz * cote * 0.7; p.y = R.hauteur(p.x, p.z, t) + 0.05;
+      p.x = s.x + fx * u + sx * cote * lBord; p.z = s.z + fz * u + sz * cote * lBord; p.y = R.hauteur(p.x, p.z, t) + 0.05;
       p.vx = s.vx * 0.5 + sx * cote * (0.6 + Math.random()); p.vz = s.vz * 0.5 + sz * cote * (0.6 + Math.random()); p.vy = 0.6 + Math.random() * 1.2;
       p.life = 0.4 + Math.random() * 0.5; p.taille = 0.1 + Math.random() * 0.18;
     });
@@ -3901,6 +3919,9 @@
     return portraits[cle];
   };
   R.appliquerSkin = appliquerSkin;
+  // un bateau posé dans une autre scène (vitrine, essais d'image)
+  R.modeleVitrine = (scene, o) => construireModele(scene, o);
+  R.poserVitrine = (B, s, t) => majBateau(B, s, t, 1 / 60, false);
   R.ajouterBateau = function (o) {
     const V = construireModele(R.scene, o || {});
     // (sillage des adversaires : texture de sillage partagée + V de Kelvin dans le shader)
@@ -4176,9 +4197,9 @@
     R.semisVus = [];
     for (const q of (opts.semis || [])) { if (!q.V || !q.Z) continue; R.majSemi(q.V, q.Z, t, dt); R.semisVus.push(q.Z); }
     R.semiSuivi = sj.semi ? sj : null;
-    majSillage(R.sillage, sj, t, dt);
-    majTrail(sj, opts.autres || [], t, dt);
-    majEmbruns(R.embruns, sj, t, dt); majFlocons(R.flocons, sj, t);
+    majSillage(R.sillage, sj, t, dt, genreDe(sj, R.bateau));
+    majTrail(sj, opts.autres || [], t, dt, sj.semi ? null : R.bateau);
+    majEmbruns(R.embruns, sj, t, dt, genreDe(sj, R.bateau)); majFlocons(R.flocons, sj, t);
     const bobY = B.bobY;
     R.wakeMat.uniforms.uT.value = t;
     // La grille fine se recale exactement d'une maille (200 m / 320) : ses sommets retombent sur
@@ -4281,9 +4302,12 @@
     } else {
       const ob = opts.orbite || { yaw: 0, pitch: 0, zoom: 1 };
       // kite : caméra plus loin et regard plus haut pour voir l'aile ; planche : un peu plus loin (gréement haut, vol)
-      const ce = (opts.camEch || 1) * (B.kite ? 2.3 : B.planche ? 1.15 : B.D && B.D.ac ? ((ILCA.foils[B.double] || {}).camEch || 2) : 1), yw = camYaw + ob.yaw + (opts.duo ? opts.duo.lacet : 0), ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
-      tp = new T.Vector3(s.x - ox * dd, Math.max(0.8, (V.h * ce + ob.pitch * 8) * ob.zoom) + bobY * 0.5, s.z - oz * dd);
-      tl = new T.Vector3(s.x + (opts.duo ? ox : cx) * V.look * 0.3 * ce, V.lh * ce + bobY * 0.3 + (B.kite ? 3.5 : 0), s.z + (opts.duo ? oz : cz) * V.look * 0.3 * ce);
+      const ce = (opts.camEch || 1) * (B.kite ? 2.3 : B.planche ? 1.15 : (B.double && (ILCA.foils[B.double] || {}).camEch) || (B.D && B.D.ac ? 2 : 1)), yw = camYaw + ob.yaw + (opts.duo ? opts.duo.lacet : 0), ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
+      // grosse mer (data/physique.js cameraMer) : la caméra descend avec le bateau dans les creux, les crêtes passent au-dessus de l'horizon
+      const gros = !opts.duo && B.double && (ILCA.foils[B.double] || {}).camHaut ? ILCA.foils[B.double] : null;   // grands foilers : caméra au-dessus du pont (camHaut), on voit les foils et leur traînée
+      const CM = ILCA.cameraMer || { suit: 0.5, regard: 0.3 }, gm = S.clamp(((R.hsMer || 0) - (CM.des || 1.6)) / ((CM.plein || 4) - (CM.des || 1.6)), 0, 1);
+      tp = new T.Vector3(s.x - ox * dd, Math.max(0.8, (V.h * ce * (1 - (gros ? 0 : gm * (CM.baisse || 0))) + (gros ? gros.camHaut || 0 : 0) + ob.pitch * 8) * ob.zoom) + bobY * (0.5 + gm * (CM.suit - 0.5)), s.z - oz * dd);
+      tl = new T.Vector3(s.x + (opts.duo ? ox : cx) * V.look * 0.3 * ce, V.lh * ce + bobY * (0.3 + gm * (CM.regard - 0.3)) + (B.kite ? 3.5 : 0), s.z + (opts.duo ? oz : cz) * V.look * 0.3 * ce);
       if (B.pl) { tp.y += B.pl.position.y * 0.7; tl.y += B.pl.position.y * 0.7; }   // la caméra monte avec le vol
       roll = -s.th * s.coteBome * 0.16;
       // sensation de vitesse : la caméra traîne un peu plus quand ça va vite, et tremble quand l'étrave tape

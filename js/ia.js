@@ -243,8 +243,8 @@
     if (C.pavO && !foil && I.niv > 0.4 && Math.abs(twa) > 110 && b.pente < -0.02 && I.r() < dt * 2) inp.pompe = true;
     // ---- iQFoil : pompage permis (pas de règle 42 en planche) ; ils pompent pour décoller dans le petit temps
     if (foil && !b.volOn && !b.chavire && Math.abs(twa) > 48 && Math.abs(twa) < 160 && I.r() < dt * (1.5 + 2 * I.niv)) inp.pompe = true;
-    // ---- coup de surf au portant quand l'arrière se soulève (les bons le placent mieux)
-    if (!foil && Math.abs(twa) > 110 && b.pente < -0.008 && b.t - (b.tSurfCoup || -9) > 2.5 && I.r() < dt * 1.2 * I.niv) inp.surfer = true;
+    // ---- surf : quand la vague arrive, les bons appuient au bon moment, les autres souvent trop tôt ou trop tard (tous les bateaux, en vol aussi)
+    if (Math.abs(twa) > 105 && b.surfArme !== false && (b.surfInvite || 0) > 0.55 - 0.5 * (1 - I.niv) && I.r() < dt * 1.6 * I.niv) inp.surfer = true;
     // ---- erreurs humaines
     if (!I.erreur && I.r() < I.erreursH / 3600 * dt) { I.erreur = ["bouee", "virement", "barre"][Math.floor(I.r() * 3)]; I.tErreur = t; }
     if (I.erreur && t - I.tErreur > 25) I.erreur = null;

@@ -23,7 +23,7 @@
     const P = ILCA.physique || {}, r = hh / (hh + h0 + 1e-6), u = clamp((r - 0.25) / 0.25, 0, 1);
     const hs = h0 * (1 - (1 - (P.clapotSousHoule != null ? P.clapotSousHoule : 0.45)) * u * u * (3 - 2 * u));
     if (hs > 0.01) {
-      const Lp = 8 + 14 * hs;                       // longueur du clapot [H]
+      const Lp = 8 + 14 * hs + 2.2 * Math.max(0, hs - 1.6) ** 2;   // longueur du clapot [H] ; grosse mer : elle s'allonge plus vite qu'elle ne monte (grandes pentes, pas des murs)
       // Une vraie mer du vent (Charles 22/12 22h56 : « elles arrivent trop de manière linéaire, une par une ») :
       // des longueurs étalées autour de la longueur principale (elles battent entre elles : séries, accalmies, grosses et petites)
       // et des directions ouvertes de part et d'autre du vent (crêtes courtes qui naissent, se croisent et meurent, au lieu de
@@ -234,7 +234,7 @@
       if (B.vol < 1) B.tVol = 0;
       if (!B.volOn) { B.evts.push("amerrissage"); B.envol = 0; }
       // catapulte au portant dans la brise
-      if (B.volOn && B.vol > 0.95 && tws > Q.catapulteVent && a > 140 && Math.random() < dt * Q.catapulteTaux * (tws - Q.catapulteVent) / 5) chutePlanche(B, "catapulte");
+      if (B.volOn && B.vol > 0.95 && tws > Q.catapulteVent && a > 140 && Math.random() < dt * Q.catapulteTaux * Math.min(1.5, (tws - Q.catapulteVent) / 5)) chutePlanche(B, "catapulte");
     }
     B.vol = clamp((B.vol || 0) + (B.volOn ? dt / Q.montee : -dt / Q.descente), 0, 1);
     return lerp(vD, vF, B.vol * B.vol * (3 - 2 * B.vol));
@@ -275,6 +275,67 @@
     if (B.tChute >= reglFoil(B).chute) { B.chavire = 0; B.th = 0; B.vol = 0; B.v = Math.max(B.v, 0.4); B.tRedresse = B.t; B.redresse = 0; B.evts.push("redresse"); }
   }
 
+  // ---------- SURF (v1.82) ----------
+  // La même règle pour tous : une vague pousse le bateau tant qu'il est sur sa face avant (l'arrière plus haut que l'étrave).
+  //  1) tout seul : la vitesse monte un peu à chaque descente (B.surf, « passif ») ;
+  //  2) bouton Surf au moment où l'arrière se soulève : la vague emporte le bateau (B.surfRide). La poussée tient tant qu'il reste sur la
+  //     face : en gardant le bon cap il y reste longtemps, s'il la quitte (il la dépasse, ou elle passe dessous) la poussée retombe ;
+  //  3) enchaîner les vagues bien placées = combo (x2, x3…), chaque combo ajoute de la vitesse.
+  // Les bateaux à foils vont plus vite que les petites vagues : ils ne sentent que celles qui passent assez lentement sous eux
+  // (longues, ou prises en biais). Réglages : ILCA.physique.surfV2.
+  // B.surfInvite 0..1 : c'est le moment ; B.surfJauge 0..1 : la prochaine vague arrive (l'anneau du bouton se remplit).
+  function surfer(B, dt, inp, mer, TWA, fx, fz, Pol, tws) {
+    const V = ILCA.physique.surfV2, foil = !!Pol.foil && (B.vol || 0) > 0.5, G = foil ? V.foil : V.coque, a = Math.abs(TWA);
+    const port = a > V.twaMin && !B.chavire, ryM = foil && (V.rythme || {})[B.serie] || G.rythmeMax;
+    // pente des vagues sous le bateau le long du cap ; les vagues qui défilent trop vite sous la coque ne comptent pas
+    let pe = 0, ha = 0, env2 = 0, enc = 0, som = 0;
+    if (port) for (const c of mer) {
+      const co = c.dx * fx + c.dz * fz; if (c.L < V.longueurMin || co < 0.15) continue;
+      const we = c.om - c.k * B.v * co, w = clamp((ryM - Math.abs(we)) / (ryM * 0.4), 0, 1); if (w <= 0) continue;
+      const ph = c.k * (c.dx * B.x + c.dz * B.z) - c.om * B.t + c.ph0, p = w * c.a * c.k * co;
+      pe += p * Math.cos(ph); ha += p * Math.sin(ph); env2 += p * p; enc += p * p * we; som += p * p;
+    }
+    // pente de référence : celle des vagues sensibles en ce moment (un groupe de grosses vagues passe au-dessus de 1)
+    const ref = Math.max(Math.sqrt(env2) * 0.9, 1e-4), force = port ? clamp((ref - V.penteMin) / (V.pentePleine - V.penteMin), 0, 1) : 0, vagues = port && ref > V.penteMin;
+    const xV = clamp(pe / ref, -1.6, 1.6), face = clamp(-xV, 0, 1);
+    B.surfX = B.surfX == null ? xV : B.surfX + (xV - B.surfX) * Math.min(1, dt / 0.08);
+    // 1) poussée toute seule sur la face avant
+    const nat = vagues ? face * clamp((a - V.twaMin) / 15, 0, 1) : 0, surf0 = B.surf || 0;
+    B.surf = clamp(surf0 + clamp((B.surfRide ? 1 : nat > 0.35 ? nat : 0) - surf0, -dt / V.retombe, dt / V.monte), 0, 1);
+    if (surf0 < 0.6 && B.surf >= 0.6) { B.evts.push("surf"); B.nSurf = (B.nSurf || 0) + 1; }
+    // 2) le bon moment : l'arrière se soulève (début de la face). Une vague = un coup.
+    const inv = vagues ? clamp(1 - Math.abs(xV - V.ideal) / V.tolerance, 0, 1) : 0;
+    if (B.surfArme == null) B.surfArme = true;
+    if (!B.surfArme) { if (xV > V.rearme || !vagues) B.surfVu = true; if (B.surfVu && B.t - (B.tSurfCoup || -9) > G.intervalle) { B.surfArme = true; B.surfVu = false; } }
+    B.surfInvite = B.surfArme ? inv : 0;
+    B.invRec = Math.max(B.surfInvite, (B.invRec || 0) - dt / V.grace);   // un appui juste après la fenêtre compte encore (temps de réaction)
+    // l'anneau du bouton : où en est la vague (0 = elle vient de passer, 1 = maintenant). Selon qu'elle nous rattrape ou qu'on la rattrape.
+    if (vagues) { const phi = Math.atan2(ha, pe), sens = enc >= 0 ? 1 : -1, but = -sens * 2.0944; let reste = (phi - but) * sens; reste -= 2 * Math.PI * Math.floor(reste / (2 * Math.PI));
+      B.surfJauge = B.surfInvite > 0.5 ? 1 : B.surfArme ? 1 - reste / (2 * Math.PI) : 0; } else B.surfJauge = 0;
+    if (B.t - (B.tSurfCoup || -9) > V.comboDelai) B.surfCombo = 0;
+    if (inp.surfer && port && !B.manEnCours && B.surfArme) {
+      const q = vagues ? Math.max(inv, B.invRec || 0) : V.sansVague, moment = !vagues ? "plat" : q >= V.parfait ? "parfait" : xV > V.ideal ? "tot" : "tard";
+      B.surfCombo = moment === "parfait" ? Math.min(V.comboMax, (B.surfCombo || 0) + 1) : 0;
+      B.surfArme = false; B.surfVu = false; B.invRec = 0; B.tSurfCoup = B.t; B.tPompe = B.t; B.surfQ = q; B.surfMoment = moment; B.surfAvance = 1;
+      const gain = ((G.gainMin + (G.gain - G.gainMin) * q) * (0.65 + 0.35 * force) + G.combo * Math.max(0, B.surfCombo - 1)) * ((V.serie || {})[B.serie] || 1);
+      B.surfRide = { t: 0, k: gain, tenu: G.tenue[0] + (G.tenue[1] - G.tenue[0]) * q, hors: 0 };   // tenu : s garanties, même si la vague file dessous
+      B.surfK = Math.max(B.surfK || 0, gain * 0.6);
+      B.v = Math.min(B.v + V.impulsion * (0.25 + 0.75 * q) * (foil ? 1.6 : 1), (B.vCible || B.v) * (1 + gain));
+      if (Pol.foil && !B.volOn) B.envol = (B.envol || 0) + reglFoil(B).envolParPompe * 1.2;   // posé : la vague aide aussi à décoller
+      B.energie = Math.max(0, B.energie - (ILCA.physique.pompageEffort || 0) * 0.5);
+      B.evts.push("surfCoup");
+    }
+    // 3) la vague porte : pleine poussée sur la face (et pendant le temps garanti), puis elle retombe
+    const Rd = B.surfRide; let cible = 0;
+    if (Rd) {
+      Rd.t += dt; Rd.hors = xV > 0.05 ? Rd.hors + dt : 0;
+      cible = Rd.k * (Rd.t < Rd.tenu ? 1 : 0.55 + 0.45 * face);
+      if (B.chavire || !port || Rd.t > V.dureeMax || (Rd.t > Rd.tenu && Rd.hors > 0.25)) B.surfRide = null;
+    }
+    B.surfK = (B.surfK || 0) + clamp(cible - (B.surfK || 0), -dt * G.gain / V.chute, dt * G.gain / 0.4);
+    B.surfPousse = Math.max(0, B.surfK) + G.passif * force * nat * (Rd ? 0.4 : 1);
+  }
+
   // inp = { ecoute: -1|0|1 }   vent = { dir, force }   mer = liste d'ondes   marin = { poids }
   function pas(B, dt, inp, vent, mer, marin) {
     const P = ILCA.physique, Pol = ILCA.polaires[B.serie], Rg = B.reg;
@@ -293,19 +354,6 @@
     const tangage = (B.pente - pentePrec) / dt;                            // rad/s, + = l'étrave monte
     B.penteLat = Math.atan2(hSt - hPo, 1.3);
     B.yMer = c0.h;
-    // vague qui porte : la plus raide des ondes assez longues pour le bateau (≥ 5 m)
-    // v1.3 : parmi les vagues que le bateau peut rattraper (assez lentes pour sa vitesse le long de la vague),
-    // la plus raide : au largue on accroche les vagues plus courtes et plus lentes, pas seulement au vent arrière
-    let cw = 0, cosw = 0, raide = 0, raideMax = 0;
-    const vMinS = P.surfVitesseMin || 0.78;
-    for (const c of mer) if (c.k <= 6.2832 / 5) raideMax = Math.max(raideMax, c.a * c.k);
-    for (const c of mer) {
-      if (c.k > 6.2832 / 5) continue;
-      const st = c.a * c.k, cwi = c.om / c.k, co = fx * c.dx + fz * c.dz;
-      // seules les vagues bien formées (proches de la plus raide) portent le bateau
-      if (st >= (P.surfRaideurMin || 0.6) * raideMax && co > 0.4 && B.v * (P.facteurVitesse || 1) * co >= vMinS * cwi && st > raide) { raide = st; cw = cwi; cosw = co; }
-    }
-
     // --- vent (un peu plus fort en haut de vague) ---
     const twsK = vent.force * (1 + P.ventCreteVague * c0.h);
     const tws = twsK * KN, twd = vent.dir * D2R;
@@ -399,6 +447,10 @@
     let ouvre = 1;
     if (Mbrut > Mcap) ouvre = (Mcap + (Mbrut - Mcap) * P.excesGite + Math.max(0, Mbrut - P.limiteOuverture * Mcap) * 0.9) / Mbrut;   // au-delà, la voile ne s'ouvre plus assez : ça dessale
     Fh *= ouvre;
+    // coup de vent (Charles 22/12 : jusqu'à 40 nds) : au-delà de « des » nds le marin ouvre la voile et garde de la vitesse : le bateau reste
+    // tenable (sinon il se couchait sans arrêt au portant dès 28 nds) ; les rafales et les vagues de travers restent dangereuses
+    const GB = P.grosseBrise || { des: 99, toile: 0, amorti: 0, vague: 0 }, fGB = Math.min(1, GB.des / Math.max(1, vent.force));
+    Fh *= Math.pow(fGB, GB.toile);
     const Mh = Fh * f.hce;
     B.ouverture = 1 - ouvre;
 
@@ -421,13 +473,13 @@
       }
     }
     else if (!B.chavire) {
-      const thEau = -B.coteBome * B.penteLat * P.roulisVague;
+      const thEau = -B.coteBome * B.penteLat * P.roulisVague * (1 - GB.vague * (1 - fGB));
       // roulis rythmique au vent arrière dans la brise : écoute très choquée et hale-bas mou = la voile vrille
       // et le bateau se met à rouler de plus en plus. Border un peu ou reprendre du hale-bas le calme.
       const ideHB = B.ideal ? B.ideal.halebas : Rg.halebas;
       B.roulis = (P.roulisPortant || 0) * clamp((vent.force - (P.roulisVentMin || 15)) / 8, 0, 1.5) * clamp((Math.abs(TWA) - 150) / 20, 0, 1)
         * clamp((B.bome - 72) / 14, 0, 1) * (1 + 1.5 * Math.max(0, ideHB - Rg.halebas)) * (B.surf > 0.5 ? 0.6 : 1);
-      const amort = P.amortissementRoulis * (1 - 1.5 * B.roulis) + P.amortissementRoulis * 4 * B.roulis * Math.abs(B.thd);
+      const amort = P.amortissementRoulis * GB.amorti * (1 - fGB) * Math.max(1, W / 72) + P.amortissementRoulis * (1 - 1.5 * B.roulis) + P.amortissementRoulis * 4 * B.roulis * Math.abs(B.thd);
       // quillard (J70, J80) : la quille ajoute un couple de redressement qui grandit avec la gîte (data : P.quillard).
       // Il se couche dans les grosses risées et peut se coucher à plat (« chavirer ») si on insiste ; la quille le relève ensuite.
       const QL = Pol.quille ? (P.quillard || {}) : null;
@@ -492,16 +544,9 @@
     const Ls = (P.lourd || {})[B.serie];   // AC75 / AC40 / quillards : bateau lourd, barre et lacet lents
     if (Ls && Ls.barreTau) B.barreL = B.barreL == null ? B.barre : B.barreL + (B.barre - B.barreL) * Math.min(1, dt / Ls.barreTau);
     const rud = (Ls && Ls.barreTau ? B.barreL : B.barre) * P.angleSafranMax * D2R;
-    // surf : le bateau va assez vite pour accrocher la vague et descend sa face avant
-    let peutSurfer = !B.chavire && cosw > 0.4 && Math.abs(TWA) > 85 && B.pente < -0.015 && B.v * (P.facteurVitesse || 1) * cosw >= (P.surfVitesseMin || 0.78) * cw && Prel > 0.45;
-    // une vague ne porte que quelques secondes : ensuite elle s'efface et il faut aller chercher la suivante
-    if (B.surf > 0.6) B.surfDur = (B.surfDur || 0) + dt; else if (B.surf < 0.1) B.surfDur = 0;
-    const hasard = Math.sin(((B.nSurf || 0) + 1) * 78.233) * 43758.5453;
-    if ((B.surfDur || 0) > (P.surfDureeMax || 8) * (0.45 + 0.55 * (hasard - Math.floor(hasard)))) { B.surfPause = 2.5; B.surfDur = 0; }
-    if (B.surfPause > 0) { B.surfPause -= dt; peutSurfer = false; }
-    const surf0 = B.surf || 0;
-    B.surf = clamp(surf0 + (peutSurfer ? dt / (P.surfMontee || 0.5) : -dt / (3 * (P.surfMontee || 0.5))), 0, 1);
-    if (surf0 < 0.6 && B.surf >= 0.6) { B.evts.push("surf"); B.nSurf = (B.nSurf || 0) + 1; }
+    // SURF (refait v1.82, Charles 22/12 23h28 : « sur à peu près tous les bateaux, même sur les foils ») : voir surfer() plus bas.
+    // B.surf 0..1 = la vague porte le bateau ; B.surfPousse = vitesse cible en plus (fraction) donnée par la vague
+    surfer(B, dt, inp, mer, TWA, fx, fz, Pol, vent.force);
     // le roulis rythmique fait perdre de la vitesse (le safran travaille, la voile se vide)
     const fRoul = 1 - 0.22 * clamp(B.roulis || 0, 0, 1) * clamp(Math.abs(B.thd) / 0.5, 0, 1);
     const fBtl = fRoul * (1 + (P.byTheLeeBonus || 0) * Math.sin(clamp((B.btl - 2) / 16, 0, 1) * Math.PI)) * (1 - (P.byTheLeePerte || 0) * Math.max(0, B.btl - 22));
@@ -511,7 +556,7 @@
     // Choquer, le pompage, les réglages et le coup de barre.
     const strict = P.polaireStricte && inp.assiste && !inp.choquer && !B.choque && !B.chavire && !croise;
     const PrelV = strict ? 1 : Prel, fBtlV = strict ? fBtl / fRoul : fBtl;
-    const vt = vPol * fBtlV * (1 + (B.pompeK || 0) + (B.surfCoupK || 0)) * (1 + (strict ? (P.surfGainStrict || 0) : (P.surfGain || 0)) * B.surf) * Math.pow(PrelV, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
+    const vt = vPol * fBtlV * (1 + (B.pompeK || 0) + (B.surfPousse || 0)) * Math.pow(PrelV, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
     B.vCible = vt;
     // dans les vagues le vent apparent et la gîte font varier la vitesse cible à chaque vague : on la lisse,
     // le bateau garde son erre (Charles : jamais plus de 0,4 nd de perte en haut des vagues)
@@ -526,7 +571,7 @@
     if (!B.chavire && absA < 40) F -= (P.priseAuVent || 0.25) * AWS * AWS * Math.cos(absA * D2R) * (1 - clamp(Prel, 0, 1)) * clamp(1 - B.v / 1.5, 0, 1);
     if (F < 0) F *= 1 - (P.surfTrainee || 0) * B.surf;     // au surf, le bateau plane : il garde sa vitesse
     // vagues : gravité sur la pente, et choc quand l'étrave est projetée vers le haut
-    const fPente = B.surfPause > 0 && B.pente < 0 ? 0.3 : 1 + 0.2 * B.surf;
+    const fPente = 1 + 0.2 * B.surf;
     // Les pertes dues aux vagues (montée, étrave qui tape) s'effacent quand le bateau est déjà ralenti :
     // il ralentit dans la vague mais ne s'arrête jamais, même barré approximativement (data : vagueVitesseMin).
     const vMinV = P.vagueVitesseMin != null ? P.vagueVitesseMin : 0.6;
@@ -562,45 +607,10 @@
     B.penteMoy = B.penteMoy == null ? B.pente : B.penteMoy + (B.pente - B.penteMoy) * Math.min(1, dt / 8);
     const pDev = B.pente - B.penteMoy;
     B.penteEnv = Math.max(Math.abs(pDev), (B.penteEnv || 0) * Math.exp(-dt / 6));
-    // v1.61 (Charles 21/12 : « le surf est éclaté, beaucoup plus facile et beaucoup plus drôle ») :
-    // B.surfInvite (0-1) dit en continu si c'est le bon moment (l'arrière se soulève) : le bouton Surf s'allume.
-    // Appui = toujours un vrai départ au surf ; bien placé = gros départ ; enchaîner les vagues bien placées = combo (x2, x3…).
-    { const SC = P.surfCoup || {}, duree = SC.duree || 4;
-      B.surfCoupK = Math.max(0, (B.surfCoupK || 0) - (B.surfCoupK0 || 0.2) / (B.surfCoupD || duree) * dt);
-      const port = Math.abs(TWA) > (SC.twaMin || 100) && !B.chavire && !B.volOn;   // en vol, le foil ne surfe pas les vagues
-      // pente des vagues longues seulement (≥ SC.longueurMin m, le clapot court brouillerait le moment) le long du cap, et son enveloppe
-      let sL = 0; if (port) { const kMax = 6.2832 / (SC.longueurMin || 8); for (const c of mer) if (c.k <= kMax) sL += c.a * c.k * Math.cos(c.k * (c.dx * B.x + c.dz * B.z) - c.om * B.t + c.ph0) * (fx * c.dx + fz * c.dz); }
-      B.sLEnv = Math.max(Math.abs(sL), (B.sLEnv || 0) * Math.exp(-dt / 5));
-      const rv = Math.max(B.sLEnv, 0.004), vagues = Math.max(raide, raideMax) > (SC.raideMin || 0.015) && rv > 0.012;
-      const ideal = SC.penteIdeale != null ? SC.penteIdeale : -0.5, tol = SC.tolerance || 0.6;
-      const xV = sL / rv, inv = port && vagues ? clamp(1 - Math.abs(xV - ideal) / tol, 0, 1) : 0;
-      // un coup par vague (règle 42.3(c)) : après un appui, il faut que l'étrave remonte le dos de la vague suivante pour réarmer
-      // (la face avant doit d'abord passer sous le bateau, puis le dos de la suivante arrive : appuyer en boucle ne sert à rien)
-      if (B.surfArme == null) B.surfArme = true;
-      if (!vagues) B.surfArme = B.t - (B.tSurfCoup || -9) > (SC.intervalle || 1.2);
-      else if (!B.surfArme) { if (xV < -0.2) B.surfFace = true; if (B.surfFace && xV > (SC.rearme != null ? SC.rearme : 0.25)) { B.surfArme = true; B.surfFace = false; } }
-      B.surfInvite = B.surfArme ? inv : 0;
-      B.invRec = Math.max(B.surfInvite, (B.invRec || 0) - dt / (SC.grace || 0.3));   // un appui juste après la fenêtre compte encore (temps de réaction)
-      if (B.t - (B.tSurfCoup || -9) > (SC.comboDelai || 15)) B.surfCombo = 0;   // plus de vague prise depuis longtemps : le combo retombe
-      if (inp.surfer && port && !B.manEnCours && B.surfArme && B.t - (B.tSurfCoup || -9) > (SC.intervalle || 1.2)) {
-        B.surfArme = false; B.invRec = 0;
-        const q = vagues ? Math.max(inv, B.invRec || 0) : (SC.platQ != null ? SC.platQ : 0.3);
-        const moment = !vagues ? "plat" : q >= (SC.parfait || 0.55) ? "parfait" : xV > ideal ? "tot" : "tard";
-        B.surfCombo = moment === "parfait" ? Math.min(SC.comboMax || 5, (B.t - (B.tSurfCoup || -9) < (SC.comboDelai || 15) ? (B.surfCombo || 0) : 0) + 1) : 0;
-        B.tSurfCoup = B.t; B.tPompe = B.t;
-        const gain = (SC.gainMin || 0.15) + ((SC.gain || 0.35) - (SC.gainMin || 0.15)) * q + (SC.gainCombo || 0.05) * Math.max(0, B.surfCombo - 1);
-        B.surfQ = q; B.surfMoment = moment; B.surfAvance = 1;
-        B.surfCoupK = Math.max(B.surfCoupK, gain); B.surfCoupK0 = gain; B.surfCoupD = (SC.dureeMin || 1.5) + (duree - (SC.dureeMin || 1.5)) * q;   // bien placé : la vague porte longtemps
-        B.v = Math.min(B.v + (SC.impulsion != null ? SC.impulsion : 0.8) * (0.2 + 0.8 * q), (B.vCible || B.v) * (1 + gain) * 1.05);
-        if (q > 0.25) { B.surf = Math.max(B.surf || 0, 0.9); B.surfPause = 0; B.surfDur = 0; }   // facile : même un peu tôt ou tard, on part au surf
-        B.energie = Math.max(0, B.energie - (P.pompageEffort || 0) * 0.5);
-        B.evts.push("surfCoup");
-      }
-    }
     // le marin reste avancé tant que le bateau surfe ; dès que l'étrave enfourne (elle plonge vite sous la moyenne), il recule tout seul
     if (B.surfAvance) {
       const enf = (B.pente - (B.penteMoy || 0)) < -0.75 * Math.max(B.penteEnv || 0, 0.01) && tangage < 0;
-      if (enf || B.chavire || (B.t - (B.tSurfCoup || -9) > 1.5 && (B.surf || 0) < 0.3 && (B.surfCoupK || 0) < 0.02)) B.surfAvance = 0;
+      if (enf || B.chavire || (B.t - (B.tSurfCoup || -9) > 1.5 && !B.surfRide)) B.surfAvance = 0;
     }
     // Manœuvres (Charles, jeu FUN). Sous rollVentMax : virement / empannage BASCULÉS. Le barreur fait gîter au vent,
     // la bôme passe, gros coup de contre-gîte : le bateau ressort sans perte (B.rollQ = 0), avec un gain si le joueur

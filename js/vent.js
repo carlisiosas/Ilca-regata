@@ -235,7 +235,7 @@
       const c = M.courant(lieu.centre ? lieu.centre.x : 0, lieu.centre ? lieu.centre.z : 0), cv = Math.hypot(c.x, c.z);
       if (cv > 0.05) { const wx = -Math.sin(b.dir * D2R), wz = Math.cos(b.dir * D2R); k += 0.3 * Math.max(0, -(wx * c.x + wz * c.z) / cv) * Math.min(2, cv / 0.514); }
       if (M.reel && M.reel.vagues != null) return { vagues: M.reel.vagues, houle: M.reel.houle || 0, houleLongueur: M.reel.houleLongueur || 60, houleDir: M.reel.houleDir, ventDir: b.dir };
-      return { vagues: (L.clapotParNoeud || 0.022) * f * (f / 12) ** 0.4 * k, houle: L.houle || 0, houleLongueur: L.houleLongueur || 60, houleDir: L.houleDirection, ventDir: b.dir };
+      return { vagues: ILCA.hauteurClapot(L.clapotParNoeud || 0.022, f) * k, houle: L.houle || 0, houleLongueur: L.houleLongueur || 60, houleDir: L.houleDirection, ventDir: b.dir };
     };
     // Marée (onde M2, 12 h 25) : hauteur au-dessus des basses mers et courant (m/s) en un point
     M.maree = function () {

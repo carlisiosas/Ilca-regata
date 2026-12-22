@@ -741,12 +741,23 @@
   const fmtT1 = s => { const m = Math.floor(s / 60), ss = s % 60; return m + ":" + ss.toFixed(1).padStart(4, "0"); };
   const PAVC = { P: "P", I: "I", U: "U", noir: "N", X: "X", AP: "AP", "1S": "S1", O: "O", bleu: "B", C: "C", Y: "Y" };
   let pavPrec = "";
+  // Bouton Surf (tous les bateaux, en vol aussi) : à chaque image. L'anneau se remplit quand la vague arrive, le bouton s'allume au bon moment.
+  let surfVu = {};
+  function majSurf() {
+    const B = J.moi.s, V = ILCA.physique.surfV2, el = $("bSurf"), port = Math.abs(B.TWA || 0) > V.twaMin && !B.chavire && !(J.actions && !J.actions.includes("surf"));
+    const e = { h: !port, on: port && B.t - (B.tSurfCoup || -9) < 0.6, pret: port && B.surfArme !== false && Math.max(B.surfInvite || 0, B.invRec || 0) >= V.parfait, j: port ? Math.round((B.surfJauge || 0) * 40) / 40 : 0 };
+    if (e.h !== surfVu.h) el.hidden = e.h;
+    if (e.on !== surfVu.on) el.classList.toggle("on", e.on);
+    if (e.pret !== surfVu.pret) el.classList.toggle("pret", e.pret);
+    if (e.j !== surfVu.j) el.style.setProperty("--j", e.j);
+    surfVu = e;
+  }
   function majTele() {
     const j = J, B = j.moi.s, mode = ST.options.mode;
     $("spd").innerHTML = fmt(B.sog / S.KN, 1) + " <small>" + T("nds") + "</small>";
     // portant : surf, by the lee (et risque d'empannage), roulis
     const bl = [], lim = ILCA.physique.byTheLeeMax || 38;
-    if (B.surf > 0.6) bl.push('<span class="surf">' + T("SURF") + ((B.surfCombo || 0) > 1 ? " x" + B.surfCombo : "") + "</span>");   // combo : vagues enchaînées bien placées
+    if (B.surf > 0.6) bl.push('<span class="surf">' + T("SURF") + ((B.surfCombo || 0) > 1 ? " x" + B.surfCombo : "") + ((B.surfPousse || 0) > 0.04 ? " +" + fmt(B.surfPousse * (B.vPol || 0), 1) + " " + T("nds") : "") + "</span>");   // combo : vagues enchaînées bien placées
     if (B.btl > 3 && Math.abs(B.TWA) > 140) bl.push('<span class="' + (B.btl > lim - 10 ? "alerte" : "btl") + '">' + T("Fausse panne") + " " + fmt(B.btl) + "°</span>");
     if (B.roulis > 0.35 && Math.abs(B.thd) > 0.25) majTele.tRoul = J.t;
     if (J.t - (majTele.tRoul || -9) < 2.5) bl.push('<span class="alerte">' + T("Roulis : borde un peu") + "</span>");
@@ -775,9 +786,6 @@
     }
     $("bPompe").classList.toggle("on", !!(j.C && j.C.pavO));
     $("bPompe").hidden = !!(j.actions && !j.actions.includes("pompe"));   // toujours là (sauf équipier sans ce poste) : énorme au portant et dans le petit temps
-    { const SCw = ILCA.physique.surfCoup || {}, port = Math.abs(B.TWA || 0) > (SCw.twaMin || 100) && !B.chavire && !B.volOn;   // bouton Surf : seulement au portant, pas en vol
-      $("bSurf").hidden = !port || !!(j.actions && !j.actions.includes("surf"));
-      if (port) { $("bSurf").classList.toggle("on", B.t - (B.tSurfCoup || -9) < 0.6); $("bSurf").classList.toggle("pret", Math.max(B.surfInvite || 0, B.invRec || 0) >= (SCw.parfait || 0.5)); } }   // il s'allume quand l'arrière se soulève : c'est le moment
     $("bTours").hidden = !(j.C && j.moi.P && !j.toursAuto && (j.moi.P.penalite > 0 || (j.incJoueur && j.incJoueur.fautif === "moi" && !j.incJoueur.tours && j.t - j.incJoueur.tj < FEN_TOURS)));
     $("bProt").hidden = !(j.C && j.autreProt && j.t - j.tProtestable < FEN_PROT && !j.protets.some(p => p.par === "moi" && p.contre === j.autreProt && j.t - p.t < 30));
   }
@@ -2219,6 +2227,7 @@
     volumeSono(j);
     for (const q of semis) q.Z.evts.length = 0;
     tHud += dt;
+    if (!j.equipeT && !(j.jury && j.semi)) majSurf();
     if (tHud > 0.1) { tHud = 0; if (j.com && !j.pause) majCommentaire(); if (j.equipeT) { ILCA.equipeJeu.hud(j); dessineCompas(j.semi.Z); } else if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); if (j.chat) majChatHud(); if (j.surv) majSurvieHud(); majIdeal(); dessineCompas(B); } }
     if (j.jury && j.semi) $("jVolSvg").style.transform = "rotate(" + (j.semi.Z.volant * 540).toFixed(1) + "deg)";   // comme un vrai volant : 1,5 tour de chaque côté
     if (!j.vitrine && j.mode !== "vitrine") { ILCA.carte.maj(j, dt); ILCA.carte.balise(j); }

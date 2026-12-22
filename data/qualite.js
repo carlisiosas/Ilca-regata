@@ -41,6 +41,28 @@ ILCA.deferlantes = {
   ecume: 1,                          // 0 = aucune écume de mer
   embruns: 1                         // gouttes arrachées aux crêtes par le vent
 };
+// Traînées blanches (Charles 22/12 23h26 : « pour le F50 la traînée est au milieu, c'est le vide qui fait une traînée blanche »).
+// Chaque bateau laisse sa trace là où quelque chose touche l'eau. av = mètres devant le centre du bateau (négatif = derrière),
+// lat = mètres de côté (« 2 » : des deux côtés ; « sv » : seulement sous le vent), l = largeur (m), f = force de l'écume.
+//   coque : posé sur l'eau (tableau arrière de chaque coque) ; vol : en vol (foils et safrans) ; etrave : écume le long des bordés ;
+//   avant = distance de l'étrave au centre, ecart = distance de l'axe à chaque coque (0 = une seule coque).
+ILCA.traces = {
+  defaut:         { coque: [{ av: -2.0, lat: 0, l: 0.45, f: 1 }], etrave: { av: 0.6, lat: 0.62 }, avant: 1.9 },
+  "470":          { coque: [{ av: -2.35, lat: 0, l: 0.55, f: 1 }], etrave: { av: 0.7, lat: 0.78 }, avant: 2.2 },
+  J70:            { coque: [{ av: -3.4, lat: 0, l: 0.95, f: 1 }], etrave: { av: 1.0, lat: 1.05 }, avant: 3.3 },
+  J80:            { coque: [{ av: -3.9, lat: 0, l: 1.05, f: 1 }], etrave: { av: 1.2, lat: 1.18 }, avant: 3.8 },
+  "Nacra 17":     { coque: [{ av: -2.6, lat: 1.19, deux: 1, l: 0.3, f: 0.7 }], avant: 2.5, ecart: 1.19,
+                    vol: [{ av: 0.3, lat: 1.19, deux: 1, l: 0.16, f: 0.8 }, { av: -2.6, lat: 1.19, deux: 1, l: 0.14, f: 0.5 }] },
+  iQFoil:         { coque: [{ av: -1.1, lat: 0, l: 0.5, f: 0.9 }], avant: 1.0, vol: [{ av: -0.55, lat: 0, l: 0.16, f: 0.95 }] },
+  "Formula Kite": { coque: [{ av: -0.65, lat: 0, l: 0.35, f: 0.9 }], avant: 0.6, vol: [{ av: -0.05, lat: 0, l: 0.14, f: 0.9 }] },
+  AC40:           { coque: [{ av: -5.9, lat: 0, l: 1.9, f: 1 }], etrave: { av: 2.5, lat: 1.6 }, avant: 5.9,
+                    vol: [{ av: 0.4, lat: 1.74, sv: 1, l: 0.4, f: 1 }, { av: -5.75, lat: 0, l: 0.3, f: 0.75 }] },
+  AC75:           { coque: [{ av: -10.2, lat: 0, l: 2.8, f: 1 }], etrave: { av: 4, lat: 2.4 }, avant: 10.1,
+                    vol: [{ av: 0.7, lat: 2.6, sv: 1, l: 0.6, f: 1 }, { av: -9.8, lat: 0, l: 0.4, f: 0.75 }] },
+  F50:            { coque: [{ av: -7.4, lat: 4.1, deux: 1, l: 0.6, f: 0.8 }], avant: 7.3, ecart: 4.1,
+                    vol: [{ av: 1.6, lat: 4.1, sv: 1, l: 0.4, f: 1 }, { av: -7.15, lat: 4.1, deux: 1, l: 0.24, f: 0.6 }] },
+  semi:           { coque: [{ av: -3.2, lat: 0, l: 1.2, f: 1.1 }], etrave: { av: 0.4, lat: 1.15 }, avant: 1.9 }
+};
 ILCA.qualiteUnique = "unique";
 // Ciel (Charles 20/12 20h35) : nuages bas (stratus, stratocumulus, cumulus) retirés, ils faisaient « beugés ».
 // 21h22 : plus de grains ni de pluie non plus (data/physique.js grains 0) ; restent les nuages moyens et très hauts, décoratifs. 1 = nuages bas comme avant.

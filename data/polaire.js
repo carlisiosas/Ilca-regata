@@ -145,3 +145,16 @@ ILCA.polaires["iQFoil-dep"] = {
     [0.62, 0.8, 0.92, 1, 1.07, 1.13, 1.22, 1.3], [0.6, 0.75, 0.88, 1, 1.06, 1.1, 1.15, 1.15], { poids: 500, bras: 3.8 });
 })();
 
+// Brise à coup de vent (Charles 22/12 23h27 : « on devrait pouvoir monter jusqu'à 40 nœuds ») : lignes 30, 35 et 40 nds ajoutées à toutes
+// les polaires [H]. Au près, trop de toile : on perd un peu ; au portant, on va encore plus vite (planing), de moins en moins.
+// Bateaux à foils : ils réduisent la toile, la vitesse plafonne (cavitation).
+(function () {
+  const plus = { coque: { pres: [0.99, 0.97, 0.94], large: [1.06, 1.1, 1.12] }, foil: { pres: [0.99, 0.96, 0.92], large: [1.02, 1.03, 1.02] } };
+  for (const nom of Object.keys(ILCA.polaires)) {
+    const P = ILCA.polaires[nom], n = P.tws.length - 1;
+    if (P.tws[n] >= 40) continue;
+    const K = P.foil ? plus.foil : plus.coque, der = P.v[n];
+    P.tws = P.tws.concat([30, 35, 40]);
+    P.v = P.v.concat([0, 1, 2].map(i => der.map((v, j) => Math.round(v * (K.pres[i] + (K.large[i] - K.pres[i]) * Math.max(0, Math.min(1, (P.twa[j] - 55) / 45))) * 100) / 100)));
+  }
+})();

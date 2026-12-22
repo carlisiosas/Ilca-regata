@@ -84,18 +84,12 @@ ILCA.physique = {
   bomeRetour: 0.5,           // image : la bôme revient vers l'axe de tant de degrés par degré de fausse panne apparente (max 24°) [H]
 
   // --- Portant ---
-  surfVitesseMin: 0.8,       // fraction de la vitesse de la vague à atteindre pour partir au surf [H]
-  surfRaideurMin: 0.8,       // seules les vagues au moins aussi raides que 80 % de la plus raide portent le bateau (au largue aussi) [H]
   penaliteDelai: 6,          // s : une pénalité non lancée par le joueur part toute seule (360° obligatoire, Charles 20/12)
   polaireStricte: true,      // Charles 20/12 20h24 : vitesse = polaire exacte quelle que soit la mer (pas de perte ni de gain dans les vagues, surf compris)
   penteMontee: 0,            // part de la montée de vague qui freine (Charles 20/12 20h10 : les vagues ne ralentissent JAMAIS) [H]
   chocFrein: 0,              // part du choc d'étrave qui freine (0 : effets seulement) [H]
   penteDescente: 0.3,        // au portant hors surf, part de la descente de vague qui pousse (la montée ne freine presque plus : moyenne = polaire, Charles 20/12) [H]
   surfPente: 0.5,            // même chose quand le bateau surfe : il part bien au surf mais la moyenne reste sur la polaire [H]
-  surfGainStrict: 0.06,      // v1.61 : surf attrapé tout seul = un peu plus vite que la polaire, même en polaire stricte (avant : aucun effet, le badge SURF ne servait à rien)
-  surfGain: 0.05,            // (0.22 avant le 20/12 : moyenne au portant au-dessus de la polaire) vitesse en plus (fraction de la vitesse cible) quand le bateau surfe à fond [H]
-  surfMontee: 0.5,           // s pour partir au surf ; il en faut 3 fois plus pour en sortir [H]
-  surfDureeMax: 4,           // (8 avant le 20/12 soir) s : une vague de clapot ne porte pas plus longtemps (elle s'efface ou te dépasse) [H]
   surfVentApparent: 14,      // degrés dont le vent apparent remonte au surf à fond : l'écoute auto borde en partant au surf, choque à la sortie [H]
   surfTrainee: 0,            // (0.3 avant le 20/12 soir : moyenne au-dessus de la polaire) part de la traînée en moins au surf quand on va plus vite que la cible (planing) [H]
   byTheLeeBonus: 0.04,       // gain de vitesse vers 10° by the lee par rapport au vent arrière pur [H]
@@ -120,11 +114,31 @@ ILCA.physique = {
   assistanceVitesse: 0.9,    // fraction de course d'écoute par seconde [H]
 
   // --- Pompage et roll (règle 42) ---
-  // bouton Surf (Charles 20/12 21h23) : au portant, au bon moment de la vague = petite accélération et départ au surf
-  // v1.61 (Charles 21/12 : surf beaucoup plus facile et plus drôle) : gainMin = départ mal placé, gain = départ parfait, +gainCombo par vague enchaînée
-  surfCoup: { twaMin: 100, intervalle: 1.2, rearme: 0.25, gainMin: 0.04, gain: 0.35, gainCombo: 0.05, comboMax: 5, duree: 5.5, dureeMin: 1.5, impulsion: 0.8, penteIdeale: -0.5, tolerance: 0.75, longueurMin: 8, parfait: 0.5, grace: 0.4, comboDelai: 15, raideMin: 0.015, platQ: 0.3 },   // 20/12 21h48 Charles : plus facile, vraie accélération même si le timing est moyen
-  // gain : vitesse cible en plus (fraction) au coup parfait, qui retombe en duree s ; impulsion : m/s gagnés d'un coup ;
-  // penteIdeale : moment idéal (pente de la coque / pente max de la vague, négatif = l'arrière se soulève) ; platQ : effet sans vague [H]
+  // SURF, refait v1.82 (Charles 22/12 23h28 : « refaire fonctionner la mécanique du surf sur à peu près tous les bateaux, même les foils »).
+  // Fonctionnement expliqué dans js/physique.js, surfer(). coque = bateau posé sur l'eau, foil = bateau en vol.
+  surfV2: {
+    twaMin: 95,              // degrés du vent : au-dessus, on peut surfer
+    longueurMin: 6,          // m : les vagues plus courtes ne portent pas
+    penteMin: 0.02, pentePleine: 0.13,   // pente des vagues (rad) : rien en dessous, pleine poussée au-dessus
+    ideal: -0.55, tolerance: 0.75, parfait: 0.5,   // le bon moment : l'arrière se soulève (pente / pente de référence, négatif = descente)
+    grace: 0.4,              // s : un appui juste après le bon moment compte encore
+    rearme: 0.1,             // une vague = un coup : il faut que la suivante arrive pour recommencer
+    comboMax: 5, comboDelai: 14,    // vagues enchaînées ; s sans vague avant de perdre le combo
+    impulsion: 0.8,          // m/s gagnés d'un coup au départ
+    sansVague: 0.15,         // effet du coup sans vague (mer plate)
+    monte: 0.3, retombe: 1.0, chute: 1.6,   // s : la vague prend le bateau, le lâche, la poussée retombe
+    dureeMax: 12,            // s : au plus sur la même vague
+    // passif = vitesse en plus à chaque descente sans rien faire ; gainMin..gain = coup mal placé..parfait ; combo = en plus par vague
+    // enchaînée ; tenue = s de poussée garanties (mal placé, parfait) ; intervalle = s mini entre deux coups ;
+    // rythmeMax = rad/s : vagues qui défilent plus vite ignorées
+    coque: { passif: 0.09, gainMin: 0.04, gain: 0.34, combo: 0.04, tenue: [0.8, 3.2], intervalle: 1.5, rythmeMax: 6 },
+    foil: { passif: 0.05, gainMin: 0.015, gain: 0.13, combo: 0.015, tenue: [0.8, 2.6], intervalle: 2.8, rythmeMax: 3.8 },
+    serie: { J70: 0.6, J80: 0.6, "470": 0.8 },   // bateaux plus lourds : la vague les pousse moins
+    rythme: { AC40: 4.6, AC75: 5.2, F50: 5.2 }   // rythmeMax des très rapides (sinon aucune vague n'est assez lente pour eux sous 15 nds de vent)
+  },
+  // grosse brise : au-dessus de « des » nds la voile est de plus en plus ouverte (toile), le roulis amorti par la vitesse (amorti)
+  // et la coque suit moins la pente de côté des grosses vagues (vague) : on navigue jusqu'à 40 nds sans se coucher toutes les 10 s [H]
+  grosseBrise: { des: 23, toile: 1.7, amorti: 6, vague: 0.9 },
   pompageGain: 0.6,          // m/s gagnés par coup d'écoute (jeu FUN : effet énorme, surtout au portant et dans le petit temps) [H]
   pompageBoost: 0.12,        // vitesse cible en plus par coup (s'additionne si on martèle le bouton)
   pompageBoostMax: 0.5,      // au plus +50 % de vitesse cible en pompant sans arrêt
@@ -187,6 +201,19 @@ ILCA.physique = {
   effetPoidsPetitTemps: 0.0035 // perte de vitesse par kg au-dessus du poids de référence, en petit temps [H]
 };
 
+// Hauteur des vagues de vent selon la force (nds) et le lieu (clapotParNoeud, data/lieux.js). Jusqu'à 20 nds : réglage de Charles
+// (« 20 nds à Garde = environ 1 m »). Au-dessus la mer grossit bien plus vite (Charles 22/12 23h27 : « à 35 nœuds elles ne sont pas
+// assez grandes, elles devraient être beaucoup plus grosses ») : × 1,2 à 25 nds, × 1,5 à 35 nds, × 1,65 à 40 nds (≈ 6 m puis 7,5 m de creux moyen des grosses vagues).
+ILCA.grosseMer = { des: 20, plein: 40, gain: 0.65, forme: 0.85 };
+ILCA.hauteurClapot = function (parNoeud, f) {
+  const G = ILCA.grosseMer, x = Math.max(0, Math.min(1.25, (f - G.des) / (G.plein - G.des)));
+  return parNoeud * f * Math.pow(f / 12, 0.4) * (1 + G.gain * Math.pow(x, G.forme));
+};
+
+// Caméra dans la grosse mer : à partir de « des » mètres de vagues elle suit de plus en plus le bateau (suit, regard : 1 = entièrement)
+// et se rapproche de l'eau (baisse, part de la hauteur). Dans un creux on voit la vague suivante plus haute que l'horizon.
+ILCA.cameraMer = { des: 1.7, plein: 4, suit: 0.97, regard: 0.85, baisse: 0.22 };
+
 // Volumes des sons d'eau (0 = coupé). Charles 20/12 : le son de l'eau était horrible → doux et bas.
 // iQFoil (Charles) : mêmes commandes que l'ILCA, hauteur de vol automatique ; pomper pour décoller sous ~10 nds ; chute = 5 s
 // Formula Kite : mêmes règles de vol que l'iQFoil, avec ses valeurs (l'aile fait la puissance toute seule : « Pomper » = faire un « sine » avec l'aile)
@@ -212,13 +239,13 @@ ILCA.foils.AC75 = {
   mat: 3.6, hauteurVol: 1.6, aileAvant: 0, suiviVague: 0.14, margeAile: 0.1, sortieMax: 0.3, virementVol: true,
   decollageAuto: 6.5, ventMin: 5, envolParPompe: 0.2, envolBaisse: 0.1, envolAuto: 3, montee: 3, descente: 1.2,
   decroche: 16, chute: 12, empannageVolMin: 7, chuteEmpannage: 0.005, catapulteVent: 30, catapulteTaux: 0.002,
-  twaMin: 34, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 2.0
+  twaMin: 34, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 2.0, camHaut: 1.4
 };
 ILCA.foils.AC40 = {
   mat: 2.3, hauteurVol: 1.2, aileAvant: 0, suiviVague: 0.12, margeAile: 0.08, sortieMax: 0.25, virementVol: true,
   decollageAuto: 7.5, ventMin: 5.5, envolParPompe: 0.25, envolBaisse: 0.12, envolAuto: 2.5, montee: 2.5, descente: 1.0,
   decroche: 13, chute: 10, empannageVolMin: 8, chuteEmpannage: 0.01, catapulteVent: 28, catapulteTaux: 0.002,
-  twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.5
+  twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.5, camHaut: 0.8
 };
 // Bateaux lourds (Charles 21/12 16h59 : « physique plus lourde, l'AC75 peu manœuvrable car gros et lourd » ; 19h42 : « un tout petit peu trop lourds » → allégés).
 // masse = inertie en vitesse (× la masse de l'ILCA : accélère et ralentit plus lentement), giration = vitesse de rotation
@@ -238,7 +265,7 @@ ILCA.foils.F50 = {
   mat: 2.6, hauteurVol: 1.5, aileAvant: 0, suiviVague: 0.12, margeAile: 0.08, sortieMax: 0.25, virementVol: true,
   decollageAuto: 7, ventMin: 5, envolParPompe: 0.25, envolBaisse: 0.12, envolAuto: 2.2, montee: 2.2, descente: 1.0,
   decroche: 14, chute: 11, empannageVolMin: 7, chuteEmpannage: 0.008, catapulteVent: 28, catapulteTaux: 0.002,
-  twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.7
+  twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.8, camHaut: 1.5
 };
 // Slalom (iQFoil) : départ au travers (twaDepart), puis `marques` empannages en zigzag au grand largue (twaBords),
 // bords = bord × longueur du parcours, arrivée à arrivee × longueur sous la dernière marque

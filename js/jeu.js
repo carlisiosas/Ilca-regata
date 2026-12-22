@@ -2235,11 +2235,12 @@
     else if (!j.jury) { if (ILCA.son.motG) ILCA.son.moteur(0, 0); if (ILCA.son.V10) ILCA.son.v10(0, 0, 0); }
     if (j.jury && j.semi) {
       semis.push(j.semi);
-      R.maj(j.semi.Z, tR, dtV, { aide: ST.options.mode === "aide", vue, mer: ST.options.mer, orbite: orb, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: null, joueur: j.semi.Z, visuelCible: j.semi.V, cacherJoueur: true, camEch: 1.6, autres, semis });
+      R.maj(j.semi.Z, tR, dtV, { aide: ST.options.mode === "aide", vue, mer: ST.options.mer, orbite: orb, risees: j.vent, ventA: j.vent.a, course: j.C, fiche: null, joueur: j.semi.Z, visuelCible: j.semi.V, cacherJoueur: true, camEch: 1.6 * Math.max(1, (j.semi.V.long || 6.5) / 7.5), autres, semis });
       if (!j.zodCourse) { const e = j.cible && j.parId[j.cible]; R.marquerCible(e ? e.s : null); }
       for (const ev of j.semi.Z.evts) { if (ev.k === "choc" && ev.f > 3) vibrer(Math.min(80, 15 + ev.f * 8)); if (ev.k === "touche") { vibrer(120); ILCA.son.contact(0.8); }
         if (ev.k === "retournement") { toast(T("Zod retourné !")); vibrer([250, 80, 250]); ILCA.son.contact(1); } if (ev.k === "remisEndroit") toast(T("Remis à l'endroit"));
         if (ev.k === "figure") { toast(nomFigure(ev.nP, ev.nR)); vibrer([30, 40, 60]); ILCA.son.ding(Math.min(3, Math.abs(ev.nP) + Math.abs(ev.nR))); }
+        if (ev.k === "foilDecroche") { toast(T("Le foil décroche : tu tournes trop fort !")); vibrer([60]); }
         if (ev.k === "figureRatee") toast(T("Figure ratée : retourné !")); }
     } else if (j.podium) podiumImage(j, dtR, tR, autres, semis);
     else {

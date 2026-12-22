@@ -71,13 +71,10 @@ function nouveauSalon(prive, cfg) {
 }
 // garage du zod : on ne garde que les clés connues (le client revérifie tout avec normaliserZod)
 function zodPropre(t) {
-  if (typeof t !== "string" || !t || t.length > 600) return "";
+  if (typeof t !== "string" || !t || t.length > 1500) return "";
   let o; try { o = JSON.parse(t); } catch (e) { return ""; }
   if (!o || typeof o !== "object") return "";
-  const col = c => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c), c = {}, acc = {};
-  for (const k of ["coque", "boudin", "console", "moteur", "toit", "neons", "pilote"]) if (o.c && col(o.c[k])) c[k] = o.c[k];
-  for (const k of ["arceau", "gyro", "sono", "neons"]) acc[k] = !!(o.acc && o.acc[k]);
-  return JSON.stringify({ n: +o.n || 2, ch: +o.ch || 150, nom: String(o.nom || "").replace(/[<>"\\]/g, "").slice(0, 14), acc, c });
+  return JSON.stringify(ILCA.semirigide.normaliserZod(o));
 }
 function infoSalon(s) {
   return { t: "salon", code: s.code, prive: s.prive, createur: s.createur, phase: s.phase, cfg: s.cfg,

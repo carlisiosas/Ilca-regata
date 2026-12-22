@@ -18,8 +18,12 @@
     const n = GZ.nombres.includes(+cfg.n) ? +cfg.n : 2, ch = GZ.puissances.includes(+cfg.ch) ? +cfg.ch : 150;
     const ref = GZ.reference.n * GZ.reference.ch, k = n * ch / ref, kF = Math.pow(k, 2 / 3);
     const masse = P.masse - GZ.reference.n * GZ.masseMoteur[GZ.reference.ch] + n * GZ.masseMoteur[ch];
-    const vMax = Math.min(GZ.vMaxPlafond || 52, P.vMax * Math.cbrt(k));
-    return Object.assign({}, P, { masse, pousseeMax: P.pousseeMax * kF, pousseeArriere: P.pousseeArriere * Math.sqrt(kF), vMax,
+    // coque : forme et longueur (plus long = plus lourd, tourne moins vite, passe mieux dans les vagues) ; foils
+    const L = (GZ.longueurs || []).includes(+cfg.long) ? +cfg.long : 6.5, kL = L / 6.5, F = (GZ.formes || {})[cfg.forme] || { vitesse: 1, lacet: 1, derapage: 1, choc: 1, roulis: 1 }, fo = (GZ.foils || {})[cfg.foils] || null;
+    const masseT = masse + (L - 6.5) * 260 + (fo ? fo.masse : 0), rL = Math.pow(kL, 0.8);
+    const vMax = Math.min(GZ.vMaxPlafond || 52, P.vMax * Math.cbrt(k) * F.vitesse * (fo ? fo.vitesse : 1) * Math.pow(kL, -0.12));
+    return Object.assign({}, P, { masse: masseT, long: L, foil: fo, levierAvant: P.levierAvant * kL, levierArriere: P.levierArriere * kL, giration2: P.giration2 * kL * kL, empreinte: P.empreinte * kL,
+      lacetMax: P.lacetMax * F.lacet / rL, lacetVitesse: P.lacetVitesse * F.lacet / rL, lacetGaz: P.lacetGaz / rL, derapage: P.derapage * F.derapage, roulisVirage: P.roulisVirage * F.roulis, perteChoc: P.perteChoc * F.choc / kL, pousseeMax: P.pousseeMax * kF, pousseeArriere: P.pousseeArriere * Math.sqrt(kF), vMax,
       traineeQ: P.pousseeMax * kF * 0.5 / (vMax * vMax), lacetDiff: n === 1 ? 0 : P.lacetDiff, nMoteurs: n, ch });
   }
 
@@ -30,7 +34,10 @@
     const d = GZ.defaut, o = z && typeof z === "object" ? z : {}, col = c => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c);
     const c = {}; for (const k of GZ.parties) c[k] = o.c && col(o.c[k]) ? o.c[k] : d.c[k];
     const a = o.acc || {}, acc = {}; for (const k of Object.keys(d.acc)) acc[k] = !!a[k];
-    return { n: GZ.nombres.includes(+o.n) ? +o.n : d.n, ch: GZ.puissances.includes(+o.ch) ? +o.ch : d.ch, nom: String(o.nom || "").replace(/[<>"\\]/g, "").slice(0, 14), acc, c };
+    const ch1 = (v, L, def) => (L || []).includes(v) ? v : def, txt = (t, n) => String(t || "").replace(/[<>"\\]/g, "").slice(0, n);
+    return { long: ch1(+o.long, GZ.longueurs, d.long), forme: GZ.formes[o.forme] ? o.forme : d.forme, foils: GZ.foils[o.foils] ? o.foils : "", boud: ch1(o.boud, GZ.boudins, d.boud), cons: ch1(o.cons, GZ.consoles, d.cons),
+      sieg: ch1(o.sieg, GZ.sieges, d.sieg), avant: ch1(o.avant, GZ.avants, ""), arc: ch1(o.arc != null ? o.arc : a.arceau ? "ttop" : "", GZ.arceaux, ""), marque: txt(o.marque, 10),
+      n: GZ.nombres.includes(+o.n) ? +o.n : d.n, ch: GZ.puissances.includes(+o.ch) ? +o.ch : d.ch, nom: String(o.nom || "").replace(/[<>"\\]/g, "").slice(0, 14), acc, c };
   }
   function creer(o) {
     o = o || {};
@@ -79,7 +86,7 @@
     // traînée : coque (selon le trim), bosse avant de déjauger, virage serré
     const bosse = P.bosse * Math.exp(-Math.pow((av - P.vBosse) / P.largBosse, 2)) * (1 + 0.6 * (Z.trim - 0.3)) * Math.tanh(3 * av);
     const chute = (1 - clamp(Z.gaz / 0.3, 0, 1)) * sst(1, 6, av);   // gaz coupés : la coque s'assoit dans l'eau et freine
-    const Fd = P.traineeQ * (1 + P.trimPerte * dm * dm + (P.traineeCoupure || 0) * chute) * Z.v * av + Math.sign(Z.v) * (bosse + chute * (P.freinCoupure || 0))
+    const Fd = (P.foil ? 1.25 - 0.25 * (Z.foil || 0) : 1) * P.traineeQ * (1 + P.trimPerte * dm * dm + (P.traineeCoupure || 0) * chute) * Z.v * av + Math.sign(Z.v) * (bosse + chute * (P.freinCoupure || 0))
       + P.traineeVirage * Math.abs(Z.omega) * Z.v;
     Z.v += (F - Fd * (air ? 0.15 : 1)) / P.masse * dt;
 
@@ -120,10 +127,20 @@
     const fx = Math.sin(Z.cap), fz = -Math.cos(Z.cap), sx = Math.cos(Z.cap), sz = Math.sin(Z.cap);
     const La = P.levierAvant, Lr = P.levierArriere, Lb = P.demiLargeur || 1.1, e = P.empreinte || 1.3;
     // chaque appui = moyenne de l'eau sur un bout de coque : les vaguelettes plus courtes que le bateau ne le font pas sauter
-    const wb1 = surf(Z.x + fx * La, Z.z + fz * La, t), wb2 = surf(Z.x + fx * (La - e), Z.z + fz * (La - e), t), wb = 0.5 * (wb1 + wb2);
-    const ws = 0.5 * (surf(Z.x - fx * Lr, Z.z - fz * Lr, t) + surf(Z.x - fx * (Lr - e), Z.z - fz * (Lr - e), t));
+    const wb1 = surf(Z.x + fx * La, Z.z + fz * La, t), wb2 = surf(Z.x + fx * (La - e), Z.z + fz * (La - e), t); let wb = 0.5 * (wb1 + wb2);
+    let ws = 0.5 * (surf(Z.x - fx * Lr, Z.z - fz * Lr, t) + surf(Z.x - fx * (Lr - e), Z.z - fz * (Lr - e), t));
     const wP = surf(Z.x - sx * Lb, Z.z - sz * Lb, t), wS = surf(Z.x + sx * Lb, Z.z + sz * Lb, t);
-    const plane = Z.plane, K = P.raideur * (1 + P.raideurPlaning * plane), C = P.amorti, lift = P.portance * plane;
+    // foils (Charles 22/12) : au-dessus de v0 la coque sort de l'eau, les vagues sont filtrées ; en T, un virage trop serré fait décrocher l'aile
+    const fo = P.foil;
+    if (fo) {
+      Z.decroF = Math.max(0, (Z.decroF || 0) - dt);
+      if (fo.decroche && !Z.decroF && (Z.foil || 0) > 0.7 && Math.abs(Z.omega * Z.v) > fo.decroche * g) { Z.decroF = 1.6; Z.evts.push({ k: "foilDecroche" }); }
+      const cF = Z.decroF || Z.retourne ? 0 : sst(fo.v0, fo.v1, Z.v);
+      Z.foil = (Z.foil || 0) + (cF - (Z.foil || 0)) * Math.min(1, dt / (cF < (Z.foil || 0) ? 0.35 : 0.7));
+      const m = 0.5 * (wb + ws); Z.wMoy = Z.wMoy == null ? m : Z.wMoy + (m - Z.wMoy) * Math.min(1, dt / 1.2);
+      const kf = fo.filtre * Z.foil; wb += (Z.wMoy - wb) * kf; ws += (Z.wMoy - ws) * kf;
+    }
+    const plane = Z.plane, K = P.raideur * (1 + P.raideurPlaning * plane), C = P.amorti, lift = P.portance * plane + (fo ? fo.haut * (Z.foil || 0) : 0);
     if (!Z.init) {
       Z.p = Math.atan2(wb - ws, La + Lr); Z.y = (wb + ws) / 2 - g / K + lift; Z.vy = 0; Z.vp = 0;
       Z.wb = wb; Z.ws = ws; Z.th = Math.atan2(wP - wS, 2 * Lb) * 0.8; Z.cb = Z.cs = true; Z.init = true;
@@ -160,7 +177,7 @@
     // trim : jusqu'à trimRelevage le moteur s'incline (trim de route) ; au-delà il se RELÈVE (tilt) et l'hélice sort de l'eau
     const kTilt = clamp((Z.trim - (P.trimRelevage || 0.75)) / (1 - (P.trimRelevage || 0.75)), 0, 1);
     Z.tilt = kTilt;
-    const prof = (P.profondeurHelice || 0.45) - 0.1 * Z.trim - (P.relevageHelice || 0.7) * kTilt;
+    const prof = (fo ? 0.75 : 0) + (P.profondeurHelice || 0.45) - 0.1 * Z.trim - (P.relevageHelice || 0.7) * kTilt;
     const out = clamp(-(ws - (Z.y - Lr * sp) + prof) / 0.12, 0, 1);
     Z.propOut += (out - Z.propOut) * Math.min(1, dt * 20);
     // RETOURNEMENT (Charles 21/12 : « donne la possibilité de retourner tous les bateaux, aussi le zod ») :
@@ -184,7 +201,7 @@
   // volant à fond = tonneau. Le premier appui donne un coup d'élan vers le haut (un vrai saut) ; il faut retomber à plat, sinon il se retourne.
   function pasFigure(Z, inp, h) {
     const F = D().figures || {};
-    if (!Z.vol || Z.retourne) return;
+    if (!Z.vol || Z.retourne || Z.decroF) return;   // chute de foil : pas une figure
     const ip = inp.trim || 0, ir = Math.abs(inp.volant || 0) > 0.6 ? Math.sign(inp.volant) : 0;
     if ((ip || ir) && !Z.figKick && Math.abs(Z.v) > (F.vitesseMin || 9)) { Z.figKick = true; Z.figOn = true; Z.vy += F.impulsion || 4.5; }
     if (Z.figOn) {

@@ -3219,7 +3219,16 @@
   // gros hors-bord moderne (V10 400 ch façon série, sans marque) : capot galbé, capot bas, embase, plaque anti-ventilation,
   // torpille, aileron, hélice 3 pales inox. Repère du pivot de trim : y vers le haut, z vers l'arrière.
   let geoHB = null;
-  function horsBord(motM) {
+  // marque écrite par le joueur sur le capot (texte libre), couleur lisible selon la peinture
+  function plaqueMarque(marque, coul) {
+    const c = document.createElement("canvas"); c.width = 512; c.height = 128; const x = c.getContext("2d"), q = new T.Color(coul);
+    const txt = String(marque).toUpperCase(), police = n => { x.font = "italic 900 " + n + "px -apple-system, system-ui, Arial, sans-serif"; }; police(100); police(Math.min(112, 100 * 480 / Math.max(1, x.measureText(txt).width))); x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillStyle = 0.3 * q.r + 0.59 * q.g + 0.11 * q.b > 0.45 ? "#14171A" : "#FFFFFF"; x.fillText(txt, 256, 60); x.fillRect(16, 114, 480, 8);
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4;
+    return new T.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
+  }
+  function horsBord(motM, marqueM, rall) {
+    rall = rall || 0;   // arbre long (zod à foils) : l'hélice reste dans l'eau coque soulevée
     if (!geoHB) {
       const ext = (pts, larg, biseau) => {   // profil de côté (z arrière, y haut) extrudé sur la largeur, arrondi
         const sh = new T.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
@@ -3245,15 +3254,137 @@
     add(G.haut, brillant, 0, 0.0, -0.06);
     add(G.fente, inox, 0, 0.36, 0.3);              // jonc inox entre capot haut et capot bas
     add(G.bas, basM, 0, 0.0, -0.06);
-    add(G.embase, motM, 0, -0.05, 0.02);
-    add(G.plaque, basM, 0, -0.57, 0.26);           // plaque anti-ventilation
-    add(G.torpille, motM, 0, -0.68, 0.24, Math.PI / 2);
-    add(G.nez, motM, 0, -0.68, 0.03).scale.set(1, 1, 1.4);
-    add(G.aileron, motM, 0, -0.84, 0.3);
-    const helice = new T.Group(); helice.position.set(0, -0.68, 0.5); g.add(helice);
+    add(G.embase, motM, 0, -0.05, 0.02).scale.y = 1 + rall / 0.54;
+    add(G.plaque, basM, 0, -0.57 - rall, 0.26);           // plaque anti-ventilation
+    add(G.torpille, motM, 0, -0.68 - rall, 0.24, Math.PI / 2);
+    add(G.nez, motM, 0, -0.68 - rall, 0.03).scale.set(1, 1, 1.4);
+    add(G.aileron, motM, 0, -0.84 - rall, 0.3);
+    if (marqueM) for (const sx of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(0.62, 0.17), marqueM); m.position.set(sx * 0.268, 0.62, 0.31); m.rotation.y = sx * Math.PI / 2; g.add(m); }
+    const helice = new T.Group(); helice.position.set(0, -0.68 - rall, 0.5); g.add(helice);
     const moy = new T.Mesh(G.moyeu, inox); moy.rotation.x = Math.PI / 2; helice.add(moy);
     for (let i = 0; i < 3; i++) { const p = new T.Mesh(G.pale, inox); p.rotation.set(0.35, 0, i * 2 * Math.PI / 3); helice.add(p); }
     return { g, helice };
+  }
+  // ---------- PIÈCES DU ZOD (garage, Charles 22/12). Repère : x tribord, y haut, z arrière ; L = 6,5 m × kL, largeur × kW ----------
+  // Coque lissée : sections de la quille au plat-bord. v = V classique, grandv = V profond, redans = deux marches, cata = tunnel central.
+  function coqueZod(Zc, piece, K) {
+    const { kL, kW, coqueM, boudinM, pontM, motM, M } = K, f = Zc.forme, sans = Zc.boud === "sans";
+    const z0 = -3.3 * kL, z1 = 3.12 * kL, U = f === "cata" ? [0, 0.2, 0.3, 0.42, 0.55, 0.7, 0.86, 1] : [0, 0.3, 0.45, 0.47, 0.72, 0.74, 0.94, 1], NS = 48, W = U.length + 1;
+    const creux = f === "grandv" ? 0.56 : f === "redans" ? 0.34 : 0.4;
+    const demi = s => (f === "cata" ? 0.98 : 0.94) * kW * (f === "cata" ? 0.62 + 0.38 * Math.min(1, s / 0.22) : Math.pow(Math.sin(Math.min(1, (s + 0.012) / 0.45) * Math.PI / 2), 0.72));
+    const bord = s => 0.5 + 0.17 * Math.pow(Math.max(0, 1 - s / 0.45), 2);
+    const fond = (u, s) => {   // hauteur de la carène à u (0 = axe, 1 = bouchain)
+      const av = Math.pow(Math.max(0, 1 - s / 0.42), 2);
+      let y;
+      if (f === "cata") y = u <= 0.3 ? 0.3 : u < 0.55 ? 0.3 - 0.52 * (u - 0.3) / 0.25 : -0.22 + 0.34 * (u - 0.55) / 0.45;
+      else { y = 0.16 - creux * (1 - u); if (u === 0.47 || u === 0.74) y -= 0.022; }   // virures (petits rails sous la coque)
+      if (f === "redans") y += s < 0.55 ? 0 : s < 0.76 ? 0.05 : 0.1;
+      return y + (bord(s) - 0.1 - y) * av * (f === "cata" ? 0.75 : 0.95);
+    };
+    const S = []; for (let i = 0; i <= NS; i++) S.push(i / NS); if (f === "redans") S.push(0.5499, 0.7599); S.sort((a, b) => a - b);
+    const pt = (i, j, sx) => { const s = S[i], b = demi(s), u = j < U.length ? U[j] : 1; return [sx * b * (j < U.length ? u : 1.02), j < U.length ? fond(u, s) : bord(s), z0 + s * (z1 - z0)]; };
+    const pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c);
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < W - 1; j++) {
+        const a = pt(i, j, sx), b = pt(i, j + 1, sx), c = pt(i + 1, j, sx), d = pt(i + 1, j + 1, sx);
+        if (sx > 0) { tri(a, b, c); tri(b, d, c); } else { tri(a, c, b); tri(b, c, d); }
+      }
+      const n = S.length - 1, ct = [0, 0.5, z1], cb = [0, 0.5, z0];   // tableau arrière (et étraves du catamaran)
+      for (let j = 0; j < W - 1; j++) { const a = pt(n, j, sx), b = pt(n, j + 1, sx), c = pt(0, j, sx), d = pt(0, j + 1, sx); if (sx > 0) { tri(ct, a, b); tri(cb, d, c); } else { tri(ct, b, a); tri(cb, c, d); } }
+    }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const cq = piece("coque"), m = new T.Mesh(g, coqueM); m.castShadow = true; cq.add(m);
+    // pont antidérapant qui suit la coque, listons, échelle de tableau, taquets
+    const pp = [], N2 = 24; for (let i = 0; i < N2; i++) { const a = i / N2, b = (i + 1) / N2, xa = demi(a), xb = demi(b), ya = bord(a) - 0.015, yb = bord(b) - 0.015, za = z0 + a * (z1 - z0), zb = z0 + b * (z1 - z0); pp.push(-xa, ya, za, -xb, yb, zb, xa, ya, za, xa, ya, za, -xb, yb, zb, xb, yb, zb); }
+    const gp = new T.BufferGeometry(); gp.setAttribute("position", new T.Float32BufferAttribute(pp, 3)); gp.computeVertexNormals(); cq.add(new T.Mesh(gp, pontM));
+    const inox = new T.MeshStandardMaterial({ color: "#C9CED3", roughness: 0.25, metalness: 0.45 }), noir = new T.MeshStandardMaterial({ color: "#1A1C1E", roughness: 0.8 });
+    const ligne = (dx, dy, r, mat, d) => { for (const sx of [-1, 1]) { const q = []; for (let i = 0; i <= 14; i++) { const s = i / 14; q.push(new T.Vector3(sx * (demi(s) + dx), bord(s) + dy, z0 + s * (z1 - z0))); } (d || cq).add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(q), 40, r, 6, false), mat)); } };
+    for (const sx of [-1, 1]) for (const s of [0.22, 0.62, 0.95]) { const t = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 0.2), inox); t.position.set(sx * demi(s) * 0.86, bord(s) + 0.03, z0 + s * (z1 - z0)); cq.add(t); }
+    // boudins : gros, fins ou coque rigide nue (liston et balcon inox)
+    const bd = piece("boudins"), r = Zc.boud === "fins" ? 0.17 : 0.27;
+    if (sans) {
+      ligne(0.02, 0, 0.035, noir, bd);
+      for (const sx of [-1, 1]) { const q = [0.04, 0.12, 0.24, 0.36].map(s => new T.Vector3(sx * demi(s) * 0.92, bord(s) + 0.42, z0 + s * (z1 - z0))); bd.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(q), 20, 0.018, 6, false), inox));
+        for (const v of q) { const c = new T.Mesh(new T.CylinderGeometry(0.014, 0.014, 0.44, 6), inox); c.position.set(v.x, v.y - 0.21, v.z); bd.add(c); } }
+    } else {
+      const P = [[1.02, 0.42, 3.05], [1.1, 0.43, 1.2], [1.06, 0.46, -0.8], [0.86, 0.54, -2.3], [0.45, 0.64, -3.1], [0, 0.69, -3.35]], dx = r < 0.2 ? -0.06 : 0;
+      const pts = P.map(p => [p[0] ? -(p[0] + dx) * kW : 0, p[1], p[2] * kL]).concat(P.slice(0, 5).reverse().map(p => [(p[0] + dx) * kW, p[1], p[2] * kL])).map(p => new T.Vector3(...p));
+      const crb = new T.CatmullRomCurve3(pts); bd.add(new T.Mesh(new T.TubeGeometry(crb, 72, r, 14, false), boudinM));
+      for (const sx of [-1, 1]) {   // cônes arrière, bande de ragage, poignées, valves
+        const c = new T.Mesh(new T.ConeGeometry(r, 0.42, 14), boudinM); c.rotation.x = Math.PI / 2; c.position.set(sx * (1.02 + dx) * kW, 0.42, 3.05 * kL + 0.21); bd.add(c);
+        const q = []; for (let i = 0; i <= 12; i++) { const v = crb.getPoint(0.02 + i / 12 * 0.46); q.push(new T.Vector3((v.x - r * 0.96 * (i < 9 ? 1 : 0.75)) * -sx, v.y - 0.02, v.z - (i < 9 ? 0 : r * 0.6))); }
+        bd.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(q), 40, 0.035, 6, false), noir));
+        for (const z of [-1.6, 0, 1.9]) { const h = new T.Mesh(new T.TorusGeometry(0.09, 0.014, 6, 10, Math.PI), noir); h.position.set(sx * (z < -1 ? 0.97 : 1.08) * kW, 0.44 + r + (z < -1 ? 0.04 : 0), z * kL); h.rotation.y = Math.PI / 2; bd.add(h); }
+        const va = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.02, 10), inox); va.position.set(sx * 0.95 * kW, 0.42 + r * 0.98, 2.4 * kL); bd.add(va);
+      }
+    }
+    // pièce d'étrave : bain de soleil, canon à eau ou ligne de mouillage
+    const av = piece("avant"), zA = -1.95 * kL, yA = 0.52;
+    const pose = (geo, mat, x, y, z, rx, rz) => { const q = new T.Mesh(geo, mat); q.position.set(x, y, z); if (rx) q.rotation.x = rx; if (rz) q.rotation.z = rz; av.add(q); return q; };
+    if (Zc.avant === "bain") { const sM = M(Zc.c.siege || "#1B1D1F"); pose(new T.BoxGeometry(1.15 * kW, 0.16, 1.25 * kL), sM, 0, yA + 0.08, zA + 0.15); pose(new T.BoxGeometry(1.1 * kW, 0.34, 0.14), sM, 0, yA + 0.26, zA + 0.72 * kL, -0.35); }
+    if (Zc.avant === "canon") {
+      const rg = new T.MeshStandardMaterial({ color: "#C8102E", roughness: 0.35, metalness: 0.2 });
+      pose(new T.CylinderGeometry(0.2, 0.26, 0.12, 16), inox, 0, yA + 0.06, zA); pose(new T.CylinderGeometry(0.08, 0.08, 0.5, 14), rg, 0, yA + 0.35, zA); pose(new T.SphereGeometry(0.13, 14, 10), rg, 0, yA + 0.62, zA);
+      pose(new T.CylinderGeometry(0.045, 0.08, 0.85, 14), rg, 0, yA + 0.76, zA - 0.38, -1.2); pose(new T.CylinderGeometry(0.06, 0.06, 0.08, 14), inox, 0, yA + 0.915, zA - 0.78, -1.2); pose(new T.TorusGeometry(0.12, 0.014, 6, 16), inox, 0, yA + 0.66, zA + 0.2);
+    }
+    if (Zc.avant === "mouillage") {
+      pose(new T.BoxGeometry(0.7, 0.28, 0.5), coqueM, 0, yA + 0.14, zA + 0.3); pose(new T.CylinderGeometry(0.09, 0.09, 0.3, 14), inox, 0, yA + 0.12, zA - 0.35, 0, Math.PI / 2);
+      pose(new T.BoxGeometry(0.05, 0.05, 0.75), inox, 0, yA + 0.12, zA - 0.75); pose(new T.BoxGeometry(0.42, 0.04, 0.16), inox, 0, yA + 0.1, zA - 1.05, 0.4);
+      for (let i = 0; i < 7; i++) { const c = pose(new T.TorusGeometry(0.035, 0.01, 5, 10), inox, 0, yA + 0.06, zA - 0.2 + i * 0.055); c.rotation.y = i % 2 ? Math.PI / 2 : 0; }
+    }
+  }
+  // Console (centrale, course basse, cabine vitrée) et sièges
+  function consoleZod(Zc, piece, K) {
+    const { consM, motM, siegeM, vitreC, kL, M } = K, cg = piece("console"), sg = piece("sieges");
+    const verre = new T.MeshStandardMaterial({ color: vitreC, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.45, side: T.DoubleSide }), ecran = new T.MeshBasicMaterial({ color: "#2C6E8F" }), inox = new T.MeshStandardMaterial({ color: "#C9CED3", roughness: 0.25, metalness: 0.45 });
+    const boite = (w, h, d, m, x, y, z, rx, g) => { const q = new T.Mesh(new T.BoxGeometry(w, h, d), m); q.position.set(x, y, z); if (rx) q.rotation.x = rx; (g || cg).add(q); return q; };
+    const prof = (P, larg, m) => { const sh = new T.Shape(); P.forEach((p, i) => i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1])); const g = new T.ExtrudeGeometry(sh, { depth: larg - 0.06, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 }); g.rotateY(-Math.PI / 2); g.translate(larg / 2 - 0.03, 0, 0); const q = new T.Mesh(g, m); cg.add(q); return q; };
+    const course = Zc.cons === "course", cab = Zc.cons === "cabine";
+    prof(course ? [[-0.75, 0.5], [-0.55, 0.85], [-0.1, 1.2], [0.36, 1.28], [0.4, 0.5]] : [[-0.42, 0.5], [-0.32, 1.0], [-0.1, 1.33], [0.32, 1.33], [0.4, 1.05], [0.36, 0.5]], course ? 0.74 : 0.84, consM);
+    boite(0.3, 0.17, 0.02, ecran, 0.17, course ? 1.3 : 1.36, 0.27, -0.6); boite(0.36, 0.22, 0.03, motM, 0.17, course ? 1.295 : 1.355, 0.25, -0.6);   // traceur
+    for (let i = 0; i < 3; i++) { const c = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.02, 14), inox); c.position.set(-0.3 + i * 0.09, 1.2, 0.375); c.rotation.x = Math.PI / 2; cg.add(c); }   // compteurs
+    if (!cab) {   // pare-brise en trois panneaux, main courante
+      const y = course ? 1.32 : 1.52; boite(0.66, 0.36, 0.02, verre, 0, y, -0.16, -0.55);
+      for (const sx of [-1, 1]) { const p = boite(0.02, 0.3, 0.34, verre, sx * 0.38, y - 0.02, 0.0); p.rotation.y = sx * -0.25; }
+      const mc = new T.Mesh(new T.TorusGeometry(0.4, 0.015, 6, 20, Math.PI), inox); mc.position.set(0, y - 0.02, 0.0); mc.scale.y = 0.62; mc.rotation.x = -0.3; cg.add(mc);
+    } else {   // cabine : montants, vitres tout autour, toit
+      const coqM = consM;
+      for (const sx of [-1, 1]) { boite(0.05, 0.75, 1.75, coqM, sx * 0.72, 0.87, 0.35); boite(0.03, 0.85, 1.62, verre, sx * 0.71, 1.66, 0.4);
+        for (const z of [-0.45, 0.4, 1.2]) boite(0.06, 0.95, 0.06, coqM, sx * 0.71, 1.68, z); }
+      boite(1.44, 0.75, 0.05, coqM, 0, 0.87, -0.52); boite(1.4, 1.0, 0.03, verre, 0, 1.68, -0.42, 0.18); boite(1.62, 0.09, 2.05, coqM, 0, 2.18, 0.38); boite(1.3, 0.05, 0.25, motM, 0, 2.12, -0.72, -0.2);
+      cg.children.slice(-2).forEach(q => { q.position.y += 0.45; }); // toit au-dessus de la tête du pilote
+      for (const sx of [-1, 1]) for (const z of [-0.45, 1.2]) boite(0.06, 0.5, 0.06, coqM, sx * 0.71, 2.38, z);
+    }
+    const jockey = (x, z) => { boite(0.36, 0.42, 0.62, motM, x, 0.71, z, 0, sg); const a = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.7, 12), siegeM); a.rotation.x = Math.PI / 2; a.scale.y = 1; a.position.set(x, 0.96, z); a.scale.z = 0.6; sg.add(a); boite(0.34, 0.34, 0.08, siegeM, x, 1.2, z + 0.32, 0.12, sg); };
+    if (Zc.sieg === "jockey") jockey(0, 1.35);
+    if (Zc.sieg === "quatre") for (const z of [1.35, 1.35 + 0.85 * Math.min(1.1, kL)]) for (const sx of [-1, 1]) jockey(sx * 0.34, z);
+    if (Zc.sieg === "baquets") for (const sx of [-1, 1]) {   // baquets de course sur amortisseur
+      const x = sx * 0.34, z = 1.45; boite(0.1, 0.32, 0.1, inox, x, 0.66, z, 0, sg); boite(0.46, 0.12, 0.46, siegeM, x, 0.86, z, -0.08, sg); boite(0.44, 0.78, 0.1, siegeM, x, 1.26, z + 0.27, 0.14, sg);
+      for (const q of [-1, 1]) { boite(0.07, 0.24, 0.44, siegeM, x + q * 0.22, 0.98, z, 0, sg); boite(0.07, 0.6, 0.18, siegeM, x + q * 0.21, 1.26, z + 0.2, 0.14, sg); } boite(0.22, 0.2, 0.09, motM, x, 1.7, z + 0.33, 0.14, sg);
+    }
+    if (Zc.sieg === "banquette") { boite(0.62, 0.45, 0.4, consM, 0, 0.72, 1.3, 0, sg); boite(0.66, 0.12, 0.44, siegeM, 0, 0.98, 1.3, 0, sg); boite(1.3, 0.36, 0.46, consM, 0, 0.68, 2.35 * kL, 0, sg); boite(1.34, 0.12, 0.5, siegeM, 0, 0.9, 2.35 * kL, 0, sg); boite(1.34, 0.36, 0.1, siegeM, 0, 1.12, 2.35 * kL + 0.26, 0.15, sg); }
+  }
+  // Foils du zod : « v » = ailes en V qui traversent la surface (stables toutes seules), « t » = T immergés (plus vite, plus délicats)
+  function foilsZod(Zc, piece, kL, kW) {
+    const g = piece("foils"), mF = new T.MeshStandardMaterial({ color: Zc.c.foils || "#3A3F44", roughness: 0.28, metalness: 0.45 }), inox = new T.MeshStandardMaterial({ color: "#C9CED3", roughness: 0.25, metalness: 0.45 });
+    const zA = -0.7 * kL, xF = 0.92 * kW, bas = -1.05;
+    const aile = (P, c, z) => { const m = foilLoft(P.map(([x, y, k]) => ({ x, y, z: z - c * 0.4 + c * 0.35 * (1 - k), c: c * k, e: 0.12 })), 0, 1, mF); g.add(m); };
+    for (const sx of [-1, 1]) {
+      const pl = new T.Mesh(new T.BoxGeometry(0.1, 0.34, 0.5), inox); pl.position.set(sx * xF, 0.28, zA); g.add(pl);   // platine boulonnée sur le flanc
+    }
+    if (Zc.foils === "v") {
+      for (const sx of [-1, 1]) { aile([[sx * (xF + 0.12), 0.3, 1], [sx * (xF + 0.1), -0.3, 0.95], [sx * xF * 0.75, -0.75, 0.9], [sx * 0.12, bas - 0.05, 0.9], [0, bas - 0.06, 0.9]].slice(0, sx > 0 ? 5 : 5), 0.4, zA);
+        aile([[sx * xF, -0.42, 0.7], [sx * (xF + 0.35), -0.62, 0.6], [sx * (xF + 0.5), -0.5, 0.35]], 0.34, zA); }
+    } else {
+      for (const sx of [-1, 1]) {
+        const x = sx * xF; aile([[x, 0.4, 1], [x, -0.4, 0.85], [x, bas, 0.75]], 0.4, zA);
+        aile([[x - 0.62, bas - 0.05, 0.25], [x - 0.5, bas - 0.03, 0.7], [x, bas, 1], [x + 0.5, bas - 0.03, 0.7], [x + 0.62, bas - 0.05, 0.25]], 0.34, zA);
+        const og = fuseau([[0, 0.002], [0.12, 0.035], [0.4, 0.055], [0.75, 0.035], [1, 0.003]], 0.7, mF, 14); og.position.set(x, bas, zA - 0.36); g.add(og);
+      }
+    }
+    const zR = 2.75 * kL;   // plan arrière en T sur deux jambes, devant les moteurs
+    for (const sx of [-1, 1]) aile([[sx * 0.5 * kW, 0.1, 1], [sx * 0.5 * kW, bas, 0.8]], 0.3, zR);
+    aile([[-0.95 * kW, bas - 0.02, 0.35], [-0.6 * kW, bas, 0.85], [0, bas, 1], [0.6 * kW, bas, 0.85], [0.95 * kW, bas - 0.02, 0.35]], 0.28, zR);
   }
   // o (bateaux à moteur qui passent, Charles) : { couleurs, sansJury, cabine, echelle }
   function construireSemi(o) {
@@ -3265,6 +3396,15 @@
     const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.55 });
     const coqueM = new T.MeshStandardMaterial({ color: CJ.coque, roughness: 0.3 }), boudinM = new T.MeshStandardMaterial({ color: CJ.boudin, roughness: 0.75 });
     const pontM = M(CJ.pont), consM = new T.MeshStandardMaterial({ color: CJ.console, roughness: 0.35 }), motM = new T.MeshStandardMaterial({ color: CJ.moteur, roughness: 0.35, metalness: 0.2 });
+    // Pièces du chantier (Charles 22/12) : chaque pièce dans son groupe au garage (elle descend du pont roulant quand on la change) ;
+    // en mer tout est dans root, pour que fusionnerStatiques en fasse le moins de lots possible.
+    const pieces = {}, piece = n => o.horsScene ? pieces[n] || (pieces[n] = new T.Group(), root.add(pieces[n]), pieces[n]) : root;
+    const kL = Zc && Zc.long ? Zc.long / 6.5 : 1, kW = Zc && Zc.long ? 1 + (Zc.long - 6.5) * 0.045 : 1;
+    if (Zc) {
+      coqueZod(Zc, piece, { coqueM, boudinM, pontM, motM, kL, kW, M });
+      consoleZod(Zc, piece, { consM, motM, vitreC: CJ.vitre, siegeM: M(Zc.c.siege || CJ.moteur), kL, kW, M });
+      if (Zc.foils) foilsZod(Zc, piece, kL, kW);
+    } else {
     // coque : prisme en V (pointe en bas) + étrave
     const v = new T.Mesh(new T.CylinderGeometry(1.0, 1.0, 5.4, 3, 1), coqueM); v.rotation.x = Math.PI / 2; v.rotation.y = Math.PI; v.scale.set(1, 1, 0.42); v.position.set(0, 0.22, 0.45); root.add(v);
     const et = new T.Mesh(new T.ConeGeometry(1.0, 1.6, 3, 1), coqueM); et.rotation.x = -Math.PI / 2; et.rotation.y = Math.PI; et.scale.set(1, 0.42, 1); et.position.set(0, 0.22, -3.0);
@@ -3278,6 +3418,7 @@
     const cons = new T.Mesh(new T.BoxGeometry(0.78, 0.85, 0.62), consM); cons.position.set(0, 0.92, 0.1); root.add(cons);
     const vitre = new T.Mesh(new T.BoxGeometry(0.8, 0.32, 0.03), new T.MeshStandardMaterial({ color: CJ.vitre, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.6 })); vitre.position.set(0, 1.45, -0.16); vitre.rotation.x = -0.45; root.add(vitre);
     const siege = new T.Mesh(new T.BoxGeometry(0.55, 0.55, 0.5), motM); siege.position.set(0, 0.78, 1.1); root.add(siege);
+    }
     // volant et manette
     const volant = new T.Group(); volant.position.set(-0.12, 1.32, 0.42); volant.rotation.x = -1.0; root.add(volant);
     const vr = new T.Mesh(new T.TorusGeometry(0.17, 0.018, 6, 20), motM); volant.add(vr);
@@ -3286,14 +3427,14 @@
     const ml = new T.Mesh(new T.BoxGeometry(0.03, 0.2, 0.03), R.wMat); ml.position.y = 0.1; manette.add(ml);
     const mp = new T.Mesh(new T.BoxGeometry(0.08, 0.04, 0.05), motM); mp.position.y = 0.2; manette.add(mp);
     // hors-bord (deux d'origine, 1 à 4 au garage) : pivot (trim) puis direction ; plus gros quand ils sont plus puissants
-    const moteurs = [], helices = [];
-    const nM = Zc ? Math.max(1, Math.min(4, Zc.n | 0 || 2)) : 2, ecM = nM <= 2 ? 0.9 : nM === 3 ? 0.62 : 0.5;
+    const moteurs = [], helices = [], marqueM = Zc && Zc.marque ? plaqueMarque(Zc.marque, CJ.moteur) : null;
+    const nM = Zc ? Math.max(1, Math.min(4, Zc.n | 0 || 2)) : 2, ecM = (nM <= 2 ? 0.9 : nM === 3 ? 0.62 : 0.5) * Math.min(kW, 1.12);
     const tailleM = Zc ? 0.85 + 0.3 * Math.max(0, Math.min(1, ((Zc.ch || 150) - 115) / 285)) : 0.93;
     for (let iM = 0; iM < nM; iM++) {
       const sx = (iM - (nM - 1) / 2) * ecM;
-      const dir = new T.Group(); dir.position.set(sx, 0.55, 3.15); root.add(dir);
+      const dir = new T.Group(); dir.position.set(sx, 0.55, 3.15 * kL); piece("moteurs").add(dir);
       const trim = new T.Group(); trim.scale.setScalar(tailleM); dir.add(trim);
-      const HB = horsBord(motM); trim.add(HB.g);
+      const HB = horsBord(motM, marqueM, Zc && Zc.foils ? 0.6 : 0); trim.add(HB.g);
       moteurs.push({ dir, trim }); helices.push(HB.helice);
     }
     // pilote debout derrière la console, juge debout devant avec les drapeaux
@@ -3319,23 +3460,43 @@
     const drapR = pavillonCouleur(CJ.drapeauRouge), drapV = pavillonCouleur(CJ.drapeauVert);
     drapR.position.set(0, 1.0, 0); drapV.position.set(0, 1.0, 0); bras.add(drapR); bras.add(drapV);
     // pavillon JURY au mât arrière
-    const mat = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 1.6, 6), R.wMat); mat.position.set(0, 1.5, 2.55); root.add(mat);
+    const mat = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 1.6, 6), R.wMat); mat.position.set(0, 1.5, 2.55 * kL); root.add(mat);
     const geo = new T.PlaneGeometry(0.75, 0.47, 6, 1); geo.translate(0.375, 0, 0);
     const pj = new T.Mesh(geo, new T.MeshBasicMaterial({ map: texJury(), side: T.DoubleSide })); pj.userData.base = geo.attributes.position.array.slice(); pj.userData.w = 0.75;
-    pj.position.set(0, 2.05, 2.55); if (!o.sansJury) root.add(pj);
+    pj.position.set(0, 2.05, 2.55 * kL); if (!o.sansJury) root.add(pj);
     if (o.sansJury) root.remove(mat);
     // accessoires du garage
     let gyro = null; const A = (Zc && Zc.acc) || {};
     if (Zc) {
       const toitM = new T.MeshStandardMaterial({ color: (Zc.c && Zc.c.toit) || CJ.moteur, roughness: 0.5 }), inox = new T.MeshStandardMaterial({ color: "#C9CED3", roughness: 0.25, metalness: 0.45 });
-      let hGyro = 2.0, zGyro = 2.55;
-      if (A.arceau) {   // T-top : quatre montants inox et un toit au-dessus de la console
-        for (const px of [-0.62, 0.62]) for (const pz of [-0.35, 1.05]) { const m = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 1.95, 8), inox); m.position.set(px, 1.45, pz); root.add(m); }
-        const tt = new T.Mesh(new T.BoxGeometry(1.45, 0.07, 1.75), toitM); tt.position.set(0, 2.44, 0.35); root.add(tt);
-        hGyro = 2.56; zGyro = 0.35;
+      let hGyro = 2.0, zGyro = 2.55 * kL; const acc = piece("acc"), arcG = piece("arc");
+      const montant = (x0, y0, z0, x1, y1, z1, r, m) => { const c = new T.Mesh(new T.CylinderGeometry(r, r, 1, 8), m || inox); lien(c, new T.Vector3(x0, y0, z0), new T.Vector3(x1, y1, z1)); arcG.add(c); };
+      if (Zc.cons === "cabine") { hGyro = 2.72; zGyro = 0.35; }
+      if (Zc.arc === "ttop" && Zc.cons !== "cabine") {   // T-top : quatre montants inox inclinés, entretoises et un toit au-dessus de la console
+        for (const px of [-0.62, 0.62]) { montant(px, 0.48, -0.35, px * 0.92, 2.44, -0.2, 0.03); montant(px, 0.48, 1.05, px * 0.92, 2.44, 0.95, 0.03); montant(px * 0.96, 1.7, -0.25, px * 0.96, 1.7, 1.0, 0.018); }
+        const tt = new T.Mesh(new T.BoxGeometry(1.55, 0.07, 1.95), toitM); tt.position.set(0, 2.46, 0.38); arcG.add(tt);
+        const bt = new T.Mesh(new T.BoxGeometry(1.3, 0.05, 0.3), toitM); bt.position.set(0, 2.46, -0.72); bt.rotation.x = -0.25; arcG.add(bt);
+        hGyro = 2.58; zGyro = 0.38;
+      } else if (Zc.arc) {   // arceau targa à l'arrière, incliné vers l'avant, avec son plateau (gyrophare, radar, antennes)
+        const zT = 2.35 * kL, xT = 0.86 * kW;
+        for (const sx of [-1, 1]) { montant(sx * xT, 0.48, zT, sx * xT * 0.84, 1.95, zT - 0.45, 0.045, toitM); montant(sx * xT, 0.48, zT - 0.55, sx * xT * 0.86, 1.8, zT - 0.42, 0.032, toitM); }
+        const tt = new T.Mesh(new T.BoxGeometry(xT * 1.8, 0.08, 0.42), toitM); tt.position.set(0, 1.97, zT - 0.47); arcG.add(tt);
+        hGyro = 2.08; zGyro = zT - 0.47;
+      }
+      if (A.phares) {   // rampe de phares à l'avant du toit, sinon sur la console
+        const lum = new T.MeshBasicMaterial({ color: "#FFF6DC" }), boit = new T.MeshStandardMaterial({ color: "#16181A", roughness: 0.5 });
+        const toitC = Zc.arc === "ttop" || Zc.cons === "cabine", y = toitC ? 2.56 : 1.66, z = toitC ? -0.55 : -0.28;
+        const b = new T.Mesh(new T.BoxGeometry(0.96, 0.1, 0.08), boit); b.position.set(0, y, z); acc.add(b);
+        for (let i = 0; i < 6; i++) { const l = new T.Mesh(new T.CylinderGeometry(0.036, 0.036, 0.02, 12), lum); l.rotation.x = Math.PI / 2; l.position.set(-0.4 + i * 0.16, y, z - 0.045); acc.add(l); }
+      }
+      if (A.radar) {   // radôme et deux antennes fouet
+        const bl = new T.MeshStandardMaterial({ color: "#F2F3F4", roughness: 0.35 }), y = Zc.arc || Zc.cons === "cabine" ? hGyro + 0.06 : 2.0, z = zGyro + (A.gyro ? 0.32 : 0);
+        const r = new T.Mesh(new T.CylinderGeometry(0.2, 0.23, 0.14, 20), bl); r.position.set(0, y, z); acc.add(r);
+        if (y === 2.0) { const p = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 1.5, 8), inox); p.position.set(0, 1.22, z); acc.add(p); }
+        for (const sx of [-1, 1]) { const f = new T.Mesh(new T.CylinderGeometry(0.004, 0.01, 1.7, 5), bl); f.position.set(sx * 0.42, y + 0.8, z); f.rotation.x = 0.12; acc.add(f); }
       }
       if (A.gyro) {   // gyrophare orange qui tourne (sur le toit, sinon au mât arrière)
-        gyro = new T.Group(); gyro.position.set(0, hGyro, zGyro); root.add(gyro);
+        gyro = new T.Group(); gyro.position.set(0, hGyro, zGyro); acc.add(gyro);
         const verre = new T.Mesh(new T.CylinderGeometry(0.09, 0.1, 0.16, 12), new T.MeshBasicMaterial({ color: "#FF8A1E", transparent: true, opacity: 0.85 })); gyro.add(verre);
         const fais = new T.Mesh(new T.PlaneGeometry(0.9, 0.1), new T.MeshBasicMaterial({ color: "#FFB45C", transparent: true, opacity: 0.35, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
         fais.position.x = 0.45; gyro.add(fais);
@@ -3343,29 +3504,29 @@
       if (A.sono) {   // deux enceintes : sous le toit si arceau, sinon sur les côtés de la console
         const caisse = new T.MeshStandardMaterial({ color: "#16181A", roughness: 0.6 }), memb = new T.MeshStandardMaterial({ color: "#5A6066", roughness: 0.4, metalness: 0.3 });
         for (const sx of [-1, 1]) {
-          const e = new T.Group(); if (A.arceau) { e.position.set(sx * 0.5, 2.25, 1.0); e.rotation.x = 0.5; } else { e.position.set(sx * 0.5, 1.05, 0.42); }
+          const e = new T.Group(); if (Zc.arc === "ttop") { e.position.set(sx * 0.5, 2.25, 1.0); e.rotation.x = 0.5; } else { e.position.set(sx * 0.5, 1.05, 0.42); }
           const b = new T.Mesh(new T.BoxGeometry(0.24, 0.32, 0.2), caisse); e.add(b);
           const mb = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 0.02, 14), memb); mb.rotation.x = Math.PI / 2; mb.position.z = 0.105; e.add(mb);
-          root.add(e);
+          acc.add(e);
         }
       }
       if (A.neons) {   // néons sous les boudins (bien visibles la nuit)
         const nm = new T.MeshBasicMaterial({ color: (Zc.c && Zc.c.neons) || "#2EC4FF" });
-        for (const sx of [-1, 1]) { const n = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 5.2), nm); n.position.set(sx * 1.08, 0.17, 0.1); root.add(n); }
-        const nA = new T.Mesh(new T.BoxGeometry(1.6, 0.05, 0.05), nm); nA.position.set(0, 0.17, 3.2); root.add(nA);
+        for (const sx of [-1, 1]) { const n = new T.Mesh(new T.BoxGeometry(0.05, 0.05, 5.2 * kL), nm); n.position.set(sx * 1.08 * kW, 0.17, 0.1 * kL); acc.add(n); }
+        const nA = new T.Mesh(new T.BoxGeometry(1.6, 0.05, 0.05), nm); nA.position.set(0, 0.17, 3.2 * kL); acc.add(nA);
       }
       if (Zc.nom) {   // nom peint sur les deux boudins
         const c = document.createElement("canvas"); c.width = 512; c.height = 96; const x = c.getContext("2d");
         x.font = "800 64px -apple-system, system-ui, Arial, sans-serif"; x.textAlign = "center"; x.fillStyle = "#FFFFFF"; x.fillText(String(Zc.nom).slice(0, 14).toUpperCase(), 256, 70);
         const tx = new T.CanvasTexture(c); tx.encoding = T.sRGBEncoding;
         const nmM = new T.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false });
-        for (const sx of [-1, 1]) { const pl = new T.Mesh(new T.PlaneGeometry(2.0, 0.38), nmM); pl.position.set(sx * 1.385, 0.45, 0.6); pl.rotation.y = sx * Math.PI / 2; root.add(pl); }
+        for (const sx of [-1, 1]) { const pl = new T.Mesh(new T.PlaneGeometry(2.0, 0.38), nmM); pl.position.set(sx * ((Zc.boud === "sans" ? 0.985 : Zc.boud === "fins" ? 1.225 : 1.385) * kW + 0.004), 0.45, 0.9 * kL); pl.rotation.y = sx * Math.PI / 2; piece("boudins").add(pl); }
       }
     }
     if (o.echelle) root.scale.setScalar(o.echelle);
     root.traverse(q => { if (q.isMesh && q.castShadow !== true && !q.material.transparent) q.castShadow = true; });
     if (!o.horsScene) R.scene.add(root);
-    const S = { root, M: { torse: pilote }, bobY: 0, volant, manette, moteurs, helices, bras, drapR, drapV, pj, gyro, semi: true, rotH: 0, tDrap: -9, coulDrap: 0, tGerbe: 0 };
+    const S = { root, M: { torse: pilote }, bobY: 0, volant, manette, moteurs, helices, bras, drapR, drapV, pj, gyro, semi: true, rotH: 0, tDrap: -9, coulDrap: 0, tGerbe: 0, pieces, long: 6.5 * kL };
     fusionnerStatiques(S);
     return S;
   }
@@ -3375,7 +3536,7 @@
   }
   R.semis = [];
   R.ajouterSemi = function (o) { const V = construireSemi(o); R.semis.push(V); return V; };
-  R.modeleZod = function (zod) { return construireSemi({ zod, horsScene: true }); };   // garage : le zod seul, pour une autre scène
+  R.modeleZod = function (zod) { return construireSemi({ zod, horsScene: true, sansJury: true }); };   // garage : le zod seul, pour une autre scène
   R.retirerSemi = function (V) { R.scene.remove(V.root); jeterGeo(V.root); R.semis = R.semis.filter(x => x !== V); };
   R.viderSemis = function () { [...R.semis].forEach(R.retirerSemi); };
   // drapeau levé par le juge : 1 = rouge, 2 = vert (quelques secondes)
@@ -3408,7 +3569,7 @@
     if (!(dt > 0)) return;
     // gerbes : nappes le long des boudins au planing, coq de poupe derrière les moteurs, gerbe à chaque retombée
     const v = Math.abs(Z.v), kv = S.clamp((v - 4) / 12, 0, 1);
-    if (kv > 0 && !Z.vol) gicler(120 * kv * dt, p => {
+    if (kv > 0 && !Z.vol) gicler(120 * kv * (1 - 0.8 * (Z.foil || 0)) * dt, p => {
       const side = Math.random() < 0.5 ? -1 : 1, u = -1.2 + Math.random() * 1.6, w = Z.wb * 0.5 + Z.ws * 0.5;
       p.x = Z.x + fx * u + sx * side * 1.15; p.z = Z.z + fz * u + sz * side * 1.15; p.y = w + 0.05;
       const sp = 1.5 + Math.random() * 3 * kv;
@@ -3417,7 +3578,7 @@
     });
     if (v > 6 && Z.propOut < 0.5 && Z.gaz > 0.2) gicler(70 * S.clamp((v - 6) / 14, 0, 1) * dt, p => {
       const side = Math.random() < 0.5 ? -0.45 : 0.45;
-      p.x = Z.x - fx * 3.5 + sx * side; p.z = Z.z - fz * 3.5 + sz * side; p.y = Z.ws + 0.1;
+      p.x = Z.x - fx * 0.54 * (V.long || 6.5) + sx * side; p.z = Z.z - fz * 0.54 * (V.long || 6.5) + sz * side; p.y = Z.ws + 0.1;
       p.vx = Z.vx * 0.35 - fx * Math.random() * 2 + (Math.random() - 0.5); p.vz = Z.vz * 0.35 - fz * Math.random() * 2 + (Math.random() - 0.5); p.vy = 1.5 + Math.random() * 2.5;
       p.life = 0.6 + Math.random() * 0.6; p.taille = 0.25 + Math.random() * 0.4;
     });
@@ -3425,7 +3586,7 @@
     const tilt = Z.tilt || 0, kJet = Math.min(1, tilt * 2.2) * (1 - Math.max(0, tilt - 0.75) * 4) * Math.min(1, Math.abs(Z.gaz) * 2.5) * (Z.eteint ? 0 : 1);
     if (kJet > 0.05) gicler(160 * kJet * dt, p => {
       const side = Math.random() < 0.5 ? -0.45 : 0.45, a = (Math.random() - 0.5) * 1.6, sp = 2 + Math.random() * 4 * kJet;
-      p.x = Z.x - fx * 3.7 + sx * side; p.z = Z.z - fz * 3.7 + sz * side; p.y = Z.ws + 0.05;
+      p.x = Z.x - fx * 0.57 * (V.long || 6.5) + sx * side; p.z = Z.z - fz * 0.57 * (V.long || 6.5) + sz * side; p.y = Z.ws + 0.05;
       p.vx = Z.vx * 0.3 - fx * sp * Math.cos(a) * Math.sign(Z.gaz || 1) + sx * sp * Math.sin(a); p.vz = Z.vz * 0.3 - fz * sp * Math.cos(a) * Math.sign(Z.gaz || 1) + sz * sp * Math.sin(a); p.vy = 1 + Math.random() * 3.5 * kJet;
       p.life = 0.5 + Math.random() * 0.6; p.taille = 0.15 + Math.random() * 0.35;
     });

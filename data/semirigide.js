@@ -87,9 +87,27 @@ ILCA.garageZod = {
   reference: { n: 2, ch: 150 },
   vMaxPlafond: 52,                            // m/s (≈ 100 nds) : au-delà le jeu devient injouable
   // réglage par défaut : le zod du jury d'origine
-  defaut: { n: 2, ch: 150, nom: "", acc: { arceau: false, gyro: false, sono: false, neons: false },
-    c: { coque: "#E9ECEE", boudin: "#3A3F44", console: "#F2F3F4", moteur: "#1B1D1F", toit: "#1B1D1F", neons: "#2EC4FF", pilote: "#1D3F73" } },
-  parties: ["coque", "boudin", "console", "moteur", "toit", "neons", "pilote"]
+  // Pièces (Charles 22/12 : « mettre pièce par pièce les modules du bateau, changer la forme de la coque, rajouter de la longueur, foils »)
+  // longueur en m ; forme de coque : facteurs sur la vitesse de pointe, la rotation, le dérapage, le choc dans les vagues, le roulis [H]
+  longueurs: [5.5, 6.5, 8, 10, 12],
+  formes: {
+    v: { vitesse: 1, lacet: 1, derapage: 1, choc: 1, roulis: 1 },              // V classique
+    grandv: { vitesse: 0.96, lacet: 1, derapage: 0.7, choc: 0.55, roulis: 1.25 },   // V profond : passe dans la mer, accroche en virage
+    redans: { vitesse: 1.08, lacet: 0.92, derapage: 1.7, choc: 1.1, roulis: 0.9 },  // marches sous la coque : plus vite, glisse en virage
+    cata: { vitesse: 1.12, lacet: 0.82, derapage: 1.2, choc: 1.25, roulis: 0.35 }   // tunnel : très vite et à plat, tape dans les vagues
+  },
+  // foils : v0-v1 = décollage (m/s), haut = m de coque soulevée, vitesse = gain de pointe, filtre = part des vagues effacée,
+  // decroche = accélération latérale (g) où l'aile lâche (0 = jamais), masse en kg [H]
+  foils: {
+    v: { v0: 8, v1: 13, haut: 0.5, vitesse: 1.07, filtre: 0.5, decroche: 0, masse: 90 },
+    t: { v0: 9.5, v1: 15, haut: 0.75, vitesse: 1.16, filtre: 0.8, decroche: 0.7, masse: 130 }
+  },
+  boudins: ["gros", "fins", "sans"], consoles: ["centrale", "course", "cabine"], sieges: ["jockey", "quatre", "baquets", "banquette"],
+  avants: ["", "bain", "canon", "mouillage"], arceaux: ["", "ttop", "targa"],
+  defaut: { n: 2, ch: 150, nom: "", marque: "", long: 6.5, forme: "v", boud: "gros", cons: "centrale", sieg: "jockey", avant: "", arc: "", foils: "",
+    acc: { gyro: false, sono: false, neons: false, phares: false, radar: false },
+    c: { coque: "#E9ECEE", boudin: "#3A3F44", console: "#F2F3F4", moteur: "#1B1D1F", toit: "#1B1D1F", neons: "#2EC4FF", pilote: "#1D3F73", siege: "#1B1D1F", foils: "#3A3F44" } },
+  parties: ["coque", "boudin", "console", "moteur", "toit", "neons", "pilote", "siege", "foils"]
 };
 
 // Son du zod : V10 biturbo (Charles 21/12). volume global, sifflet et souffle des turbos, retard des turbos (s), rupteur (tr/min)

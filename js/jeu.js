@@ -738,12 +738,21 @@
     if (e.j !== surfVu.j) el.style.setProperty("--j", e.j);
     surfVu = e;
   }
+  // Repère sur la barre : de quel côté pousser pour passer la vague (lofer en montant, abattre en descendant). Seulement quand il y a des vagues à jouer.
+  let vagVu = { o: -1, p: 9 };
+  function majRepereVague() {
+    const B = J.moi.s, el = $("helmV"), f = (J.actions && !J.actions.includes("barre")) || J.vmg || J.auto || J.toursAuto || B.chavire || (B.vol || 0) > 0.5 ? 0 : S.clamp(((B.jeuForce || 0) - 0.12) * 3, 0, 1);
+    const o = Math.round(f * 10) / 10, p = f > 0 ? Math.round(S.clamp((B.jeuX || 0) * 1.1, -1, 1) * Math.sign(B.TWA || 1) * 50) / 50 : 0;
+    if (o !== vagVu.o) el.style.opacity = o; if (p !== vagVu.p) el.style.transform = "translateX(" + p * 62 + "px)";
+    vagVu = { o, p };
+  }
   function majTele() {
     const j = J, B = j.moi.s, mode = ST.options.mode;
     $("spd").innerHTML = fmt(B.sog / S.KN, 1) + " <small>" + T("nds") + "</small>";
     // portant : surf, by the lee (et risque d'empannage), roulis
     const bl = [], lim = ILCA.physique.byTheLeeMax || 38;
     if (B.surf > 0.6) bl.push('<span class="surf">' + T("SURF") + ((B.surfCombo || 0) > 1 ? " x" + B.surfCombo : "") + ((B.surfPousse || 0) > 0.04 ? " +" + fmt(B.surfPousse * (B.vPol || 0), 1) + " " + T("nds") : "") + "</span>");   // combo : vagues enchaînées bien placées
+    const gv = (B.jeu || 0) * (B.jeuForce || 0) * ILCA.physique.barreVagues.gain * (B.vPol || 0); if (gv > 0.08 && !(B.vol > 0.5)) bl.push('<span class="surf">' + T("VAGUES") + " +" + fmt(gv, 1) + " " + T("nds") + "</span>");   // bien barré dans les vagues
     if (B.btl > 3 && Math.abs(B.TWA) > 140) bl.push('<span class="' + (B.btl > lim - 10 ? "alerte" : "btl") + '">' + T("Fausse panne") + " " + fmt(B.btl) + "°</span>");
     if (B.roulis > 0.35 && Math.abs(B.thd) > 0.25) majTele.tRoul = J.t;
     if (J.t - (majTele.tRoul || -9) < 2.5) bl.push('<span class="alerte">' + T("Roulis : borde un peu") + "</span>");
@@ -1996,8 +2005,8 @@
     else { if (j.vuRemorque) { j.vuRemorque = false; B.remorque = false; bandeau(T("Remorque larguée"), "info"); }
     S.pas(B, dt, { assiste: true, choquer: choquerTenu || !!keys.ArrowDown || !!j.choquerEq, ecoute: 0, pompe: pompeDemande, surfer: surfDemande, manoeuvre: !!j.auto, empanner: !!(j.auto && j.auto.type === "empannage"), courant: vent.courant(B.x, B.z) }, w, j.mer, { poids: ILCA.physique.poidsMarin }); }
     pompeDemande = false; surfDemande = false;
-    // vibrations (Charles) : l'étrave qui tape dans une vague, plus fort quand ça tape fort (B.choc : 0,1 à 0,2 au près dans la mer)
-    { const ch = B.choc || 0; if (ch > 0.1 && !j.chocHaut && j.t - (j.tChocV == null ? -9 : j.tChocV) > 0.7) { vibrer(Math.round(18 + 250 * Math.min(0.12, ch - 0.1))); j.tChocV = j.t; } j.chocHaut = ch > 0.08; }
+    // vibrations (Charles) : l'étrave qui tape dans une vague, plus fort quand ça tape fort (B.choc : 0 à 1)
+    { const ch = B.choc || 0; if (ch > 0.3 && !j.chocHaut && j.t - (j.tChocV == null ? -9 : j.tChocV) > 0.7) { vibrer(Math.round(12 + 40 * Math.min(1, ch))); j.tChocV = j.t; } j.chocHaut = ch > 0.25; }
     if (C && P) ILCA.course.majBateau(C, P, B, dt);
     if (!estEau(B.x + Math.sin(B.cap) * 2, B.z - Math.cos(B.cap) * 2)) { B.x = px; B.z = pz; B.v = 0; if (!j.echoue) { j.echoue = true; toast(T("Échoué ! Abats ou vire pour repartir")); vibrer(200); } }
     else j.echoue = false;
@@ -2085,6 +2094,9 @@
       const e = B.evts.shift();
       if (e === "empannage" && !j.auto) { toast(T(B.btl > 0 || Math.abs(B.TWA) > 150 ? "Empannage involontaire !" : "Empannage !")); vibrer(120); }
       if (e === "surf") vibrer(25);
+      if (e === "tape" && !j.vuTape && !j.vmg) { j.vuTape = true; toast(T("Ça tape : lofe en montant la vague, abats à la crête")); }
+      if ((e === "tape" || e === "vague") && j.vmg && !j.vuVmgVague && (B.jeuForce || 0) > 0.3) { j.vuVmgVague = true; toast(T("Dans les vagues, barrer toi-même va plus vite que le VMG")); }
+      if (e === "vagueBien" && !j.vuBien) { j.vuBien = true; toast(T("Vague bien passée !")); }
       if (e === "surfCoup") {   // bouton Surf : dire si le coup était bien placé
         vibrer(B.surfMoment === "parfait" ? [30, 40, 60] : 30);   // Charles : pas de message sur le timing
         if (B.surfMoment === "parfait" && ILCA.son && ILCA.son.ding) ILCA.son.ding(Math.min(2, (B.surfCombo || 1) - 1));   // petit « ding », plus riche à chaque vague enchaînée
@@ -2215,7 +2227,7 @@
     volumeSono(j);
     for (const q of semis) q.Z.evts.length = 0;
     tHud += dt;
-    if (!(j.jury && j.semi)) majSurf();
+    if (!(j.jury && j.semi)) { majSurf(); majRepereVague(); }
     if (tHud > 0.1) { tHud = 0; if (j.com && !j.pause) majCommentaire(); if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); if (j.chat) majChatHud(); if (j.surv) majSurvieHud(); majIdeal(); dessineCompas(B); } }
     if (j.jury && j.semi) $("jVolSvg").style.transform = "rotate(" + (j.semi.Z.volant * 540).toFixed(1) + "deg)";   // comme un vrai volant : 1,5 tour de chaque côté
     if (!j.vitrine && j.mode !== "vitrine") { ILCA.carte.maj(j, dt); ILCA.carte.balise(j); }

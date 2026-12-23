@@ -223,6 +223,7 @@ body.equipier #helm,body.equipier #bVmg,body.equipier:not(.eqChoquer) #bChoq,bod
 #helm .tk{left:15px;right:15px;top:22px;height:4px;background:var(--glass);box-shadow:inset 0 0 0 .5px var(--line),0 1px 6px var(--shadow);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
 #helm .mid{position:absolute;left:50%;top:15px;width:2px;height:18px;margin-left:-1px;border-radius:1px;background:var(--glass2);opacity:.8}
 #helm .th{top:9px}
+#helmV{position:absolute;left:50%;top:18px;width:22px;height:12px;margin-left:-11px;border-radius:6px;background:var(--accent,#E4570B);opacity:0;pointer-events:none;will-change:transform}
 #helm .lb{display:none}
 
 /* bas droite : penons + écoute */
@@ -667,7 +668,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
     <span class="ctr" data-t="Emotes">Emotes</span></div></div>
   <div id="bulles" class="hud jeu"></div>
   <div class="hud jeu" id="bl">
-    <div class="sl" id="helm" aria-label="Barre"><span class="lb" data-t="Barre">Barre</span><div class="tk"></div><div class="mid"></div><div class="th"></div></div>
+    <div class="sl" id="helm" aria-label="Barre"><span class="lb" data-t="Barre">Barre</span><div class="tk"></div><div class="mid"></div><i id="helmV"></i><div class="th"></div></div>
   </div>
   <div class="hud jeu v" id="quick" hidden>
     <label><span data-t="Cunningham">Cunningham</span> <span class="w"><input type="range" id="q_cunningham" min="0" max="1" step="0.05"><i class="id aide">▼</i></span><output></output></label>

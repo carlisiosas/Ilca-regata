@@ -75,12 +75,13 @@ ILCA.merLoin = { masquage: 1.6, detail: 0.45 };   // detail = rides reprises à 
 // Couleurs par plan d'eau : data/palette.js vagueCreux / vagueCorps / vagueCrete.
 ILCA.beauteVagues = {
   lumiere: 0.62,       // clarté générale de l'eau
-  transparence: 1,     // turquoise dans les crêtes traversées par la lumière (0 = aucun)
+  transparence: 0.72,  // turquoise dans les crêtes traversées par la lumière (0 = aucun)
   nappeSoleil: 1,      // nappe crème sous le soleil
   relief: 1,           // rides qui prennent la lumière
   reflet: 0.34,        // part maximale du ciel dans l'eau (avant : jusqu'à 1, eau grise et « métal brossé »)
   refletHaut: 0.32,    // le reflet prend un ciel un peu plus haut que l'horizon (plus bleu)
-  ridesPres: 0.55      // petites rides tout près (1 = comme avant)
+  ridesPres: 0.55,     // petites rides tout près (1 = comme avant)
+  nettete: 1           // facettes nettes du clapot près du bateau (0 = eau lisse et floue d'avant la v1.91)
 };
 
 // Clips à partager (js/clip.js) : vidéo ou GIF, 9:16 (story) ou 16:9

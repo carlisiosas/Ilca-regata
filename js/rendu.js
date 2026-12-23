@@ -97,23 +97,28 @@
   // Texture de détail de l'eau (pente x/z de petites vagues, répétable), calculée une fois au démarrage.
   // Plus rapide que du bruit calculé à chaque pixel, et bien plus fine.
   function texDetailEau() {
-    const N = 256, d = new Uint8Array(N * N * 4), hx = new Float32Array(N * N), hz = new Float32Array(N * N);
+    // v1.91 : de vraies vaguelettes, creux ronds et crêtes pincées (exp(sin - 1)), chacune poussée par les précédentes : elles se serrent
+    // et se cassent comme du clapot, au lieu d'une somme de sinus toute lisse qui paraissait floue. Rouge / vert = pente, bleu = hauteur.
+    const N = 256, d = new Uint8Array(N * N * 4), hx = new Float32Array(N * N), hz = new Float32Array(N * N), hh = new Float32Array(N * N);
     let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const W = [];
-    for (let i = 0; i < 90; i++) {
-      // vagues surtout dans l'axe x (le vent), un peu étalées ; nombres d'onde entiers = texture qui se répète
-      const kk = 2 + Math.floor(Math.pow(rnd(), 1.6) * 34), ang = (rnd() - 0.5) * 1.7;
-      const kx = Math.round(kk * Math.cos(ang)), kz = Math.round(kk * Math.sin(ang));
-      if (!kx && !kz) continue;
-      W.push([kx, kz, Math.pow(Math.hypot(kx, kz), -1.25) * (0.6 + rnd()), rnd() * 6.283]);
+    const W = []; let kk = 2.2;
+    for (let i = 0; i < 26; i++) {   // nombres d'onde entiers = texture qui se répète ; surtout dans l'axe x (le vent), les plus petites plus étalées
+      const ang = (rnd() - 0.5) * (1.5 + i * 0.05), kx = Math.round(kk * Math.cos(ang)), kz = Math.round(kk * Math.sin(ang));
+      if (kx || kz) W.push([kx, kz, Math.pow(Math.hypot(kx, kz), -1.12), rnd() * 6.283]);
+      kk = Math.min(52, kk * 1.135);
     }
-    let mx = 0;
+    let q2 = 0;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      let gx = 0, gz = 0;
-      for (const [kx, kz, a, ph] of W) { const c = Math.cos(6.2832 * (kx * x + kz * y) / N + ph) * a; gx += kx * c; gz += kz * c; }
-      hx[y * N + x] = gx; hz[y * N + x] = gz; mx = Math.max(mx, Math.abs(gx), Math.abs(gz));
+      let gx = 0, gz = 0, h = 0, X = x / N, Y = y / N;
+      for (const [kx, kz, a, ph] of W) {
+        const f = 6.2832 * (kx * X + kz * Y) + ph, w = Math.exp(Math.sin(f) - 1), c = w * Math.cos(f), n2 = kx * kx + kz * kz;
+        h += a * w; gx += kx * c * a; gz += kz * c * a; X -= 0.055 * c * kx / n2; Y -= 0.055 * c * kz / n2;
+      }
+      hx[y * N + x] = gx; hz[y * N + x] = gz; hh[y * N + x] = h; q2 += gx * gx + gz * gz;
     }
-    for (let i = 0; i < N * N; i++) { d[i * 4] = 128 + 127 * hx[i] / mx; d[i * 4 + 1] = 128 + 127 * hz[i] / mx; d[i * 4 + 2] = 0; d[i * 4 + 3] = 255; }
+    const mx = 3.1 * Math.sqrt(q2 / (2 * N * N)), oc = v => Math.max(0, Math.min(255, 128 + 127 * v / mx));
+    let h0 = 1e9, h1 = -1e9; for (const v of hh) { h0 = Math.min(h0, v); h1 = Math.max(h1, v); }
+    for (let i = 0; i < N * N; i++) { d[i * 4] = oc(hx[i]); d[i * 4 + 1] = oc(hz[i]); d[i * 4 + 2] = 255 * (hh[i] - h0) / (h1 - h0); d[i * 4 + 3] = 255; }
     const t = new T.DataTexture(d, N, N, T.RGBAFormat);
     t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter;
     t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
@@ -371,7 +376,7 @@
         uDet: { value: R.texDet }, uMo: { value: R.texMousse || (R.texMousse = texMousse()) },
         uRid: { value: 1 }, uFA: { value: R.texFA }, uFAs: { value: R.texFAs }, uFB: { value: R.texFB },
         uFP: { value: new T.Vector4(37, 1, 0.5, 0) }, uFQ: { value: new T.Vector4(5.9, 0.5, 0, 0) }, uNG: { value: 0.9 },
-        uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uKc: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(1, 1.9, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
+        uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uKc: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(1, 1.9, 0, 0)) }, uKh: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
         uFC: { value: R.texFC }, uFCs: { value: R.texFCs }, uFR: { value: new T.Vector4(263, 0.2, 0.25, 0) }, uSSS: { value: 1 },
         uNuitT: R.UA.uNuitM, uNuit: R.UA.uNuit, uCielH: R.UA.uCielH, uCielZ: R.UA.uCielZ, uSol: R.UA.uSol, uSolBas: R.UA.uSolBas, uChaud: R.UA.uChaud, uEcume: R.UA.uEcume, uNuage: R.UA.uNuage, uGrain: R.UA.uGrain, uCouches: R.UA.uCouches, uVentC: R.UA.uVentC, uGradC: R.UA.uGradC, uGradF: R.UA.uGradF, uGradK: R.UA.uGradK,
         uCote: { value: null }, uCoteP: { value: new T.Vector4(0, 0, 1, 1) }, uCoteOn: { value: 0 },
@@ -420,7 +425,7 @@
           vW=P;vN=normalize(N);vJ=J;vH=P.y/max(uAmpTot,.05);
           gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
       fragmentShader: GLSL_NOISE + GLSL_SKY + `
-        uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform vec4 uKc[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uFogNF,uHole,uDeep,uScat,uCreux,uCorps,uCrete,uEcume;uniform vec4 uBeau,uBeau2;uniform float uAmpTot;uniform vec2 uWind,uFlux;
+        uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform vec4 uKc[6];uniform vec4 uKh[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uFogNF,uHole,uDeep,uScat,uCreux,uCorps,uCrete,uEcume;uniform vec4 uBeau,uBeau2;uniform float uAmpTot;uniform vec2 uWind,uFlux;
         varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;varying vec3 vB;uniform vec4 uBr,uBv;uniform sampler2D uMo;
         vec2 wv(vec2 p,vec2 d,float k,float a){float ph=k*dot(d,p)-sqrt(9.81*k)*uT;return d*k*a*cos(ph);}
         void main(){
@@ -452,7 +457,9 @@
           vec2 t2=texture2D(uDet,vec2(pw.x*.8+pw.y*.6,pw.y*.8-pw.x*.6)/2.9-vec2(uT*.29,uT*.05)).xy-.5;
           vec2 t3=texture2D(uDet,vec2(pw.x*.85-pw.y*.53,pw.y*.85+pw.x*.53)/1.1-vec2(uT*.45,-uT*.07)).xy-.5;
           vec2 t4=texture2D(uDet,pw/19.-vec2(uT*.1,uT*.012)).xy-.5;
-          vec2 gl=(t1*.16*mm1+t2*.12*(1.6-mm1)+t4*.12)*mix(fade,1.,fadeM)+t3*.07*fade;
+          // v1.91 : de près, la vraie raideur du clapot (facettes nettes) ; au loin on revient aux pentes douces d'avant (pas de scintillement)
+          float net=uBeau2.w*(1.-smoothstep(12.,110.,dist));
+          vec2 gl=(t1*(.16+.34*net)*mm1+t2*(.12+.34*net)*(1.6-mm1)+t4*(.12+.1*net))*mix(fade,1.,fadeM)+t3*(.07+.27*net)*fade;
           if(loinK>0.){   // vagues vues de loin : motifs plus larges (le détail fin se moyenne dans le pixel)
             vec2 t7=texture2D(uDet,vec2(pw.x*.93+pw.y*.37,pw.y*.93-pw.x*.37)/47.-vec2(uT*.065,uT*.01)).xy-.5;
             vec2 t8=texture2D(uDet,vec2(pw.x*.9-pw.y*.44,pw.y*.9+pw.x*.44)/131.-vec2(uT*.04,-uT*.006)).xy-.5;
@@ -473,7 +480,7 @@
             vec2 t5=texture2D(uDet,vec2(pw.x*.9+pw.y*.43,pw.y*.9-pw.x*.43)/.42-vec2(uT*.8,uT*.1)).xy-.5;
             vec2 t6=texture2D(uDet,vec2(pw.x*.9-pw.y*.43,pw.y*.9+pw.x*.43)/.23-vec2(uT*1.15,-uT*.15)).xy-.5;
             float patte=.35+.9*smoothstep(.3,.8,ns(pw*vec2(.10,.28)-vec2(uT*.7,0.)));
-            gl+=(t5*.16+t6*.11)*uBeau2.z*patte*pres*uRid*(1.+1.2*max(gs,0.)-.6*max(-gs,0.));
+            gl+=(t5*(.16+.2*net)+t6*(.11+.13*net))*uBeau2.z*patte*pres*uRid*(1.+1.2*max(gs,0.)-.6*max(-gs,0.));
           }
           vec2 g=gl.x*wd+gl.y*wp;
           // sillage persistant : écume (r) et eau lissée (v) peintes par les bateaux, qui s'effacent en quelques secondes
@@ -501,7 +508,7 @@
             float ph=kd*(al*.57+ala*.82),A=.007*min(vv/3.,1.6);
             float sn=sin(ph);
             gK+=(fw*(A*kd*.57*sn)-sg*sd*(A*kd*.82*sn))*env;
-            fK+=env*(1.-smoothstep(1.,9.,al))*.55*smoothstep(.2,.8,cos(ph)*.5+.5);
+            fK+=env*(1.-smoothstep(.6,5.,al))*.5;
           }
           // mer FFT : pentes des deux cascades (grandes et petites vagues), plus marquées dans les risées
           vec2 sF=vec2(0.);
@@ -525,7 +532,7 @@
               float hors=1.-fs*(1.-smoothstep(2.5*cellv,5.*cellv,L));float vis=smoothstep(1.5*fp,5.*fp,L);
               float ph=k*dot(d,p)-uSP[i].x*uT+uSP[i].z;gW+=d*(k*a*cos(ph))*hors*vis;varW+=k*k*a*a*hors*(1.-vis)*.5;}
           }
-          vec3 N=normalize(vN+vec3(-gW.x,0.,-gW.y)+(vec3(-g.x,0.,-g.y)*max(chopK,.08)*(1.-.65*uFP.w)+vec3(-sF.x,0.,-sF.y)*uNG)*kD+vec3(-gK.x,0.,-gK.y));
+          vec3 N=normalize(vN+vec3(-gW.x,0.,-gW.y)+(vec3(-g.x,0.,-g.y)*max(chopK,.08)*(1.-.4*uFP.w)+vec3(-sF.x,0.,-sF.y)*uNG)*kD+vec3(-gK.x,0.,-gK.y));
           vec3 V=normalize(uCam-vW);
           // au loin, les faces des vagues tournées vers nous cachent les autres (masquage) : on voit surtout des faces
           // inclinées vers nous, qui reflètent un ciel plus haut et plus foncé. Sans ça l'eau lointaine est un miroir
@@ -538,7 +545,7 @@
            N=normalize(N+vec3(vh.x,0.,vh.y)*sqrt(mss)*${(ILCA.merLoin && ILCA.merLoin.masquage || 1.4).toFixed(2)}*far*mix(1.,rang,smoothstep(.3,1.,far)*.8));}
           // grande forme de la vague (sans les rides) : c'est elle qui porte la couleur, la transparence et la moitié du reflet
           vec3 Nm=normalize(vN+vec3(-gW.x,0.,-gW.y)+vec3(-sF.x,0.,-sF.y)*uNG*.55);
-          vec3 Ns=normalize(mix(Nm,N,.5));
+          vec3 Ns=normalize(mix(Nm,N,.5+.35*(1.-smoothstep(15.,140.,dist))));   // de près chaque facette reflète son bout de ciel (net), au loin c'est la moyenne
           float cosV=max(dot(Ns,V),0.);
           float fr=.02+.98*pow(1.-cosV,5.);
           float kAmp=smoothstep(.12,.75,uAmpTot),capR=mix(mix(.62,uBeau2.x,kAmp),.9,uNuit);fr=capR*(1.-exp(-fr/capR));   // le ciel ne recouvre jamais la couleur de l'eau
@@ -592,7 +599,7 @@
           float mince=smoothstep(.05,.95,haut+.18*(ns(p*.21)-.5));
           float face=clamp(-dot(Nm.xz,Vh.xz)*3.5+.35,0.,1.);
           float coul=ns(vec2(dot(p,wp)*1.15,dot(p,wd)*.16-uT*.12))*.6+ns(vec2(dot(p,wp)*2.9+4.,dot(p,wd)*.33-uT*.2))*.4;
-          coul=mix(1.,.45+1.15*smoothstep(.25,.8,coul),1.-smoothstep(40.,260.,dist));
+          coul=mix(1.,.75+.5*smoothstep(.25,.8,coul),1.-smoothstep(40.,260.,dist));
           float jour=smoothstep(-.02,.1,uSun.y)*(1.-.35*uCouv);
           float trans=mince*(.3+.7*face)*coul*(.42+.9*bk)*(.45+.55*fade)*jour*(1.-.35*gR)*(1.-.3*uChaud)*(.3+.7*kAmp)*uBeau.x;
           vec3 cC=mix(uCrete,vec3(dot(uCrete,vec3(.33)))*vec3(.6,.85,1.15),uNuit*.8)*mix(vec3(1.),min(uSol,vec3(1.4)),.45*(1.-uNuit))*(1.-.5*uNuit);
@@ -601,7 +608,7 @@
           body+=cC*smoothstep(.75,1.25,haut)*.22*jour*fade*uBeau.x;
           // eau un peu brassée par la brise : marbrures claires et douces, de près seulement
           if(dist<160.){float ma=smoothstep(.5,.82,fbm(p*vec2(1.5)+N.xz*1.2+wd*uT*.12))*(.4+.6*ns(p*9.1+3.));
-            body+=uCrete*lum*ma*.3*(.25+.75*smoothstep(-.4,.7,haut))*(.3+.7*smoothstep(.05,.45,uFoam))*(1.-smoothstep(50.,160.,dist))*(1.-.75*uNuit)*uBeau.w;}
+            body+=uCrete*lum*ma*.12*(.25+.75*smoothstep(-.4,.7,haut))*(.3+.7*smoothstep(.05,.45,uFoam))*(1.-smoothstep(50.,160.,dist))*(1.-.75*uNuit)*uBeau.w;}
           // rides qui prennent la lumière du soleil : relief doux, chaud côté soleil, froid côté ombre
           float relief=dot(N-Nm,normalize(uSun+vec3(0.,.25,0.)));
           body*=1.+clamp(relief*5.,-.45,1.1)*uBeau.w*(1.-.5*uCouv);
@@ -622,12 +629,25 @@
           if(sd>.86&&dist<420.){float gl=ns(p*7.3+uT*vec2(1.7,.9))*ns(p*11.1-uT*vec2(.8,1.5));
            c+=uSol*smoothstep(.5,.72,gl)*pow(sd,mix(260.,60.,rough))*2.6*(1.-smoothstep(40.,420.,dist))*smoothstep(0.,.1,uSun.y)*(1.-.5*uCouv)*(1.-ombre)*(1.-.6*gR);}
           #endif
+          // v1.91 : LA COQUE POSÉE SUR L'EAU. Sans rien au contact elle semblait flotter en l'air : l'eau est plus sombre tout contre elle (la
+          // coque cache le ciel) et un liseré d'écume court le long du bord, plus large vers l'arrière et quand l'étrave vient de taper.
+          float fH=0.;
+          if(uLoin<.5&&dist<120.)for(int i=0;i<6;i++){vec4 kh=uKh[i];if(kh.w<.05)continue;vec4 kb=uKb[i];vec2 d0=p-kb.xy;if(dot(d0,d0)>kh.x*kh.x*2.5+kh.z*kh.z*2.)continue;
+            float al=-dot(d0,vec2(sin(kb.z),-cos(kb.z)))/kh.x,la=abs(abs(dot(d0,vec2(cos(kb.z),sin(kb.z))))-kh.z),u=clamp((al+1.)*.5,0.,1.);
+            float hw=kh.y*(u<.55?pow(max(sin(u/.55*1.5708),0.),.75):1.-.16*(u-.55)/.45);
+            if(kh.w>.9&&la<hw*.68&&al>-.35&&al<.93)discard;   // l'eau ne remplit jamais le cockpit
+            float de=max(la-hw,(abs(al)-1.)*kh.x),vv=clamp((abs(kb.w)-.7)/3.,0.,1.);
+            c*=1.-.42*min(kh.w,1.)*exp(-max(de,0.)*4.5)*(1.-.6*smoothstep(.8,1.05,al));
+            vec2 q=vec2(al*kh.x-abs(kb.w)*uT*.55,la*2.);float b1=texture2D(uMo,q/2.3).r*.6+texture2D(uMo,q/.9+.37).g*.55;
+            float larg=(.035+.11*u*u)*(.35+1.2*vv)*(.7+.6*(kh.w-min(kh.w,1.))*2.);
+            fH=max(fH,(1.-smoothstep(larg*.35,larg*1.7,de))*smoothstep(.72-.3*vv,1.05-.25*vv,b1+.25*(1.-smoothstep(0.,larg,de)))*smoothstep(0.,.25,vv)*min(kh.w,1.));}
           // écume du sillage : se défait en dentelle en vieillissant (la valeur baisse, les trous s'agrandissent)
           float foam=0.;
           if(trF+fK>.012){
-            float lace=smoothstep(.35,.65,ns(p*7.3+uT*.3)*.65+ns(p*15.7-uT*.2)*.35);   // dentelle : bulles et trous, plus dense au cœur
-            float bul=smoothstep(.25,.75,ns(p*3.3+uT*.12)*.6+ns(p*9.1-uT*.25)*.4);
-            foam=clamp((smoothstep(.06,.45,trF)*(.3+.7*bul)*(.55+.45*lace)+fK*(.5+.5*lace))*.85,0.,1.);}
+            // v1.91 : mousse nette (mailles de bulles) au lieu de grosses taches floues : pleine au cœur, elle se troue puis part en filets
+            float fT=smoothstep(.05,.85,trF),n1=texture2D(uMo,p/3.1).r*.6+texture2D(uMo,vec2(p.x*.8+p.y*.6,p.y*.8-p.x*.6)/1.15).r*.4,n2=texture2D(uMo,p/6.3+.2).g,nb=n1*.75+n2*.35;
+            foam=clamp(smoothstep(.92-.62*fT,1.14-.48*fT,nb)*smoothstep(0.,.12,fT)*(.5+.4*fT)+fK*smoothstep(.45,.8,nb)*.8,0.,1.);}
+          foam=max(foam,fH);
           // déferlantes : la crête s'écroule en bouillonnant, dévale la face, puis la mousse reste sur place en dentelle et se défait
           float mEc=0.,ombE=0.;
           if(uBv.x>0.&&uBr.x<8.){
@@ -641,11 +661,12 @@
               // mousse posée : immobile sur l'eau, les mailles s'ouvrent et s'amincissent en vieillissant
               vec4 e1=texture2D(uMo,pe/7.1),e2=texture2D(uMo,vec2(pe.x*.8+pe.y*.6,pe.y*.8-pe.x*.6)/2.7);
               float L1=e1.r*.6+e2.r*.4,vo=e1.g*.6+e2.g*.4,su=1.02-1.12*mou;
-              float pose=smoothstep(su,su+.2+.12*mou,L1*.72+vo*.38)*smoothstep(0.,.16,mou);
+              float pose=smoothstep(su,su+.2+.12*mou,L1*.72+vo*.38)*smoothstep(.06,.3,mou);
               // mousse qui roule : bouillonne et court avec la crête
               vec4 r1=texture2D(uMo,pe/3.7-vec2(uT*.86,0.)),r2=texture2D(uMo,vec2(pe.x*.7-pe.y*.71,pe.y*.7+pe.x*.71)/1.6-vec2(uT*1.3,uT*.5));
               float vr=r1.g*.55+r2.g*.3+r2.b*.15,roule=smoothstep(.78-1.05*vif,.98-.85*vif,vr)*smoothstep(0.,.2,vif);
-              pose=mix(pose,mou*mou*.95,loinE);roule=mix(roule,vif,loinE);
+              float tro=smoothstep(.25,.62,ns(vec2(dot(p,wd)*.55,dot(p,wp)*.3)+7.)*.6+ns(p*1.3)*.4);   // au loin aussi la mousse est déchirée, pas une plaque blanche
+              pose=mix(pose,mou*mou*.8*tro,loinE);roule=mix(roule,vif*(.35+.65*tro),loinE);
               mEc=clamp(max(pose*(.5+.5*mou),roule),0.,1.)*uBv.x*(1.-.35*smoothstep(1500.,6000.,dist));
               float q=step(pose,roule);ombE=((mix(vo,vr,q)-.5)*1.1+(mix(e2.b,r2.b,q)-.45)*.45*(1.-smoothstep(12.,60.,dist)))*(1.-loinE);   // volume et bulles
             }
@@ -1169,7 +1190,7 @@
       const u = m.uniforms; u.uDeep.value.copy(deep); u.uScat.value.copy(scat);
       hexLin(P.vagueCreux || P.eauProfonde, u.uCreux.value).multiplyScalar(kv); hexLin(P.vagueCorps || P.eauProfonde, u.uCorps.value).multiplyScalar(kv); hexLin(P.vagueCrete || P.eauClaire, u.uCrete.value).multiplyScalar(kv);
       u.uBeau.value.set(B.transparence != null ? B.transparence : 1, B.nappeSoleil != null ? B.nappeSoleil : 1, B.ecumeCretes != null ? B.ecumeCretes : 1, B.relief != null ? B.relief : 1);
-      u.uBeau2.value.set(B.reflet || 0.45, B.refletHaut != null ? B.refletHaut : 0.1, B.ridesPres != null ? B.ridesPres : 0.6, 0);
+      u.uBeau2.value.set(B.reflet || 0.45, B.refletHaut != null ? B.refletHaut : 0.1, B.ridesPres != null ? B.ridesPres : 0.6, B.nettete != null ? B.nettete : 1);
     }
     hexEcran(P.eauClaire, U.uEauBas.value).lerp(hexEcran(P.eauProfonde), 0.5);
     hexEcran(P.ecume, U.uEcume.value);
@@ -1506,7 +1527,7 @@
     }
     for (let i = 0; i < NL; i++) for (let j = 0; j < W - 1; j++) { const a = i * W + j, b = a + W; idx.push(a, a + 1, b, a + 1, b + 1, b); }
     const c0 = pos.length / 3; pos.push(0, (pont(1) - tirant(1)) / 2, L / 2);
-    for (let j = 0; j < W - 1; j++) idx.push(c0, NL * W + j + 1, NL * W + j);
+    for (let j = 0; j < W - 1; j++) idx.push(c0, NL * W + j, NL * W + j + 1);
     const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
     const coque = new T.Mesh(geo, blanc); coque.castShadow = true; coque.receiveShadow = true; root.add(coque);
     const mkL = sg => { const pts = []; for (let i = 0; i <= NL; i++) { const s = i / NL; pts.push(new T.Vector3(sg * demiLarg(s) * 1.004, pont(s) - 0.012, zDe(s))); } return new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 80, 0.02, 8, false), listonM); };
@@ -1836,6 +1857,25 @@
       lien(M.bras[i], ep, cd); lien(M.avbr[i], cd, mn); M.coude[i].position.copy(cd); M.main[i].position.copy(mn); M.main[i].quaternion.copy(M.avbr[i].quaternion);
     }
   }
+  // LA COQUE SUR L'EAU (v1.91) : hauteur et assiette viennent de la physique (js/physique.js, coqueDans : masse, inertie, l'étrave saute et tape).
+  // L'eau dessinée a en plus de petites vagues que la physique ne connaît pas : on ajoute l'écart, adouci. Bateau sans physique ici
+  // (adversaire en ligne, ralenti) : le même calcul est fait sur place. En vol (lisse = 1) on suit l'eau, comme avant.
+  function poserCoque(B, s, t, dt, yEau, penteEau, lisse, tauVol) {
+    let H = s.coque; const n = H && H.n;
+    if (H && n !== B.coqueN) { B.coqueN = n; B.coqueT = t; }
+    if (!H || t - (B.coqueT == null ? -9 : B.coqueT) > 0.25) {
+      H = B.coqueR || (B.coqueR = {}); const coup = dt > 0 ? S.coqueSeule(H, s.serie || "ILCA 6", Math.min(dt, 0.1), s.x, s.z, s.cap, t, ondes) : 0;
+      if (dt > 0 && s.coque == null) s.choc = Math.max((s.choc || 0) * Math.exp(-dt * 3), coup * S.clamp((s.v || 0) / 2, 0, 1) * (1 - lisse));
+    } else B.coqueR = null;
+    if (H.y == null) { B.bobY = yEau; B.pitchS = penteEau; return; }
+    const G = S.reglCoque(s.serie || "ILCA 6"), eau = (H.av + H.ar) / 4 + H.mi / 2, pe = Math.atan2(H.av - H.ar, 2 * G.bras), k = B.decY == null ? 1 : Math.min(1, dt * 7);
+    B.decY = (B.decY || 0) + (yEau - eau - (B.decY || 0)) * k; B.decP = (B.decP || 0) + (penteEau - pe - (B.decP || 0)) * k * 0.8;
+    const y = H.y + B.decY, p = H.tg + B.decP * 0.6;
+    if (lisse > 0) {   // en vol : l'eau est suivie de près (Charles), fondu entre les deux
+      B.volY = B.volY == null ? y : B.volY + (yEau - B.volY) * Math.min(1, dt * 14); B.volP = B.volP == null ? p : B.volP + (penteEau - B.volP) * Math.min(1, dt * 10);
+    } else B.volY = B.volP = null;
+    B.bobY = lisse > 0 ? y + (B.volY - y) * lisse : y; B.pitchS = lisse > 0 ? p + (B.volP - p) * lisse : p;
+  }
   function majPlanche(B, s, t, dt, loin) {
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap), surf = loin ? R.hauteur : R.surface;
     const yAv = surf(s.x + fx * 1.0, s.z + fz * 1.0, t), yAr = surf(s.x - fx * 1.0, s.z - fz * 1.0, t);
@@ -1843,8 +1883,7 @@
     B.vol = vol;
     // en vol, le foil lisse les vagues (la planche suit la houle de loin, pas le clapot)
     // en vol, la planche suit parfaitement les vagues (Charles) : elle monte et descend avec l'eau, l'assiette épouse la pente
-    B.bobY += ((yAv + yAr) / 2 - B.bobY) * Math.min(1, dt * 14);
-    B.pitchS += (Math.atan2(yAv - yAr, 2.0) * (1 - 0.25 * lisse) + lisse * 0.035 - B.pitchS) * Math.min(1, dt * 10);
+    poserCoque(B, s, t, dt, (yAv + yAr) / 2, Math.atan2(yAv - yAr, 2.0) * (1 - 0.25 * lisse) + lisse * 0.035, lisse);
     const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
     const rollC = ch ? 0 : side * 0.12 * lisse;   // en vol : gîte au vent
     B.rollW += (rollC - B.rollW) * Math.min(1, dt * 4);
@@ -1997,8 +2036,7 @@
     const yAv = surf(s.x + fx * 0.6, s.z + fz * 0.6, t), yAr = surf(s.x - fx * 0.6, s.z - fz * 0.6, t);
     const vol = S.clamp(s.vol != null ? s.vol : (s.v > 6 && !s.chavire ? 1 : 0), 0, 1), lisse = vol * vol * (3 - 2 * vol);
     B.vol = vol;
-    B.bobY += ((yAv + yAr) / 2 - B.bobY) * Math.min(1, dt * 14);   // suit parfaitement les vagues, aussi en vol
-    B.pitchS += (Math.atan2(yAv - yAr, 1.2) * (1 - 0.25 * lisse) + lisse * 0.03 - B.pitchS) * Math.min(1, dt * 10);
+    poserCoque(B, s, t, dt, (yAv + yAr) / 2, Math.atan2(yAv - yAr, 1.2) * (1 - 0.25 * lisse) + lisse * 0.03, lisse);
     const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
     B.rollW += ((ch ? 0 : side * 0.1 * lisse) - B.rollW) * Math.min(1, dt * 4);
     B.root.position.set(s.x, B.bobY - 0.05, s.z);
@@ -2653,13 +2691,12 @@
     const yAv = surf(s.x + fx * D.L * 0.4, s.z + fz * D.L * 0.4, t), yAr = surf(s.x - fx * D.L * 0.4, s.z - fz * D.L * 0.4, t);
     const lw = D.cata ? D.ecart : 0.7, yTr = surf(s.x + sx * lw, s.z + sz * lw, t), yBa = surf(s.x - sx * lw, s.z - sz * lw, t);
     const foilB = D.cata || D.ac, vol = foilB ? S.clamp(s.vol != null ? s.vol : 0, 0, 1) : 0, lisse = vol * vol * (3 - 2 * vol);
-    B.bobY += (0.3 * (yAv + yAr) + 0.2 * (yTr + yBa) - B.bobY) * Math.min(1, dt * 14);   // en vol aussi : suit les vagues (Charles)
-    B.pitchS += (Math.atan2(yAv - yAr, D.L * 0.8) * (1 - 0.25 * lisse) + lisse * 0.02 - B.pitchS) * Math.min(1, dt * 10);
+    poserCoque(B, s, t, dt, 0.3 * (yAv + yAr) + 0.2 * (yTr + yBa), Math.atan2(yAv - yAr, D.L * 0.8) * (1 - 0.25 * lisse) + lisse * 0.02, lisse);
     B.rollW += (Math.atan2(yTr - yBa, lw * 2) * (1 - 0.4 * lisse) - B.rollW) * Math.min(1, dt * 8);
     const side = s.coteBome || 1, ws = -side, ch = s.chavire ? 1 : 0;
     // gîte : la physique du dériveur (470) ; le cata vole à plat (un peu de gîte au vent en vol) et chavire sur le flanc
     const th = D.ac ? (ch ? side * Math.min(0.5, (s.tChute || 2) * 0.3) : -side * 0.05 * lisse) : D.cata ? (ch ? side * Math.min(1.4, (s.tChute || 2) * 0.9) : -side * 0.06 * lisse) : s.th * s.coteBome;
-    B.root.position.set(s.x, B.bobY - 0.04 + (ch && D.cata ? Math.min(1.2, (s.tChute || 2)) * 0.6 : 0), s.z);
+    B.root.position.set(s.x, B.bobY - (D.quille ? 0.1 : 0.06) + (ch && D.cata ? Math.min(1.2, (s.tChute || 2)) * 0.6 : 0), s.z);
     if (s.phi != null && ch) { const e = 0.5 * 8.2, dq = side * e * (1 - Math.cos(s.phi)); B.root.position.set(s.x + sx * dq, B.bobY + e * Math.sin(s.phi) * 0.97, s.z + sz * dq); }   // couché : il pivote sur la coque qui flotte
     B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005) - (ch && D.ac ? 0.12 : 0), -s.cap, -(s.phi != null && ch ? side * s.phi : th) + 0.6 * B.rollW);   // AC : gros plongeon, étrave dans l'eau
     B.pl.position.y = (foilB ? ((ILCA.foils && (ILCA.foils[B.double] || ILCA.foils["Nacra 17"]) || {}).hauteurVol || 0.95) : 0.95) * lisse;
@@ -3100,6 +3137,13 @@
     else { _kc[0] = 1 - 2 * vol; _kc[1] = C.avant || 1.9; _kc[2] = C.ecart || 0; _kc[3] = 0; }
     return _kc;
   }
+  // empreinte de la coque sur l'eau (demi-longueur, demi-largeur, écart des coques, posée + coup d'étrave)
+  function coquePosee(v, o) {
+    if (!o || !o.V || o.s.semi) { v.set(0, 0, 0, 0); return; }
+    const V = o.V, D = V.D, s = o.s, vol = (D && (D.cata || D.ac)) || V.planche ? S.clamp(s.vol || 0, 0, 1) : 0, H = s.coque || V.coqueR, air = H && H.vol > 0.04 ? 0.6 : 1;
+    const L = D ? D.L : V.kite ? 1.45 : V.planche ? 2.2 : 4.1, l = D ? D.larg * (D.cata || D.ac ? 1 : 0.86) : V.kite ? 0.22 : V.planche ? 0.44 : 0.58;
+    v.set(L * 0.485, l, D && D.cata ? D.ecart : 0, s.chavire ? 0 : S.clamp(1 - vol * 2.5, 0, 1) * air * (1 + 0.8 * Math.min(1, s.choc || 0)));
+  }
   function majTrail(sj, autres, t, dt, Vj) {
     const Tr = R.trail; if (!Tr) return;
     Tr.suivre(sj.x, sj.z);
@@ -3114,7 +3158,7 @@
       .map(q => ({ s: q.s, V: q.V, d: Math.hypot(q.s.x - sj.x, q.s.z - sj.z) })).filter(o => o.d < 220).sort((a, b) => a.d - b.d).slice(0, 6);
     for (const m of R.waterMats) {
       m.uniforms.uTrP.value.set(Tr.cx, Tr.cz, Tr.L, 1);
-      for (let i = 0; i < 6; i++) { const o = prox[i]; m.uniforms.uKb.value[i].set(o ? o.s.x : 0, o ? o.s.z : 0, o ? o.s.cap : 0, o ? (o.s.v || 0) * (o.s.semi ? -1 : 1) : 0); if (o) { const k = kelvinDe(o.s, genreDe(o.s, o.V)); m.uniforms.uKc.value[i].set(k[0], k[1], k[2], k[3]); } }   // semi-rigide : vitesse négative = vagues d'étrave sans dévent
+      for (let i = 0; i < 6; i++) { const o = prox[i]; m.uniforms.uKb.value[i].set(o ? o.s.x : 0, o ? o.s.z : 0, o ? o.s.cap : 0, o ? (o.s.v || 0) * (o.s.semi ? -1 : 1) : 0); if (o) { const k = kelvinDe(o.s, genreDe(o.s, o.V)); m.uniforms.uKc.value[i].set(k[0], k[1], k[2], k[3]); } coquePosee(m.uniforms.uKh.value[i], o); }   // semi-rigide : vitesse négative = vagues d'étrave sans dévent
     }
   }
   R.viderSillage = function () { if (R.trail) R.trail.vider(); };
@@ -3285,7 +3329,7 @@
     // 1) gerbe d'étrave continue : presque rien dans la pétole, nappe qui monte avec la vitesse, très forte au reaching dans la brise
     const surf = s.surf || 0;
     const taux = 230 * Math.pow(kv, 1.4) * (0.25 + 0.75 * kw) * (0.55 + 0.9 * travers * kw + 0.4 * face * kw) * (1 + 0.6 * surf);
-    emettre(taux * pose * dt, p => {
+    emettre(taux * pose * (s.coque && s.coque.vol > 0.04 ? 0.1 : 1) * dt, p => {
       const side = Math.random() < 0.5 ? -1 : 1, lc = (ec ? (Math.random() < 0.5 ? -ec : ec) : 0) + side * 0.22, av = avB - 0.35 + Math.random() * 0.35, sp = (0.6 + Math.random()) * (0.8 + 1.8 * kv);
       p.x = s.x + fx * av + sx * lc; p.z = s.z + fz * av + sz * lc; p.y = yb + 0.05;
       const haut = (surf > 0.5 ? 0.45 : 1) * (0.5 + Math.random() * 1.4) * (0.6 + 1.6 * kv);   // au surf : nappe plus basse et plus large
@@ -3296,7 +3340,7 @@
     const ch = s.choc || 0;
     if (pose > 0.5 && ch > 0.3 && ch > E.chocPrec * 1.15 && t - E.tImpact > 0.35) {
       E.tImpact = t; const I = S.clamp(ch, 0.3, 2.5);
-      R.gerbe = Math.max(R.gerbe || 0, S.clamp((I - 0.3) / 1.2, 0, 1) * (0.4 + 0.6 * kw));   // pour les gouttes sur l'écran et le son
+      R.gerbe = Math.max(R.gerbe || 0, S.clamp((I - 0.35) / 0.6, 0, 1) * (0.4 + 0.6 * kw));   // pour les gouttes sur l'écran et le son
       emettre((40 + 110 * Math.min(1, I)) * (0.5 + 0.7 * kw), p => {
         const a = (Math.random() - 0.5) * 2.6, sp = 1.2 + Math.random() * 2.8 * Math.min(1, I);
         const av = avB - 0.2 + Math.random() * 0.4, lc = (ec ? (Math.random() < 0.5 ? -ec : ec) : 0) + (Math.random() - 0.5) * 0.5; p.x = s.x + fx * av + sx * lc; p.z = s.z + fz * av + sz * lc; p.y = yb + 0.1;
@@ -3346,16 +3390,15 @@
     if (B.kite) { majKite(B, s, t, dt, loin); return; }
     if (B.planche) { majPlanche(B, s, t, dt, loin); return; }
     const fx = Math.sin(s.cap), fz = -Math.cos(s.cap);
-    // la coque se pose sur l'eau dessinée : étrave, tableau arrière et les deux bords
+    // l'eau dessinée sous l'étrave, le tableau arrière et les deux bords
     const sx = Math.cos(s.cap), sz = Math.sin(s.cap), surf = loin ? R.hauteur : R.surface;
     const yAv = surf(s.x + fx * 1.5, s.z + fz * 1.5, t), yAr = surf(s.x - fx * 1.6, s.z - fz * 1.6, t);
     const yTr = surf(s.x + sx * 0.6, s.z + sz * 0.6, t), yBa = surf(s.x - sx * 0.6, s.z - sz * 0.6, t);
     const yC = 0.3 * (yAv + yAr) + 0.2 * (yTr + yBa);
-    B.bobY += (yC - B.bobY) * Math.min(1, dt * 16);
-    B.pitchS += (Math.atan2(yAv - yAr, 3.1) - B.pitchS) * Math.min(1, dt * 12);
-    B.rollW = (B.rollW || 0) + (Math.atan2(yTr - yBa, 1.2) - (B.rollW || 0)) * Math.min(1, dt * 10);
+    poserCoque(B, s, t, dt, yC, Math.atan2(yAv - yAr, 3.1), 0);
+    B.rollW = (B.rollW || 0) + (Math.atan2(yTr - yBa, 1.2) - (B.rollW || 0)) * Math.min(1, dt * 7);
     const cap = s.chavire ? 1 : 0;
-    B.root.position.set(s.x, B.bobY - 0.03 - cap * 0.3 * Math.min(1, Math.abs(s.th)), s.z);
+    B.root.position.set(s.x, B.bobY - 0.06 - cap * 0.3 * Math.min(1, Math.abs(s.th)), s.z);
     B.root.rotation.set(B.pitchS - Math.min(0.05, s.v * 0.008), -s.cap, -s.th * s.coteBome + 0.6 * (B.rollW - (s.penteLat || 0)));
     B.saf.rotation.y = s.barre * ILCA.physique.angleSafranMax * D2R;
     B.gir.rotation.y = -(s.AWA || 0) * D2R;

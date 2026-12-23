@@ -45,7 +45,8 @@
   function piloter(I, b, ctx) {
     I.eau = ctx.estEau; I.temps = ctx.t;   // finir() évite la terre avec ça
     const { C, P, vent, flotte, t, dt, estEau } = ctx;
-    const inp = { ecoute: 0, assiste: true, empanner: !!I.virage, manoeuvre: !!I.virage };
+    const inp = { ecoute: 0, adresse: 0.1 + 0.4 * (I.niv || 0),   // adresse : les bons bots passent mieux les vagues (barreVagues)
+      assiste: true, empanner: !!I.virage, manoeuvre: !!I.virage };
     const ang = anglesVMG(b.serie, vent.force);
     I.dirMoy = I.dirMoy == null ? vent.dir : I.dirMoy + wrap180(vent.dir - I.dirMoy) * Math.min(1, dt / 90);
     const twa = b.TWA, tribord = b.coteBome < 0;

@@ -30,7 +30,9 @@
       // longues rangées parallèles). Les plus longues restent dans l'axe : on garde les rangées, sans la régularité.
       const def = [[1.34, -7, .30, .4], [1.12, 9, .40, 2.9], [1, -4, .42, 0], [0.89, 15, .36, 4.4], [0.79, -19, .30, 1.2], [0.68, 26, .24, 5.3], [0.59, -31, .20, 3.6], [0.48, 38, .17, 2.2]];
       const norm = Math.sqrt(def.reduce((s, d) => s + d[2] * d[2], 0));
-      def.forEach(([l, da, f, ph]) => comps.push(Object.assign(onde(Lp * l, etat.ventDir + da, hs / 2 * f / norm * 1.25, 0.75, ph), { type: "clapot" })));
+      // grosse mer (v1.91) : des vagues courtes et raides courent sur le dos des longues, c'est sur elles qu'on tape au près
+      const gm = clamp((hs - 1) / 0.8, 0, 1), court = [0, 0, 0, 0, 0, 0, [11.5, 0.17], [8, 0.12]];
+      def.forEach(([l, da, f, ph], i) => { const c = court[i]; comps.push(Object.assign(onde(c ? lerp(Lp * l, c[0], gm) : Lp * l, etat.ventDir + da, c ? lerp(hs / 2 * f / norm * 1.25, c[1], gm) : hs / 2 * f / norm * 1.25, 0.75, ph), { type: "clapot" })); });
     }
     if ((etat.houle || 0) > 0.01) {   // houle en séries : trois longueurs voisines, un peu ouvertes (une grosse, deux moyennes, un creux…)
       const Lh = etat.houleLongueur || 60, dh = etat.houleDir != null ? etat.houleDir : etat.ventDir + 20, dH = [[1, 0, .58, .3], [0.86, 6, .52, 2.1], [1.17, -7, .42, 4.0]];
@@ -340,6 +342,75 @@
     B.surfPousse = Math.max(0, B.surfK) + G.passif * force * nat * (Rd ? 0.4 : 1);
   }
 
+
+  // ---------- LA COQUE DANS LES VAGUES (v1.91, Charles 23/12 12h59) ----------
+  // « Il rebondit comme un ballon » : la coque ne colle plus à l'eau. C'est une masse portée par l'eau en trois points (étrave, milieu,
+  // arrière) : l'eau pousse tant qu'elle est enfoncée, plus du tout quand la coque en sort, et la pesanteur fait le reste. L'étrave part donc
+  // un peu dans le vide à la crête, retombe et TAPE. H = { y, vy, tg, tgd } : hauteur (m), assiette (rad, + = étrave haute) et leurs vitesses.
+  // Rend la force du coup d'étrave (0 = rien, 1 = très fort). Réglages : ILCA.physique.coque.
+  function coqueDans(H, G, dt, hAv, hMi, hAr) {
+    if (H.y == null || !isFinite(H.y)) { H.y = (hAv + hAr) / 2; H.vy = 0; H.tg = Math.atan2(hAv - hAr, 2 * G.bras); H.tgd = 0; H.av = hAv; H.mi = hMi; H.ar = hAr; H.vol = 0; }
+    const T0 = G.enfonce, z = G.bras, W = G.repart, r2 = 2 * W * z * z * G.inertie;
+    let coup = 0, somme = 0, couple = 0, mouille = 0;
+    const pt = (h, h0, zz, w, etrave) => {
+      const yi = H.y + zz * H.tg, vi = H.vy + zz * H.tgd, vh = clamp((h - h0) / dt, -6, 6), im = T0 + h - yi;
+      if (im <= 0) { if (etrave) H.vol += dt; const c = w * G.colle * g * Math.max(-2, im / T0); somme += c; couple += c * zz; return; }   // quille, dérive, plan porteur : ils retiennent les gros bateaux
+      const e = Math.min(im, 3.2 * T0), rel = vi - vh;                 // rel < 0 : la coque s'enfonce
+      const f = g * e / T0 - (rel < 0 ? G.amortiBas : G.amortiHaut) * rel * Math.min(1, e / T0);
+      somme += w * Math.max(0, f); couple += w * Math.max(0, f) * zz; mouille += w;
+      if (etrave) { if (H.vol > 0.05 || im < 0.8 * T0) H.haut = 1; if (H.haut && im > 1.1 * T0 && rel < 0) { coup = clamp((-rel - G.coupMin) / (G.coupPlein - G.coupMin), 0, 1); H.haut = 0; } H.vol = 0; }
+    };
+    pt(hAv, H.av, z, W, true); pt(hMi, H.mi, 0, 1 - 2 * W, false); pt(hAr, H.ar, -z, W, false);
+    H.av = hAv; H.mi = hMi; H.ar = hAr;
+    const ma = 1 + (G.entraine - 1) * mouille;                          // l'eau entraînée alourdit la coque quand elle est dedans
+    H.vy += (somme - g) / ma * dt; H.tgd += couple / r2 / ma * dt;
+    H.y += H.vy * dt; H.tg = clamp(H.tg + H.tgd * dt, -0.6, 0.6);
+    H.n = (H.n || 0) + 1;
+    return coup;
+  }
+  const reglCoque = serie => { const C = ILCA.physique.coque; return C._ && C._[serie] || ((C._ = C._ || {})[serie] = Object.assign({}, C.defaut, C.serie[serie] || {})); };
+  // Même calcul pour un bateau dont on ne simule pas la physique ici (adversaire en ligne, ralenti) : appelé par l'affichage.
+  function coqueSeule(H, serie, dt, x, z, cap, t, mer) {
+    const G = reglCoque(serie), fx = Math.sin(cap) * G.bras, fz = -Math.cos(cap) * G.bras, n = Math.max(1, Math.ceil(dt / 0.02));
+    const a = hauteurMer(mer, x + fx, z + fz, t), m = hauteurMer(mer, x, z, t), r = hauteurMer(mer, x - fx, z - fz, t), a0 = H.av, m0 = H.mi, r0 = H.ar;
+    let c = 0;
+    if (a0 == null || Math.abs(a - a0) + Math.abs(r - r0) > 3) { H.y = null; coqueDans(H, G, dt / n, a, m, r); return 0; }
+    for (let i = 1; i <= n; i++) { const u = i / n; c = Math.max(c, coqueDans(H, G, dt / n, a0 + (a - a0) * u, m0 + (m - m0) * u, r0 + (r - r0) * u)); }
+    return c;
+  }
+
+  // ---------- JOUER AVEC LES VAGUES À LA BARRE (v1.91, Charles 23/12 13h04) ----------
+  // Au près comme au portant : on LOFE un peu en montant la vague, on ABAT dès la crête pour redescendre dedans. Bien fait, le bateau tape
+  // moins et va plus vite que droit (ou au VMG automatique) ; à contretemps il perd un peu. Sans vagues : aucun effet.
+  // B.jeu -1..1 = qualité des dernières secondes ; B.jeuX = place sur la vague (> 0 on monte, < 0 on descend) ; B.jeuForce 0..1 = taille des vagues.
+  function jouerVagues(B, dt, inp, mer, TWA, fx, fz) {
+    const V = ILCA.physique.barreVagues;
+    if (inp.adresse != null || (B.vol || 0) > 0.5 || B.chavire) {        // bots : une qualité moyenne selon leur niveau ; en vol : rien
+      B.jeuForce = B.chavire || (B.vol || 0) > 0.5 ? 0 : clamp(((B.penteEnv || 0) - V.penteMin) / (V.pentePleine - V.penteMin), 0, 1); B.jeu = inp.adresse || 0; B.jeuQ = 0; return;
+    }
+    let pe = 0, pr = 0, e2 = 0, sw = 0;                                  // pe : pente le long de la route ; pr : la même, un quart de vague plus tôt
+    for (const c of mer) {
+      const co = c.dx * fx + c.dz * fz, w0 = c.om - c.k * B.v * co, we = Math.abs(w0), w = clamp((V.rythmeMax - we) / 1.2, 0, 1); if (w <= 0) continue;   // les vaguelettes trop rapides ne se jouent pas
+      const p = w * c.a * c.k * co, ph = c.k * (c.dx * B.x + c.dz * B.z) - c.om * B.t + c.ph0;
+      pe += p * Math.cos(ph); pr -= (w0 < 0 ? -p : p) * Math.sin(ph); e2 += p * p; sw += p * p * we;
+    }
+    const ref = Math.max(Math.sqrt(e2) * 0.9, 1e-4), x = clamp(pe / ref, -1.4, 1.4), xr = clamp(pr / ref, -1.4, 1.4), per = 6.283 / Math.max(0.5, sw / Math.max(e2, 1e-9)), a = Math.abs(TWA);
+    B.jeuForce = clamp((ref - V.penteMin) / (V.pentePleine - V.penteMin), 0, 1); B.jeuX = x; B.jeuPer = per;
+    if (B.jeuRef == null || B.manEnCours || Math.abs(a - B.jeuRef) > 25) { B.jeuRef = a; B.jeuA = B.jeuB = 0; B.jeu = (B.jeu || 0) * Math.max(0, 1 - dt); return; }
+    B.jeuRef += (a - B.jeuRef) * Math.min(1, dt / clamp(1.6 * per, 4, 13));                  // la route moyenne : on juge les écarts autour d'elle
+    // Le rythme compte plus que l'instant exact : on mesure de combien la barre suit la vague, et avec quel retard (le pouce puis le bateau
+    // mettent du temps à répondre). Dans la fenêtre de retard : plein effet ; à contretemps : on perd.
+    const d = clamp((a - B.jeuRef) / (V.ecart * clamp(per / V.perPleine, 0.4, 1)), -1.5, 1.5), kT = Math.min(1, dt / clamp(1.2 * per, 2.2, 6));
+    B.jeuA = (B.jeuA || 0) + (-x * d - (B.jeuA || 0)) * kT; B.jeuB = (B.jeuB || 0) + (-xr * d - (B.jeuB || 0)) * kT;
+    const A = Math.hypot(B.jeuA, B.jeuB), re = wrap180(Math.atan2(B.jeuB, B.jeuA) * R2D - V.retard), hors = Math.max(0, Math.abs(re) - V.fenetre);
+    const q = Math.min(1, Math.max(0, A - 0.06) * 2.4) * clamp(1 - hors / 45, -1, 1);
+    B.jeu = clamp((B.jeu || 0) + (q - (B.jeu || 0)) * Math.min(1, dt / 0.5), -1, 1); B.jeuQ = q;
+    // une vague entière bien passée : petit message (jeu.js)
+    const m = x > 0.25; if (m && B.jeuMonte === false) { const q = B.jeuSom / Math.max(0.4, B.jeuT); if (B.jeuForce > 0.25 && B.jeuT > 1) B.evts.push(q > V.bien ? "vagueBien" : q < -V.bien ? "vagueMal" : "vague"); B.jeuSom = 0; B.jeuT = 0; }
+    if (m) B.jeuMonte = true; else if (x < -0.25) B.jeuMonte = false;
+    B.jeuSom = (B.jeuSom || 0) + B.jeuQ * dt; B.jeuT = (B.jeuT || 0) + dt;
+  }
+
   // inp = { ecoute: -1|0|1 }   vent = { dir, force }   mer = liste d'ondes   marin = { poids }
   function pas(B, dt, inp, vent, mer, marin) {
     const P = ILCA.physique, Pol = ILCA.polaires[B.serie], Rg = B.reg;
@@ -358,6 +429,9 @@
     const tangage = (B.pente - pentePrec) / dt;                            // rad/s, + = l'étrave monte
     B.penteLat = Math.atan2(hSt - hPo, 1.3);
     B.yMer = c0.h;
+    // la coque : masse et inertie, l'étrave saute et tape (en vol, c'est le foil qui porte : suiviVagueFoil)
+    const Hc = B.coque || (B.coque = {}), Gc = reglCoque(B.serie), droit = Gc.bras === 1.6;
+    const coup = coqueDans(Hc, Gc, dt, droit ? hb : hauteurMer(mer, B.x + fx * Gc.bras, B.z + fz * Gc.bras, t), c0.h, droit ? hs : hauteurMer(mer, B.x - fx * Gc.bras, B.z - fz * Gc.bras, t));
     // --- vent (un peu plus fort en haut de vague) ---
     const twsK = vent.force * (1 + P.ventCreteVague * c0.h);
     const tws = twsK * KN, twd = vent.dir * D2R;
@@ -551,6 +625,7 @@
     // SURF (refait v1.82, Charles 22/12 23h28 : « sur à peu près tous les bateaux, même sur les foils ») : voir surfer() plus bas.
     // B.surf 0..1 = la vague porte le bateau ; B.surfPousse = vitesse cible en plus (fraction) donnée par la vague
     surfer(B, dt, inp, mer, TWA, fx, fz, Pol, vent.force);
+    jouerVagues(B, dt, inp, mer, TWA, fx, fz);
     // le roulis rythmique fait perdre de la vitesse (le safran travaille, la voile se vide)
     const fRoul = 1 - 0.22 * clamp(B.roulis || 0, 0, 1) * clamp(Math.abs(B.thd) / 0.5, 0, 1);
     const fBtl = fRoul * (1 + (P.byTheLeeBonus || 0) * Math.sin(clamp((B.btl - 2) / 16, 0, 1) * Math.PI)) * (1 - (P.byTheLeePerte || 0) * Math.max(0, B.btl - 22));
@@ -567,30 +642,23 @@
     // Charles 20/12 20h10 : les vagues ne doivent JAMAIS ralentir le bateau. Le bateau suit la vitesse cible lissée
     // (les variations vague par vague du vent apparent et de la gîte s'effacent) ; manœuvre, Choquer et dessalage restent immédiats.
     B.vtL = B.vtL == null || B.chavire ? vt : B.vtL + (vt - B.vtL) * Math.min(1, dt / (P.vagueLissage || 1.5));
-    const vtF = B.manEnCours || B.choque || inp.choquer ? vt : B.vtL;
+    // vagues (v1.91) : on ralentit un peu en montant, on repart en descendant (moyenne nulle), et bien barrer dans la vague fait gagner
+    const BV = P.barreVagues, posee = 1 - clamp(B.vol || 0, 0, 1), jeu = B.jeu || 0;
+    const kVague = posee * (jeu * B.jeuForce * (jeu > 0 ? BV.gain : BV.perte) - BV.pente * clamp(B.pente - (B.penteMoy || 0), -0.2, 0.2) * Gc.sensible);
+    const vtF = (B.manEnCours || B.choque || inp.choquer ? vt : B.vtL) * (1 + kVague);
     const m = (P.masseCoque + P.masseAjoutee + W) * (Ls && Ls.masse ? 1 + (Ls.masse - 1) * (Pol.foil ? clamp(B.vol || 0, 0, 1) : 1) : 1);   // AC : l'inertie compte surtout lancé en vol
     const k2 = P.inertie.trainee2, k1 = P.inertie.trainee1;
     let F = k2 * (vtF * vtF - B.v * Math.abs(B.v)) + k1 * (vtF - B.v);   // (v·|v| : la traînée freine aussi en marche arrière)
     // MARCHE ARRIÈRE (Charles) : arrêté face au vent, la voile qui faseye et le marin font prise au vent, le bateau recule
     if (!B.chavire && absA < 40) F -= (P.priseAuVent || 0.25) * AWS * AWS * Math.cos(absA * D2R) * (1 - clamp(Prel, 0, 1)) * clamp(1 - B.v / 1.5, 0, 1);
     if (F < 0) F *= 1 - (P.surfTrainee || 0) * B.surf;     // au surf, le bateau plane : il garde sa vitesse
-    // vagues : gravité sur la pente, et choc quand l'étrave est projetée vers le haut
-    const fPente = 1 + 0.2 * B.surf;
-    // Les pertes dues aux vagues (montée, étrave qui tape) s'effacent quand le bateau est déjà ralenti :
-    // il ralentit dans la vague mais ne s'arrête jamais, même barré approximativement (data : vagueVitesseMin).
-    const vMinV = P.vagueVitesseMin != null ? P.vagueVitesseMin : 0.6;
-    const pMax = (P.vaguePerteMax != null ? P.vaguePerteMax : 99) * KN;   // perte maximale due aux vagues (Charles : 0,4 nd)
-    const kV = vt > 0.3 ? Math.min(clamp((B.v / vt - vMinV) / 0.25, 0, 1), clamp((B.v - Math.max(vt, B.vtL) + pMax) / (pMax * 0.5), 0, 1)) : 1;
-    const fGrav = m * g * Math.sin(B.pente) * P.effetPenteVague * fPente;
-    // descente : sans surf, la vague rend ce que la montée a pris (moyenne = polaire, Charles 20/12) ; au surf la pente porte à fond
-    const kD0 = P.penteDescente != null ? P.penteDescente + ((P.surfPente != null ? P.surfPente : 1) - P.penteDescente) * B.surf : 1;
-    // montée : ne freine plus jamais ; descente : ne pousse qu'au portant (surf), pour que la moyenne reste la polaire
-    const kD = kD0 * clamp((Math.abs(TWA) - 90) / 30, 0, 1);
-    if (!P.polaireStricte) F -= fGrav > 0 ? fGrav * (P.penteMontee || 0) : fGrav * kD;
-    const pr = Math.max(0, tangage);
-    const choc = P.chocVague * m * Math.max(0, B.v) * pr * (1 + 3 * pr) * (1 + 0.4 * Rg.position) * kV;
-    F -= choc * (P.chocFrein || 0);   // l'étrave tape (effets, son, caméra) mais ne freine plus (Charles)
-    B.choc = choc / m;
+    // l'étrave TAPE : le bateau s'arrête un peu, puis repart (B.choc : effets, son, vibration, caméra). Bien barré, il passe mieux.
+    B.choc = Math.max(0, (B.choc || 0) - dt * 3.5 * Math.max(0.3, B.choc || 0));
+    if (coup > 0.03 && posee > 0.5 && B.v > 0.5) {
+      const f = coup * (1 - BV.douceur * Math.max(0, jeu)) * (1 + 0.3 * Math.max(0, -jeu));
+      B.choc = Math.max(B.choc, f); B.v *= 1 - Gc.arret * f * clamp(B.v / Math.max(0.5, vt), 0.4, 1); B.nCoups = (B.nCoups || 0) + 1;
+      if (f > 0.35) B.evts.push("tape");
+    }
     // pompage (règle 42 : autorisé seulement sous pavillon O) : un coup d'écoute relance surtout pour partir au surf
     if (inp.pompe && !B.chavire && B.t - (B.tPompe || -9) > P.pompageIntervalle) {
       B.tPompe = B.t; B.nPompes = (B.nPompes || 0) + 1;
@@ -676,5 +744,5 @@
   // pilote auto (bots, bouton Virer) d'un bateau lourd : il anticipe (contre-barre avant d'arriver au cap visé), sinon il dépasse.
   // k = gain de barre par degré d'écart ; renvoie le coefficient à appliquer à -omega
   const amortiLourd = (B, k) => { const L = (ILCA.physique.lourd || {})[B.serie]; return L ? k * R2D * ((L.lacetTau || 0.35) + (L.barreTau || 0)) * (L.anticipe || 0.8) : 0; };
-  ILCA.sim = { amortiLourd, guideReglage, qualiteReglage, polaire, voile, formeVoile, nouveauBateau, pas, composerMer, hauteurMer, echantillonMer, D2R, R2D, KN, clamp, lerp, wrap180 };
+  ILCA.sim = { coqueSeule, reglCoque, amortiLourd, guideReglage, qualiteReglage, polaire, voile, formeVoile, nouveauBateau, pas, composerMer, hauteurMer, echantillonMer, D2R, R2D, KN, clamp, lerp, wrap180 };
 })(typeof window !== "undefined" ? window : globalThis);

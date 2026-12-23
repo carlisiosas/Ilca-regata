@@ -69,12 +69,8 @@ ILCA.physique = {
   devent: { longueur: 20, perte: 0.42, largeur: 1.8, ouverture: 0.2, refus: 6 },   // m, part du vent perdue au cœur, m, m par m, degrés
 
   // --- Vagues ---
-  effetPenteVague: 0.35,     // (Charles 2026-12-20 : on s'arrête trop en montant les vagues au près, avant 0.5) part de la gravité ressentie dans la pente (monter freine, descendre accélère / surf) [H]
   fluxEau: 0.6,              // image seulement : les petites rides défilent 60 % plus vite que le bateau (sensation de vitesse ; 0 = réaliste)
-  vaguePerteMax: 0.4,        // nœuds : les vagues (montée, étrave qui tape) ne font jamais perdre plus que ça (Charles 20/12 19h45)
-  vagueVitesseMin: 0.86,     // dans les vagues, le bateau ne descend pas sous 86 % (avant 72 %) de sa vitesse cible à cause d'elles (Charles : « même si t'es pas pixel, tu avances »)
   decelMaxPortant: 0.45,     // m/s² : au portant le bateau ne ralentit jamais plus vite que ça (fin de surf, bas de vague : il glisse au lieu de s'arrêter)
-  chocVague: 0.08,           // (avant 0.12) perte quand l'étrave tape dans la vague (plus grand = ça tape plus) [H]
   ventCreteVague: 0.15,      // vent en plus par mètre au-dessus du niveau moyen (rafale en haut de vague) [H]
   roulisVague: 0.6,          // part de la pente latérale de la vague que la coque suit en gîte [H]
   byTheLeeMax: 38,           // degrés de fausse panne (vent apparent) avant l'empannage involontaire ; avant, on n'empanne que sur commande (Charles) [H]
@@ -83,13 +79,27 @@ ILCA.physique = {
   empannageVolontaire: 4,    // degrés de fausse panne suffisants pour faire passer la bôme quand on demande l'empannage [H]
   bomeRetour: 0.5,           // image : la bôme revient vers l'axe de tant de degrés par degré de fausse panne apparente (max 24°) [H]
 
+  // --- La coque dans les vagues (v1.91, Charles 23/12 : « il rebondit comme un ballon », il veut de l'inertie, l'étrave qui saute et qui tape) ---
+  // bras (m) : distance de l'étrave et de l'arrière au centre ; enfonce (m) : enfoncement au repos (petit = suit sec, grand = suit mou) ;
+  // inertie : répugnance à tanguer ; entraine : eau entraînée ; amortiBas / amortiHaut : freinage en s'enfonçant / en remontant (petit = rebondit) ;
+  // coupMin / coupPlein (m/s) : vitesse d'impact de l'étrave où ça commence à taper / où ça tape au maximum ; arret : vitesse perdue par un coup maximum ;
+  // colle : ce qui retient le bateau dans l'eau quand il saute (quille) ; sensible : effet des montées et descentes sur la vitesse
+  coque: {
+    defaut: { bras: 1.6, enfonce: 0.16, repart: 0.3, inertie: 1.4, entraine: 1.5, amortiBas: 9, amortiHaut: 6, coupMin: 0.45, coupPlein: 2.1, arret: 0.1, sensible: 1, colle: 0 },
+    serie: {
+      iQFoil: { bras: 1, enfonce: 0.1, arret: 0.08 }, "Formula Kite": { bras: 0.8, enfonce: 0.1, arret: 0.06 }, "470": { bras: 1.9, amortiBas: 10, amortiHaut: 8, colle: 0.25, arret: 0.08 }, "Nacra 17": { bras: 2.1, enfonce: 0.18, amortiBas: 11, amortiHaut: 9, colle: 0.4, arret: 0.07 },
+      J70: { bras: 2.7, enfonce: 0.2, amortiBas: 13, amortiHaut: 12, inertie: 1.2, colle: 0.9, arret: 0.045, sensible: 0.6 }, J80: { bras: 3.1, enfonce: 0.22, amortiBas: 13, amortiHaut: 12, inertie: 1.2, colle: 1, arret: 0.04, sensible: 0.5 },
+      AC40: { bras: 4.5, enfonce: 0.3, amortiBas: 14, amortiHaut: 13, inertie: 1.2, colle: 1.2, arret: 0.03, sensible: 0.4 }, F50: { bras: 5.5, enfonce: 0.3, amortiBas: 14, amortiHaut: 13, inertie: 1.2, colle: 1.2, arret: 0.03, sensible: 0.4 }, AC75: { bras: 8, enfonce: 0.4, amortiBas: 14, amortiHaut: 13, inertie: 1.2, colle: 1.2, arret: 0.025, sensible: 0.3 }
+    }
+  },
+  // --- Barrer dans les vagues (v1.91, Charles 23/12 : la barre à la main doit battre le VMG) : lofer en montant, abattre en descendant ---
+  // gain : vitesse en plus, bien barré dans de vraies vagues ; perte : à contretemps ; douceur : part des coups d'étrave évités ; pente : effet montée / descente ;
+  // ecart (degrés) : écart de route pour le plein effet, plus petit quand les vagues viennent plus vite que toutes les perPleine secondes ; retard, fenetre (degrés de vague) : retard idéal de la route sur la vague, tolérance de part et d'autre ; penteMin / pentePleine (rad) : taille des vagues ; rythmeMax (rad/s) : vagues plus rapides ignorées ; bien : note d'une vague réussie
+  barreVagues: { gain: 0.12, perte: 0.05, douceur: 0.75, pente: 0.5, ecart: 5, perPleine: 5, retard: 35, fenetre: 70, penteMin: 0.035, pentePleine: 0.13, rythmeMax: 4.2, bien: 0.22 },
+
   // --- Portant ---
   penaliteDelai: 6,          // s : une pénalité non lancée par le joueur part toute seule (360° obligatoire, Charles 20/12)
-  polaireStricte: true,      // Charles 20/12 20h24 : vitesse = polaire exacte quelle que soit la mer (pas de perte ni de gain dans les vagues, surf compris)
-  penteMontee: 0,            // part de la montée de vague qui freine (Charles 20/12 20h10 : les vagues ne ralentissent JAMAIS) [H]
-  chocFrein: 0,              // part du choc d'étrave qui freine (0 : effets seulement) [H]
-  penteDescente: 0.3,        // au portant hors surf, part de la descente de vague qui pousse (la montée ne freine presque plus : moyenne = polaire, Charles 20/12) [H]
-  surfPente: 0.5,            // même chose quand le bateau surfe : il part bien au surf mais la moyenne reste sur la polaire [H]
+  polaireStricte: true,      // vitesse = polaire, quels que soient la gîte et le roulis ; les vagues jouent en plus : coque et barreVagues (Charles 23/12)
   surfVentApparent: 14,      // degrés dont le vent apparent remonte au surf à fond : l'écoute auto borde en partant au surf, choque à la sortie [H]
   surfTrainee: 0,            // (0.3 avant le 20/12 soir : moyenne au-dessus de la polaire) part de la traînée en moins au surf quand on va plus vite que la cible (planing) [H]
   byTheLeeBonus: 0.04,       // gain de vitesse vers 10° by the lee par rapport au vent arrière pur [H]

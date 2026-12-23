@@ -75,8 +75,11 @@
         a.x += nx * push; a.z += nz * push; b.x -= nx * push; b.z -= nz * push;
         const choc = Math.min(1, Math.abs(((a.vx || 0) - (b.vx || 0)) * nx + ((a.vz || 0) - (b.vz || 0)) * nz) / 2);
         // contact « fun » : léger rebond (les étraves s'écartent) + ralentissement, pas de casse
-        const fr = 0.8 - 0.15 * choc; a.v *= fr; b.v *= fr;
-        const kick = 0.25 + 0.35 * choc, sa = Math.sign(Math.sin(a.cap) * nz + Math.cos(a.cap) * nx) || 1, sb = Math.sign(Math.sin(b.cap) * -nz + Math.cos(b.cap) * -nx) || 1;
+        // le gros du ralentissement une seule fois par choc : répété à chaque pas, deux bateaux collés restaient à l'arrêt (Charles 23/12)
+        const neuf = !(a.tContact != null && a.t - a.tContact < 0.8 && a.t >= a.tContact) || !(b.tContact != null && b.t - b.tContact < 0.8 && b.t >= b.tContact);
+        a.tContact = a.t; b.tContact = b.t;
+        const fr = neuf ? 0.8 - 0.15 * choc : 0.997; a.v *= fr; b.v *= fr;
+        const kick = neuf ? 0.25 + 0.35 * choc : 0.02, sa = Math.sign(Math.sin(a.cap) * nz + Math.cos(a.cap) * nx) || 1, sb = Math.sign(Math.sin(b.cap) * -nz + Math.cos(b.cap) * -nx) || 1;
         a.omega = (a.omega || 0) + kick * sa * 0.5; b.omega = (b.omega || 0) + kick * sb * 0.5;
         out.push({ a, b, choc });
       }

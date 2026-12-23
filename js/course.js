@@ -203,7 +203,8 @@
         ev.push({ k: "depart", son: 1 });
         const enTort = C.flotte.filter(Q => Q.statut === "course" && (Q.auDessus || Q.iFaute) && !Q.ufd && !Q.bfd);
         const nb = C.flotte.filter(Q => Q.statut === "course").length;
-        if (nb >= 4 && enTort.length >= 2 && enTort.length > nb * ILCA.physique.rappelGeneralPart) {
+        if (!(C.rappels >= 1) && nb >= 4 && enTort.length >= 2 && enTort.length > nb * ILCA.physique.rappelGeneralPart) {
+          // un seul rappel général par départ : au deuxième, le pavillon noir punit les fautifs un par un et la course part (Charles 23/12)
           // rappel général (Charles : plus d'un quart de la flotte au-dessus) : nouvelle procédure sous pavillon noir.
           // Sous pavillon noir, ceux qui étaient dans le triangle sont disqualifiés même si le départ est rappelé (règle 30.4).
           for (const Q of C.flotte) if (Q.statut === "course" && Q.bfd) { Q.statut = "BFD"; Q.evts.push({ k: "disq", txt: "BFD : dans le triangle pendant la dernière minute sous pavillon noir" }); }

@@ -13,7 +13,10 @@
   function centreLibre(R, c0, centre, o) {
     if (!R || !["AC75", "AC40", "F50"].includes(o.serie)) return centre;
     const V = ILCA.vent, marge = 120, libre = (x, z) => V.estEau(R, x, z) && V.distCote(R, x, z) > marge;
-    const tient = c => {
+    // la place pour se lancer : les grands foilers attendent loin sous la ligne, il leur faut de l'eau libre derrière et sur les côtés
+    const wd = o.ventDir * D2R, ux = Math.sin(wd), uz = -Math.cos(wd), elan = c => { for (const r of [150, 300, 450]) for (const l of [-0.6, 0, 0.6]) if (!libre(c.x - (ux - uz * l) * r, c.z - (uz + ux * l) * r)) return false; return true; };
+    const tient = (c, sansElan) => {
+      if (!sansElan && !elan(c)) return false;
       const P = Object.values(ILCA.course.creer(Object.assign({}, o, { centre: c })).mk);
       if (!P.every(p => libre(p.x, p.z))) return false;
       for (let i = 0; i < P.length; i++) for (let k = i + 1; k < P.length; k++)
@@ -24,6 +27,11 @@
     for (let r = 150; r <= 9000; r += 150) for (let a = 0; a < 360; a += 10) {
       const c = { x: c0.x + Math.sin(a * D2R) * r, z: c0.z - Math.cos(a * D2R) * r };
       if (libre(c.x, c.z) && tient(c)) return c;
+    }
+    if (tient(centre, true)) return centre;
+    for (let r = 150; r <= 9000; r += 150) for (let a = 0; a < 360; a += 10) {   // pas assez de place nulle part : au moins le parcours dans l'eau
+      const c = { x: c0.x + Math.sin(a * D2R) * r, z: c0.z - Math.cos(a * D2R) * r };
+      if (libre(c.x, c.z) && tient(c, true)) return c;
     }
     return centre;
   }

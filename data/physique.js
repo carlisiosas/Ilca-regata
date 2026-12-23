@@ -219,7 +219,7 @@ ILCA.cameraMer = { des: 1.7, plein: 4, suit: 0.97, regard: 0.85, baisse: 0.22 };
 // Formula Kite : mêmes règles de vol que l'iQFoil, avec ses valeurs (l'aile fait la puissance toute seule : « Pomper » = faire un « sine » avec l'aile)
 ILCA.foils = {
   "Formula Kite": {
-    mat: 1.2, hauteurVol: 0.75, aileAvant: 0.45, suiviVague: 0.06, margeAile: 0.04, sortieMax: 0.12,   // foil : mât (m), hauteur de vol de la planche (m), aile en avant du mât (m), suivi des vagues (s), l'aile décroche si elle sort de l'eau plus de sortieMax s
+    mat: 1.2, hauteurVol: 0.75, aileAvant: 0.45, suiviVague: 0.06, margeAile: 0.04,   // foil : mât (m), hauteur de vol de la planche (m), aile en avant du mât (m), suivi des vagues (s), profondeur mini de l'aile (m)
     decollageAuto: 7, ventMin: 5, envolParPompe: 0.35, envolBaisse: 0.15, envolAuto: 1.0, montee: 1.5, descente: 0.5,
     decroche: 8, chute: 6, empannageVolMin: 9, chuteEmpannage: 0.03, catapulteVent: 22, catapulteTaux: 0.004,
     twaMin: 36, twaMax: 170, twaDecMin: 42, twaDecMax: 165,
@@ -227,7 +227,7 @@ ILCA.foils = {
   },
   // Nacra 17 : vole au près et au portant dès ~9 nds ; « chute » = chavirage du cata (redressage à deux, plus long)
   "Nacra 17": {
-    mat: 1.35, hauteurVol: 0.9, aileAvant: 0.35, suiviVague: 0.08, margeAile: 0.04, sortieMax: 0.12,   // foils en J : longueur sous la coque (m), hauteur de vol (m)
+    mat: 1.35, hauteurVol: 0.9, aileAvant: 0.35, suiviVague: 0.08, margeAile: 0.04,   // foils en J : longueur sous la coque (m), hauteur de vol (m)
     decollageAuto: 9, ventMin: 7, envolParPompe: 0.25, envolBaisse: 0.15, envolAuto: 2.0, montee: 2.0, descente: 0.6,
     decroche: 10, chute: 14, empannageVolMin: 11, chuteEmpannage: 0.02, catapulteVent: 19, catapulteTaux: 0.003,
     twaMin: 38, twaMax: 165, twaDecMin: 45, twaDecMax: 160
@@ -236,13 +236,13 @@ ILCA.foils = {
 // AC75 et AC40 (Charles 21/12) : bras basculants à T-foils, ils virent et empannent en vol (virementVol) ; « chute » = gros
 // plongeon (étrave qui enfourne), le bateau repart après chute s. mat = profondeur du T-foil sous la coque (m).
 ILCA.foils.AC75 = {
-  mat: 3.6, hauteurVol: 1.6, aileAvant: 0, suiviVague: 0.14, margeAile: 0.1, sortieMax: 0.3, virementVol: true,
+  mat: 3.6, hauteurVol: 1.6, aileAvant: 0, suiviVague: 0.14, margeAile: 0.1, virementVol: true,
   decollageAuto: 6.5, ventMin: 5, envolParPompe: 0.2, envolBaisse: 0.1, envolAuto: 3, montee: 3, descente: 1.2,
   decroche: 16, chute: 12, empannageVolMin: 7, chuteEmpannage: 0.005, catapulteVent: 30, catapulteTaux: 0.002,
   twaMin: 34, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 2.0, camHaut: 1.4
 };
 ILCA.foils.AC40 = {
-  mat: 2.3, hauteurVol: 1.2, aileAvant: 0, suiviVague: 0.12, margeAile: 0.08, sortieMax: 0.25, virementVol: true,
+  mat: 2.3, hauteurVol: 1.2, aileAvant: 0, suiviVague: 0.12, margeAile: 0.08, virementVol: true,
   decollageAuto: 7.5, ventMin: 5.5, envolParPompe: 0.25, envolBaisse: 0.12, envolAuto: 2.5, montee: 2.5, descente: 1.0,
   decroche: 13, chute: 10, empannageVolMin: 8, chuteEmpannage: 0.01, catapulteVent: 28, catapulteTaux: 0.002,
   twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.5, camHaut: 0.8
@@ -262,7 +262,7 @@ ILCA.physique.lourd = {
 };
 // F50 (SailGP) : catamaran à T-foils et safrans en T, aile rigide ; vire et empanne en vol, un peu moins lourd que l'AC75
 ILCA.foils.F50 = {
-  mat: 2.6, hauteurVol: 1.5, aileAvant: 0, suiviVague: 0.12, margeAile: 0.08, sortieMax: 0.25, virementVol: true,
+  mat: 2.6, hauteurVol: 1.5, aileAvant: 0, suiviVague: 0.12, margeAile: 0.08, virementVol: true,
   decollageAuto: 7, ventMin: 5, envolParPompe: 0.25, envolBaisse: 0.12, envolAuto: 2.2, montee: 2.2, descente: 1.0,
   decroche: 14, chute: 11, empannageVolMin: 7, chuteEmpannage: 0.008, catapulteVent: 28, catapulteTaux: 0.002,
   twaMin: 35, twaMax: 165, twaDecMin: 45, twaDecMax: 160, camEch: 1.8, camHaut: 1.5
@@ -284,14 +284,15 @@ ILCA.iqfoil = {
   chuteEmpannage: 0.04,    // risque de chute à l'empannage dans la brise (≥ 16 nds), doublé sans le bouton
   catapulteVent: 20,       // nds : au-dessus, catapulte possible au portant en vol
   catapulteTaux: 0.006,    // par s, au portant en vol, × (vent - catapulteVent) / 5
-  // Charles 21/12 : en vol la planche suit parfaitement les vagues ; si l'aile sort de l'eau, elle décroche et on tombe.
+  // Charles 21/12 : en vol la planche suit parfaitement les vagues.
   // Mât rallongé (95 → 115 cm) pour garder de la marge sous la surface.
   mat: 1.15,               // m : longueur du mât de foil sous la planche
   hauteurVol: 0.72,        // m : hauteur de la planche au-dessus de l'eau en plein vol
   aileAvant: 0.5,          // m : l'aile avant est un peu devant le mât (elle sent la vague avant la planche)
   suiviVague: 0.06,        // s : temps de réponse de la hauteur de vol aux vagues (petit = suit parfaitement)
   margeAile: 0.04,         // m : l'aile doit rester au moins à cette profondeur
-  sortieMax: 0.12          // s : aile hors de l'eau plus longtemps que ça → décrochage et chute
+  sortieMax: 0.12,         // s : aile hors de l'eau plus longtemps que ça → décrochage et chute
+  sortieVague: { twaMax: 75, crete: 2.5, marge: 0.09, duree: 0.05 }   // Charles 23/12 : le foil ne sort de l'eau qu'au près (° du vent), sur une crête plus haute que ça (m), quand l'aile est à moins de marge (m) de la surface pendant duree (s) ; sans cette ligne, jamais
 };
 
 // Bateaux à moteur qui passent (Charles : rares, types selon le spot ; leur sillage secoue le bateau, sans le ralentir)

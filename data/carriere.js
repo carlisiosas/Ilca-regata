@@ -55,7 +55,7 @@
     salaireStaff: [25, 45, 75, 120, 180], signatureStaff: 2,
 
     // --- Recherche : quatre branches, à débloquer dans l'ordre avec les points gagnés à chaque Grand Prix
-    // b : bonus de force par bout de course ; leger / fort : selon le vent ; chute, derive : tenue du vol ; lecture : chance des choix du stratège
+    // b : bonus de force par bout de course ; leger / fort : selon le vent ; chute : tenue du vol ; derive : gain de vitesse quand tu barres en 3D ; lecture : chance des choix du stratège
     recherche: {
       foils: [{ id: "f1", nom: ["Bords d'attaque polis", "Polished leading edges"], pr: 6, b: { portant: 1 } }, { id: "f2", nom: ["Noyau en titane", "Titanium core"], pr: 10, b: { portant: 1.6 } }, { id: "f3", nom: ["Volets actifs", "Active flaps"], pr: 16, b: { portant: 1.4 }, derive: 0.88 }, { id: "f4", nom: ["Foils asymétriques", "Asymmetric foils"], pr: 24, b: { pres: 1.6, portant: 1.6 } }],
       aile: [{ id: "a1", nom: ["Fente réglable", "Adjustable slot"], pr: 6, b: { pres: 1 } }, { id: "a2", nom: ["Vrillage piloté", "Controlled twist"], pr: 10, b: { pres: 1.6 } }, { id: "a3", nom: ["Film tendu à chaud", "Heat-shrunk film"], pr: 16, b: { pres: 1.4, portant: 0.8 } }, { id: "a4", nom: ["Volet à trois éléments", "Three-element flap"], pr: 24, b: { pres: 1.8, portant: 1.2 } }],
@@ -160,8 +160,8 @@
       { ph: "portant", txt: ["Dernier bord. Le bateau de devant est à deux longueurs.", "Last leg. The boat ahead is two lengths away."], o: [{ t: ["On l'attaque au vent", "Attack to windward"], poste: "barreur", p: 0.48, g: 5, l: 3 }, { t: ["On feinte l'empannage", "Fake a gybe"], poste: "barreur", p: 0.56, g: 3.4, l: 2.2 }, { t: ["On défend notre place", "Defend our place"], poste: "vol", p: 0.84, g: 0.6, l: 0.8 }] }
     ],
 
-    // --- Course suivie en 3D à la radio (js/equipejeu.js) : vitesse des rivaux selon l'écart de force, vol selon l'équipage [H]
-    direct: { perfBase: 1.045, perfPente: 0.0035, perfMin: 0.98, perfMax: 1.13, vol: [1.3, 0.62], rythme: { calme: { vit: -0.014, vol: 0.62 }, normal: { vit: 0, vol: 1 }, attaque: { vit: 0.022, vol: 1.45 } } },
+    // --- Course en 3D : tu barres ton F50. Vitesse des rivaux selon l'écart de force entre écuries (1 = comme toi) [H]
+    direct: { perfBase: 0.99, perfPente: 0.0018, perfRecherche: 0.03, perfMin: 0.965, perfMax: 1.025, course: { parcours: "banane", longueur: 300, tours: 2, procedure: 1, manchesEau: 1 } },
     // --- Messages des patrons rivaux : après une course où tu les bats (perd) ou l'inverse (gagne)
     mots: {
       froid: { gagne: ["Résultat conforme à nos calculs. Les vôtres sont à revoir.", "Result as calculated. Yours need work."], perd: ["Nous analyserons les données. Cela ne se reproduira pas.", "We will study the data. It won't happen again."] },

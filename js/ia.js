@@ -43,6 +43,7 @@
 
   // Bascule au portant / au près : bord à tirer
   function piloter(I, b, ctx) {
+    I.eau = ctx.estEau; I.temps = ctx.t;   // finir() évite la terre avec ça
     const { C, P, vent, flotte, t, dt, estEau } = ctx;
     const inp = { ecoute: 0, assiste: true, empanner: !!I.virage, manoeuvre: !!I.virage };
     const ang = anglesVMG(b.serie, vent.force);
@@ -78,8 +79,11 @@
 
     // ---- tours de pénalité
     if (P.penalite > 0 && C.etat === "course" && (I.tours720 || I.r() < 0.02)) {
-      I.tours720 = true;
-      b.barre = clamp(b.barre + (0.95 - b.barre) * dt * 4, -1, 1);
+      I.tours720 = true; I.virage = null; inp.empanner = inp.manoeuvre = false;
+      // arrêté en plein tour : on laisse le bateau reprendre de la vitesse au travers ou au portant avant de continuer
+      const vR = S.polaire(b.serie, 100, vent.force) * S.KN;
+      if (b.v < Math.min(0.9, vR * 0.3) && Math.abs(twa) > 60) I.elan = true; else if (b.v > Math.min(2, vR * 0.6) || Math.abs(twa) < 50) I.elan = false;
+      b.barre = clamp(b.barre + ((I.elan ? 0 : 0.95) - b.barre) * dt * 4, -1, 1);
       inp.assiste = true;
       return inp;
     }
@@ -95,7 +99,7 @@
         const lx = Bm.x - A.x, lz = Bm.z - A.z, ll = Math.hypot(lx, lz) || 1, wd = vent.dir * D2R;
         const fav = (lx * Math.sin(wd) - lz * Math.cos(wd)) / ll;   // sinus de l'angle : + = bateau comité au vent
         const k = Math.min(1, Math.abs(fav) / 0.14) * I.niv;
-        I.posL = lerp(I.posLigne, fav > 0 ? 0.88 : 0.12, k);
+        I.posL = lerp(I.posLigne, fav > 0 ? 0.8 : 0.2, k * 0.65);   // sans se retrouver tous au même endroit
       }
       const pl = { x: lerp(A.x, Bm.x, I.posL), z: lerp(A.z, Bm.z, I.posL) };
       if (C.o.type === "slalom") {
@@ -121,10 +125,17 @@
       const vPres = S.polaire(b.serie, ang.pres, vent.force) * S.KN * 0.8;
       // point d'attente : sur la route tribord amures qui mène à pl, 30 s avant
       const hd = (vent.dir - ang.pres) * D2R, hx = Math.sin(hd), hz = -Math.cos(hd);
-      const L = vPres * 30, att = { x: pl.x - hx * L, z: pl.z - hz * L };
+      let L = vPres * 30;
+      while (estEau && L > 40 && !routeEau(estEau, pl.x, pl.z, hd + Math.PI, L + 60)) L *= 0.8;   // la côte est juste derrière : on attend plus près de la ligne
+      // courant du moment et dérive sous le vent, sinon on arrive bien trop tôt ou trop tard sur la ligne
+      if (I.tCour == null || Math.abs(t - I.tCour) > 1) { I.tCour = t; const cu = ctx.modele && ctx.modele.courant ? ctx.modele.courant(b.x, b.z) : { x: 0, z: 0 }; I.dex = cu.x - 0.12 * C.u.x; I.dez = cu.z - 0.12 * C.u.z; }
+      const foil = !!(ILCA.polaires[b.serie] && ILCA.polaires[b.serie].foil), cn = I.dex * C.u.x + I.dez * C.u.z;
+      const vFerme = Math.max(foil ? 1 : 0.35, vPres / 0.8 * 0.92 * Math.max(0.25, hx * C.u.x + hz * C.u.z) + cn);   // vitesse à laquelle on ferme sur la ligne, au près
+      const att = { x: pl.x - hx * L - (foil ? 0 : I.dex * 30), z: pl.z - hz * L - (foil ? 0 : I.dez * 30) };
       const dRun = Math.hypot(pl.x - b.x, pl.z - b.z);
       const prudence = C.pavillonDepart === "P" ? 0 : 2 + 2 * (1 - I.niv);
-      const tRun = dRun / Math.max(1, vPres) + 2 + I.retard - prudence;
+      const dLg = -ILCA.course.cote(C, b) - 2;
+      const tRun = foil ? dRun / Math.max(1, vPres) + 3 - I.retard - prudence : Math.min(45, Math.max(dLg / vFerme, dRun / (vPres / 0.8) * 0.7) + 5 - I.retard - prudence);
       if (!I.lance && (C.ap || C.t < -tRun || C.t < -75)) {
         const d = Math.hypot(att.x - b.x, att.z - b.z);
         if (d > 18) { const r = versPoint(I, b, att, vent, ang, t); cible = r.cible != null ? r.cible : null; capVise = r.capVise != null ? r.capVise : null; }
@@ -138,11 +149,17 @@
         cible = ang.pres + bruit * 0.3;
         if (!tribord && t - I.dernierVirement > 8) virer(I, b, t);
         const M = { x: (A.x + Bm.x) / 2, z: (A.z + Bm.z) / 2 }, lat = (b.x - M.x) * C.p.x + (b.z - M.z) * C.p.z;
-        if (Math.abs(lat) > C.o.ligne / 2 - 10) { const r = versPoint(I, b, pl, vent, ang, t); cible = r.cible != null ? r.cible : null; capVise = r.capVise != null ? r.capVise : null; }
+        const reste = clamp(-C.t, 0, 20), derive = foil ? 0 : (I.dex * C.p.x + I.dez * C.p.z) * reste;   // le courant nous porte le long de la ligne : on vise en amont
+        if (Math.abs(lat + derive) > C.o.ligne / 2 - 10 || Math.abs(lat) > C.o.ligne / 2 - 10) { const r = versPoint(I, b, foil ? pl : { x: pl.x - I.dex * reste, z: pl.z - I.dez * reste }, vent, ang, t); cible = r.cible != null ? r.cible : null; capVise = r.capVise != null ? r.capVise : null; }
         const dLigne = -ILCA.course.cote(C, b) - 2;
-        const avance = dLigne / Math.max(0.5, b.v) + C.t;      // < 0 : on arriverait avant le signal
-        if (avance < -1.5 && dLigne < 30 + 30 * (1 - I.niv)) { inp.assiste = false; b.ecoute = Math.max(0.15, b.ecoute - 0.7 * dt); }
-        if (dLigne < -1 && C.t < -3 && I.niv > 0.25) { cible = tribord ? 130 : -130; inp.assiste = true; }   // au-dessus : on replonge sous la ligne
+        const avance = dLigne / (foil ? Math.max(0.5, b.v) : vFerme) + C.t;      // < 0 : on arriverait avant le signal
+        const garde = foil ? -1 : (C.pavillonDepart === "P" ? 4 : 6) + 3 * (1 - I.niv);   // eau gardée sous la ligne tant que ce n'est pas l'heure
+        if (avance < (C.pavillonDepart === "P" ? (foil ? -0.6 : 0.5) : 1.2) && (!foil || dLigne < Math.max(30, b.v * 6) + 30 * (1 - I.niv))) { inp.assiste = false; b.ecoute = Math.max(0.05, b.ecoute - 0.7 * dt); if (!foil) cible = 58; }
+        // au-dessus ou collé trop tôt : on replonge sous la ligne, et on y reste jusqu'à avoir de quoi se relancer
+        if (dLigne < (C.t < -7 || foil ? garde : -0.5) && C.t < (foil ? -3 : -1.5)) I.plonge = true; else if (foil || dLigne > garde + clamp(vFerme * -C.t * 0.6, 0, 12) || C.t > -2 || (C.t > -7 && dLigne > 1)) I.plonge = false;
+        if (I.plonge) {   // cap vers le bas de la ligne (et non par rapport au vent, qui a pu tourner), en revenant vers sa place
+          const bas = Math.atan2(-C.u.x, C.u.z) * R2D, cote = (pl.x - b.x) * C.p.x + (pl.z - b.z) * C.p.z; cible = null; capVise = bas + (cote > 0 ? -1 : 1) * Math.min(55, 15 + Math.abs(cote)); inp.assiste = true;
+        }
       }
       if (C.ap) I.lance = false;
       const ev = eviter(I, b, flotte, vent, C);
@@ -159,7 +176,10 @@
     const auDessusSansDepart = leg.type === "depart" && !P.ocs && ILCA.course.cote(C, b) > 3;
     const LU = C.o.type === "slalom" ? C.nL : C.u, LP = C.o.type === "slalom" ? C.pl : C.p;
     if (leg.type === "depart" && ((P.ocs && !P.retourFait) || auDessusSansDepart)) {
-      tgt = { x: tgt.x - LU.x * 25, z: tgt.z - LU.z * 25 };
+      // on repasse par le plus court : juste sous la ligne, en face de là où on est, sans viser le milieu
+      const M = { x: (C.mk.C.x + C.mk.V.x) / 2, z: (C.mk.C.z + C.mk.V.z) / 2 }, dm = Math.max(5, C.o.ligne / 2 - 20);
+      const lr = clamp((b.x - M.x) * LP.x + (b.z - M.z) * LP.z, -dm, dm);
+      tgt = { x: M.x + LP.x * lr - LU.x * 14, z: M.z + LP.z * lr - LU.z * 14 };
       if (C.pavillonDepart === "I") tgt = { x: C.mk.V.x - C.u.x * 10 - C.p.x * 10, z: C.mk.V.z - C.u.z * 10 - C.p.z * 10 };
       const r = versPoint(I, b, tgt, vent, ang, t);
       return finir(I, b, inp, r.cible != null ? r.cible : null, r.capVise != null ? r.capVise : null, dt, ctx);
@@ -167,8 +187,8 @@
     // départ donné : on part au près vers la bouée 1 sans chercher le milieu de ligne
     if (leg.type === "depart") {
       const M = { x: (C.mk.C.x + C.mk.V.x) / 2, z: (C.mk.C.z + C.mk.V.z) / 2 };
-      const lat = (b.x - M.x) * LP.x + (b.z - M.z) * LP.z;
-      tgt = Math.abs(lat) > C.o.ligne / 2 - 8 ? { x: M.x - LU.x * 6 + LP.x * Math.sign(lat) * (C.o.ligne / 2 - 20), z: M.z - LU.z * 6 + LP.z * Math.sign(lat) * (C.o.ligne / 2 - 20) } : C.mk["1"];
+      const lat = (b.x - M.x) * LP.x + (b.z - M.z) * LP.z, dlat = ((I.dex || 0) * LP.x + (I.dez || 0) * LP.z) * clamp(-ILCA.course.cote(C, b) / 1.5, 0, 15);
+      tgt = Math.abs(lat + dlat) > C.o.ligne / 2 - 8 ? { x: M.x - LU.x * 6 + LP.x * Math.sign(lat + dlat) * (C.o.ligne / 2 - 20), z: M.z - LU.z * 6 + LP.z * Math.sign(lat + dlat) * (C.o.ligne / 2 - 20) } : C.mk["1"];
     }
     // contournement : viser un point décalé pour laisser la marque à bâbord
     if (leg.type === "bouee") {
@@ -301,9 +321,33 @@
     return res;
   }
 
+  // ---- la terre (Charles 23/12 : « tout le monde reste coincé après le départ » : les F50 s'échouaient derrière la ligne)
+  // de l'eau tout du long, de (x, z) dans la direction cap (rad) sur d mètres ?
+  function routeEau(eau, x, z, cap, d) { const sx = Math.sin(cap), sz = -Math.cos(cap), n = Math.max(2, Math.ceil(d / 25)); for (let i = 1; i <= n; i++) if (!eau(x + sx * d * i / n, z + sz * d * i / n)) return false; return true; }
+  // le cap (rad) le plus proche de celui voulu qui mène dans l'eau, sans remonter face au vent
+  function capLibre(b, eau, cap, d) {
+    const vent = b.cap * R2D + (b.TWA || 0);   // direction d'où vient le vent (degrés)
+    for (const passe of [1, 0.5]) for (let k = 1; k <= 12; k++) for (const s of [1, -1]) { const c = cap + s * k * 15 * D2R; if (Math.abs(wrap180(vent - c * R2D)) > 48 && routeEau(eau, b.x, b.z, c, d * passe)) return c; }
+    return null;
+  }
+  // échoué : le bateau est remis où il était, il pivote vers l'eau libre et on le repousse doucement
+  function echoue(b, x, z, eau, dt) {
+    b.x = x; b.z = z; b.v *= 0.5; b.omega = 0;
+    if (b.capEau == null || b.t - (b.tEchoue || -9) > 2) { const c = capLibre(b, eau, b.cap + Math.PI, 60); b.capEau = c != null ? c : b.cap + Math.PI; }
+    b.tEchoue = b.t; const e = wrap180((b.capEau - b.cap) * R2D) * D2R; b.cap += clamp(e, -1.2 * dt, 1.2 * dt); b.barre = 0;
+    const nx = b.x + Math.sin(b.capEau) * 2 * dt, nz = b.z - Math.cos(b.capEau) * 2 * dt; if (eau(nx, nz)) { b.x = nx; b.z = nz; }
+    if (Math.abs(e) < 0.3) b.v = Math.max(b.v, 1.5);
+  }
+
   // Barre vers le TWA visé (cible) ou le cap visé (capVise), virements en cours
   function finir(I, b, inp, cible, capVise, dt) {
     let err;
+    if (I.eau && !b.chavire) {   // terre devant sur la route voulue : on prend le cap libre le plus proche, et on le garde 3 s
+      const voulu = I.virage ? b.cap : capVise != null ? capVise * D2R : cible != null ? b.cap + wrap180(b.TWA - cible) * D2R : b.cap, d = clamp(b.v * 7, 40, 200);
+      if (I.terre && I.temps - I.terre.t > 3) I.terre = null;
+      if (I.temps - (I.tTerre || -9) > 0.3) { I.tTerre = I.temps; if (!routeEau(I.eau, b.x, b.z, voulu, d) || !routeEau(I.eau, b.x, b.z, b.cap, d * 0.6)) { const c = capLibre(b, I.eau, voulu, d); if (c != null) I.terre = { cap: c, t: I.temps }; } }
+      if (I.terre) { I.virage = null; cible = null; capVise = I.terre.cap * R2D; inp.assiste = true; inp.choquer = false; }
+    }
     if (I.virage) {
       err = wrap180(I.virage.cible - b.TWA);
       const k = I.erreur === "virement" ? 0.025 : 0.045 + 0.015 * I.niv;
@@ -324,5 +368,5 @@
     return inp;
   }
 
-  ILCA.ia = { creer, piloter, anglesVMG };
+  ILCA.ia = { creer, piloter, anglesVMG, echoue };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -211,7 +211,7 @@ function pasPartie(s) {
         inp.courant = vent.courant(sb.x, sb.z);
         const sx = sb.x, sz = sb.z;
         S.pas(sb, d2, inp, we, p.mer, { poids: b.poids });
-        if (!p.estEau(sb.x + Math.sin(sb.cap) * 2, sb.z - Math.cos(sb.cap) * 2)) { sb.x = sx; sb.z = sz; sb.v *= 0.5; sb.barre = sb.coteBome < 0 ? 0.8 : -0.8; }
+        if (!p.estEau(sb.x + Math.sin(sb.cap) * 2, sb.z - Math.cos(sb.cap) * 2)) ILCA.ia.echoue(sb, sx, sz, p.estEau, d2);
         if (sb.chavire && !sb.redresse && !b.horsJeu) { b.tChav = (b.tChav || 0) + d2; if (b.tChav > 4) { sb.redresse = 3.5; b.tChav = 0; } }
         sb.evts.length = 0;
         ILCA.course.majBateau(C, P, sb, d2);
@@ -366,7 +366,7 @@ function deposer(p, par, contre) {
 function traiterIncident(s, inc) {
   const p = s.partie, f = p.bateaux.get(inc.fautif), a = p.bateaux.get(inc.autre); if (!f || !a) return;
   if (f.bot) {
-    if (p.rnd() < f.I.tours) { f.P.penalite += 1; f.P.cumCap = 0; inc.tours = true; if (!a.bot) envoyer(s.membres.get(a.id), { t: "hail", txt: f.meta.numero + " : Désolé, je fais mon 360°" }); }
+    if (p.rnd() < f.I.tours) { f.P.penalite = Math.min(2, f.P.penalite + 1); f.P.cumCap = 0; inc.tours = true; if (!a.bot) envoyer(s.membres.get(a.id), { t: "hail", txt: f.meta.numero + " : Désolé, je fais mon 360°" }); }
     else if (a.bot && p.rnd() < a.I.proteste) deposer(p, a.id, f.id);
     if (!a.bot && !inc.tours) envoyer(s.membres.get(a.id), { t: "incident", role: "victime", autre: f.id, regle: inc.regle });
   } else {

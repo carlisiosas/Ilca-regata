@@ -214,7 +214,7 @@
     $("m_garage").hidden = true;
   }
   $("bAccGarage").onclick = ouvrir;
-  $("bGarFermer").onclick = async () => { const r = ILCA.garageRetour; ILCA.garageRetour = null; await fermer(); if (r) r(); };   // ouvert depuis l'équipe technique : on y revient
+  $("bGarFermer").onclick = async () => { await fermer(); };
   $("bGarOrigine").onclick = () => { ST.zod = null; ST.sauverZod(); sauver(cfg()); panneau(); modele(); };
   $("bGarEclate").onclick = () => { eclate = !eclate; $("bGarEclate").classList.toggle("on", eclate); };
   $("bGarEssai").onclick = () => {

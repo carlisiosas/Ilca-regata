@@ -105,11 +105,10 @@
   // chiffre noir ou blanc selon la couleur de la bouée
   const encre = c => { const n = parseInt(String(c).slice(1, 7), 16); return 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 125 ? K().chiffre : K().texte; };
   function dessiner(j, cv, grande) {
-    const g = cv.getContext("2d"), W = cv.width, H = cv.height, o = cv.width / (cv.clientWidth || 140), C0 = K(), B = j.jury && j.semi ? j.semi.Z : j.moi.s, C = j.C && !j.C.libre ? j.C : null, EJ = ILCA.equipeJeu, t = performance.now() / 1000;
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height, o = cv.width / (cv.clientWidth || 140), C0 = K(), B = j.jury && j.semi ? j.semi.Z : j.moi.s, C = j.C && !j.C.libre ? j.C : null, t = performance.now() / 1000;
     const zone = j.surv ? { c: j.surv.centre, r: ILCA.modesFun.survie.zone } : j.chat ? { c: j.chat.centre, r: ILCA.modesFun.chat.zone } : null;
-    let pts = [B]; const port = j.equipeT && EJ.cartePort(j);
-    if (C && !port) pts = pts.concat(Object.values(C.mk));
-    if (j.equipeT) pts = pts.concat(EJ.pointsCarte(j));
+    let pts = [B];
+    if (C) pts = pts.concat(Object.values(C.mk));
     if (zone) for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pts.push({ x: zone.c.x + a * zone.r, z: zone.c.z + b * zone.r });
     const v = vue(j, cv, pts, (grande ? 44 : 19) * o), P = v.P; if (!v.fond) v.fond = fond(j, v);
     g.drawImage(v.fond, 0, 0);
@@ -142,16 +141,15 @@
         const rr = vise ? rM * 1.12 : rM * (grande ? 0.95 : 0.88); g.fillStyle = couleurMarque(id, m); g.beginPath(); g.arc(q[0], q[1], rr, 0, 7); g.fill(); g.lineWidth = (vise ? 2 : 1.3) * o; g.strokeStyle = vise ? C0.ligne : C0.halo; g.stroke();
         g.font = "800 " + rr * 1.25 + "px " + FT; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = encre(couleurMarque(id, m)); g.fillText(numero(m), q[0], q[1] + rr * 0.06);
       }
-      if (grande && !port) {
+      if (grande) {
         const nom = (a, b, s) => { const p = P(a.x, a.z), q = P(b.x, b.z), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], d = nrm(p, q); let n = [-d[1], d[0]]; if (n[1] < 0) n = [-n[0], -n[1]]; texte(s, m[0] + n[0] * 14 * o, m[1] + n[1] * 14 * o, 10.5, C0.texte); };
         nom(mk.C, mk.V, L2("Départ", "Start")); if (mk.A && mk.A2) nom(mk.A, mk.A2, L2("Arrivée", "Finish"));
       }
     }
-    if (j.equipeT) EJ.carte(j, g, P, o);
     // flotte : petites coques à la couleur du gilet, dans le bon sens
     const noms = [];
     for (const e of j.flotte) {
-      if (e.joueur || !e.s) continue; const q = P(e.s.x, e.s.z); g.globalAlpha = e.P && e.P.statut !== "course" && !j.equipeT ? 0.45 : 1;
+      if (e.joueur || !e.s) continue; const q = P(e.s.x, e.s.z); g.globalAlpha = e.P && e.P.statut !== "course" ? 0.45 : 1;
       coque(g, q[0], q[1], v.ang(e.s.cap), (grande ? 6.5 : 4.6) * o); g.fillStyle = hex(e.gilet); g.fill(); g.lineWidth = 1 * o; g.strokeStyle = C0.ligne; g.stroke(); g.globalAlpha = 1;
       if (grande && !noms.some(n => Math.abs(n[0] - q[0]) < 46 * o && Math.abs(n[1] - q[1]) < 11 * o)) { noms.push(q); texte(e.numero || e.nom || "", q[0] + 9 * o, q[1], 8.5, C0.texte, "left", 500); }
     }

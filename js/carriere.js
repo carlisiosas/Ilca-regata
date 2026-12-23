@@ -242,10 +242,10 @@
   }
   const ordreDe = C => Object.keys(C.s).sort((a, b) => C.s[b] - C.s[a]);
 
-  // ---------------------------------------------------------------- manche suivie en 3D : vitesse de chacun et tenue du vol
+  // ---------------------------------------------------------------- manche en 3D : vent du moment, vitesse et niveau des rivaux
   function direct(K) {
-    const d = D().direct, v = ventManche(K), moi = force(K, v), P = aBord(K, "vol"), k = clamp(((P ? effective(P, "vol") : 45) * 0.65 + D().notePiece[K.bateau.elec - 1] * 0.35 - 50) / 45, 0, 1), b = aBord(K, "barreur");
-    return { v, derive: (d.vol[0] + (d.vol[1] - d.vol[0]) * k) * rechFois(K, "derive"), niveau: clamp(((b ? effective(b, "barreur") : 50) - 40) / 55, 0.25, 0.97), rivaux: K.rivaux.map(r => { const f = forceRival(K, r.id); return { id: r.id, perf: clamp(d.perfBase + (f - moi) * d.perfPente, d.perfMin, d.perfMax), niveau: clamp((f - 45) / 48, 0.3, 0.97) }; }) };
+    const d = D().direct, v = ventManche(K), moi = force(K, v);
+    return { v, rivaux: K.rivaux.map(r => { const f = forceRival(K, r.id); return { id: r.id, perf: clamp(d.perfBase + (f - moi) * d.perfPente + Math.log(rechFois(K, "derive")) * d.perfRecherche, d.perfMin, d.perfMax), niveau: clamp((f - 45) / 48, 0.3, 0.97) }; }) };
   }
 
   ILCA.carriere = { proches, trophee, mail, place, engager, renvoyer, etoilesStaff, noeud, ouvert, chercher, regler, prevision, ventManche, bonusReglage, placesEcole, promouvoir, debaucher, prixVedette, parler, preparerGP, creer, note, effective, salaire, prime, valeur, potentiel, famille, de, aBord, meteo, force, forcePhase, forceEquipage, forceBateau, forceRival, infoRival, nomDe, coulDe, choisirSponsor, signer, liberer, placer, meilleur, prixPiece, chantiersMax, ameliorer, prixBase, construire, travailler, equipageComplet, volontaire, partirGP, finale, finManche, totalGP, classementGP, classer, suite, repondre, nouveauSalaire, prolonger, nouvelleSaison, creerCourse, situation, chance, decider, avancer, ordreDe, direct, personne };

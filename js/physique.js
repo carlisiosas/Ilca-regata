@@ -253,7 +253,8 @@
     B.evts.push("chavirage"); if (pourquoi === "catapulte") B.evts.push("catapulte");
   }
   // Charles (21/12) : en vol, la planche / le cata suit parfaitement la surface (monte et descend avec chaque vague).
-  // L'aile du foil est au bout d'un mât : si elle sort de l'eau (vague plus rapide que la hauteur de vol), elle décroche → chute.
+  // Charles (23/12) : l'aile du foil ne sort jamais de l'eau, le vol baisse juste ce qu'il faut derrière la crête. Seule exception, réglée par
+  // sortieVague : l'iQFoil au près, quand il décolle d'une très grosse vague (là, l'aile sort, elle décroche et on tombe).
   // B.yVol = hauteur de l'eau suivie par le vol (réponse suiviVague s) ; profondeur de l'aile = eau à l'aile - (yVol + hauteurVol - mat).
   function suiviVagueFoil(B, mer, t, dt, fx, fz) {
     const Q = reglFoil(B);
@@ -262,9 +263,12 @@
     if (B.yVol == null || !B.volOn) { B.yVol = hC; B.tSortie = 0; B.profAile = Q.mat - (Q.hauteurVol || 0.7) * (B.vol || 0); return; }
     B.yVol += (hC - B.yVol) * Math.min(1, dt / (Q.suiviVague || 0.06));
     B.profAile = hA - (B.yVol + (Q.hauteurVol || 0.7) * (B.vol || 0) - (Q.mat || 1.15));
-    if (B.vol > 0.9 && B.profAile < (Q.margeAile || 0.04)) {
+    B.crete = Math.max(hC, (B.crete || 0) - dt * 0.7);   // hauteur de la dernière crête passée (m au-dessus du niveau moyen)
+    const V = Q.sortieVague, marge = Q.margeAile || 0.04, peutSortir = !!V && Math.abs(B.TWA || 0) < V.twaMax && B.crete > V.crete;
+    if (!peutSortir && B.profAile < marge) { B.yVol -= marge - B.profAile; B.profAile = marge; }
+    if (peutSortir && B.vol > 0.9 && B.profAile < (V.marge || marge)) {
       B.tSortie = (B.tSortie || 0) + dt;
-      if (B.tSortie > (Q.sortieMax || 0.12)) chutePlanche(B, "ventilation");
+      if (B.tSortie > (V.duree || Q.sortieMax || 0.12)) chutePlanche(B, "ventilation");
     } else B.tSortie = 0;
   }
   function majChutePlanche(B, dt) {

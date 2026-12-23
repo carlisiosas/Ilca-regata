@@ -50,9 +50,6 @@
     // garage du zod (v1.64) : voir data/semirigide.js ILCA.garageZod
     zod: lire("ilca-zod", null),
     sauverZod() { ecrire("ilca-zod", S.zod); },
-    // équipe technique : RIB choisi, étoiles et meilleurs temps par épreuve, indications déjà comprises
-    equipe: (e => { for (const k of ["etoiles", "temps", "aides"]) if (!e[k] || typeof e[k] !== "object") e[k] = {}; return e; })(Object.assign({ rib: "leger" }, lire("ilca-equipe", {}))),
-    sauverEquipe() { ecrire("ilca-equipe", S.equipe); },
     skinIds() { return Object.values(S.skins.equip || {}).filter(Boolean).join(","); },
 
     // Records et fantômes, par parcours (clé = lieu, parcours, tours, longueur, série)

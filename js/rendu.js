@@ -2661,8 +2661,8 @@
     const th = D.ac ? (ch ? side * Math.min(0.5, (s.tChute || 2) * 0.3) : -side * 0.05 * lisse) : D.cata ? (ch ? side * Math.min(1.4, (s.tChute || 2) * 0.9) : -side * 0.06 * lisse) : s.th * s.coteBome;
     B.root.position.set(s.x, B.bobY - 0.04 + (ch && D.cata ? Math.min(1.2, (s.tChute || 2)) * 0.6 : 0), s.z);
     if (s.phi != null && ch) { const e = 0.5 * 8.2, dq = side * e * (1 - Math.cos(s.phi)); B.root.position.set(s.x + sx * dq, B.bobY + e * Math.sin(s.phi) * 0.97, s.z + sz * dq); }   // couché : il pivote sur la coque qui flotte
-    B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005) - (ch && D.ac ? 0.12 : 0) + (s.hVol || 0) * 0.012, -s.cap, -(s.phi != null && ch ? side * s.phi : th) + 0.6 * B.rollW);   // AC : gros plongeon, étrave dans l'eau
-    B.pl.position.y = (foilB ? ((ILCA.foils && (ILCA.foils[B.double] || ILCA.foils["Nacra 17"]) || {}).hauteurVol || 0.95) : 0.95) * lisse + (s.hVol || 0) * lisse;
+    B.root.rotation.set(B.pitchS - Math.min(0.04, s.v * 0.005) - (ch && D.ac ? 0.12 : 0), -s.cap, -(s.phi != null && ch ? side * s.phi : th) + 0.6 * B.rollW);   // AC : gros plongeon, étrave dans l'eau
+    B.pl.position.y = (foilB ? ((ILCA.foils && (ILCA.foils[B.double] || ILCA.foils["Nacra 17"]) || {}).hauteurVol || 0.95) : 0.95) * lisse;
     if (B.foilsF50) for (const g of B.foilsF50) {   // F50 : foil au vent remonté en vol, foil sous le vent descendu
       const cible = g.userData.sx === -side && lisse > 0.3 && !ch ? 1.65 : 0;
       g.userData.y += (cible - g.userData.y) * Math.min(1, dt * 1.5); g.position.y = g.userData.y;
@@ -3880,19 +3880,6 @@
     clearTimeout(tFinP); tFinP = setTimeout(() => { if (rdP) { rdP.dispose(); if (rdP.forceContextLoss) rdP.forceContextLoss(); rdP = null; } }, 4000);   // on rend le contexte WebGL au téléphone
     return portraits[cle];
   };
-  // Image d'un RIB pour les écrans de choix (Équipe technique) : même moteur de portrait
-  R.portraitZod = function (zod, l, h) {
-    const cle = "zod" + JSON.stringify(zod) + l; if (portraits[cle]) return portraits[cle];
-    if (!rdP) { const cv = document.createElement("canvas"); rdP = new T.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, preserveDrawingBuffer: true }); rdP.outputEncoding = T.sRGBEncoding; }
-    rdP.setSize(l, h, false);
-    const sc = new T.Scene(); sc.add(new T.HemisphereLight(0xffffff, 0x6a7280, 0.95)); const l1 = new T.DirectionalLight(0xfff2e0, 1.15); l1.position.set(-3, 5, -3); sc.add(l1); const l2 = new T.DirectionalLight(0x9fc6ff, 0.5); l2.position.set(4, 2, 3); sc.add(l2);
-    const V = R.modeleZod(zod); V.root.rotation.set(0, 0.95, 0); sc.add(V.root); V.root.updateMatrixWorld(true);
-    const cam = new T.PerspectiveCamera(24, l / h, 0.1, 80), bo = new T.Box3().setFromObject(V.root), c = bo.getCenter(new T.Vector3()), t = bo.getSize(new T.Vector3()), d = Math.max(t.y * 0.62, Math.hypot(t.x, t.z) * 0.36 / (l / h)) / Math.tan(12 * Math.PI / 180) + 1.5;
-    cam.position.set(c.x, c.y + d * 0.24, c.z - d * 0.97); cam.lookAt(c); rdP.render(sc, cam);
-    portraits[cle] = rdP.domElement.toDataURL("image/png"); jeterGeo(V.root);
-    clearTimeout(tFinP); tFinP = setTimeout(() => { if (rdP) { rdP.dispose(); if (rdP.forceContextLoss) rdP.forceContextLoss(); rdP = null; } }, 4000);
-    return portraits[cle];
-  };
   R.appliquerSkin = appliquerSkin;
   // un bateau posé dans une autre scène (vitrine, essais d'image)
   R.modeleVitrine = (scene, o) => construireModele(scene, o);
@@ -4281,22 +4268,18 @@
     } else {
       const ob = opts.orbite || { yaw: 0, pitch: 0, zoom: 1 };
       // kite : caméra plus loin et regard plus haut pour voir l'aile ; planche : un peu plus loin (gréement haut, vol)
-      const ce = (opts.camEch || 1) * (B.kite ? 2.3 : B.planche ? 1.15 : (B.double && (ILCA.foils[B.double] || {}).camEch) || (B.D && B.D.ac ? 2 : 1)), yw = camYaw + ob.yaw + (opts.duo ? opts.duo.lacet : 0), ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
+      const ce = (opts.camEch || 1) * (B.kite ? 2.3 : B.planche ? 1.15 : (B.double && (ILCA.foils[B.double] || {}).camEch) || (B.D && B.D.ac ? 2 : 1)), yw = camYaw + ob.yaw, ox = Math.sin(yw), oz = -Math.cos(yw), dd = V.d * ob.zoom * ce;
       // grosse mer (data/physique.js cameraMer) : la caméra descend avec le bateau dans les creux, les crêtes passent au-dessus de l'horizon
-      const gros = !opts.duo && B.double && (ILCA.foils[B.double] || {}).camHaut ? ILCA.foils[B.double] : null;   // grands foilers : caméra au-dessus du pont (camHaut), on voit les foils et leur traînée
+      const gros = B.double && (ILCA.foils[B.double] || {}).camHaut ? ILCA.foils[B.double] : null;   // grands foilers : caméra au-dessus du pont (camHaut), on voit les foils et leur traînée
       const CM = ILCA.cameraMer || { suit: 0.5, regard: 0.3 }, gm = S.clamp(((R.hsMer || 0) - (CM.des || 1.6)) / ((CM.plein || 4) - (CM.des || 1.6)), 0, 1);
       tp = new T.Vector3(s.x - ox * dd, Math.max(0.8, (V.h * ce * (1 - (gros ? 0 : gm * (CM.baisse || 0))) + (gros ? gros.camHaut || 0 : 0) + ob.pitch * 8) * ob.zoom) + bobY * (0.5 + gm * (CM.suit - 0.5)), s.z - oz * dd);
-      tl = new T.Vector3(s.x + (opts.duo ? ox : cx) * V.look * 0.3 * ce, V.lh * ce + bobY * (0.3 + gm * (CM.regard - 0.3)) + (B.kite ? 3.5 : 0), s.z + (opts.duo ? oz : cz) * V.look * 0.3 * ce);
+      tl = new T.Vector3(s.x + cx * V.look * 0.3 * ce, V.lh * ce + bobY * (0.3 + gm * (CM.regard - 0.3)) + (B.kite ? 3.5 : 0), s.z + cz * V.look * 0.3 * ce);
       if (B.pl) { tp.y += B.pl.position.y * 0.7; tl.y += B.pl.position.y * 0.7; }   // la caméra monte avec le vol
       roll = -s.th * s.coteBome * 0.16;
       // sensation de vitesse : la caméra traîne un peu plus quand ça va vite, et tremble quand l'étrave tape
       const kn = s.v * (s.fV || 1) / 0.514;
       tp.addScaledVector(new T.Vector3(ox, 0, oz), -S.clamp((kn - 3) / 7, 0, 1) * 0.7);
       tp.y -= S.clamp((kn - 2.5) / 6, 0, 1) * 0.3;   // plus bas quand ça va vite : l'eau défile plus près
-      if (opts.duo && opts.duo.k > 0.002) {   // équipe technique : le RIB et le F50 ensemble dans l'image (remorque, redressement)
-        const q = opts.duo, L = Math.hypot(q.x - s.x, q.z - s.z), mx = s.x + (q.x - s.x) * 0.5, mz = s.z + (q.z - s.z) * 0.5, a = camYaw + ob.yaw + q.cote * q.angle, D = (20 + L * 0.95) * ob.zoom, k = q.k * q.k * (3 - 2 * q.k);
-        tp.lerp(new T.Vector3(mx - Math.sin(a) * D, (7 + L * 0.16 + ob.pitch * 10) * ob.zoom, mz + Math.cos(a) * D), k); tl.lerp(new T.Vector3(mx, 4, mz), k);
-      }
       R.secousse = Math.max((R.secousse || 0) * Math.exp(-dt * 6), Math.min(1, s.semi ? Math.max(0, (s.choc || 0) - 1.2) / 4 : (s.choc || 0) * 0.5));
       if (R.secousse > 0.02) { const a = R.secousse * 0.09; tp.x += (Math.random() - 0.5) * a; tp.y += (Math.random() - 0.5) * a; tp.z += (Math.random() - 0.5) * a; tl.y += (Math.random() - 0.5) * a * 0.6; }
     }

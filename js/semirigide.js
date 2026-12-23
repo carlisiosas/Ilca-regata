@@ -254,8 +254,7 @@
     if (!(dt > 0)) return;
     const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), h = dt / n, t0 = (env.t != null ? env.t : Z.t + dt) - dt;
     const inpR = Z.retourne ? { gaz: 0, gazB: 0, gazT: 0, volant: 0, trim: 0 } : inp;   // retourné : plus de commandes
-    const hor = (Z.P && Z.P.horizontal) || pasHorizontal;   // mode Équipe technique : autre plan horizontal (js/equipe.js)
-    for (let i = 0; i < n; i++) { hor(Z, inpR, h, env); if (!(Z.P && Z.P.sansFigures)) pasFigure(Z, inpR, h); pasVertical(Z, h, env, t0 + (i + 1) * h); if (Z.retourne) pasRetourne(Z, h); }
+    for (let i = 0; i < n; i++) { pasHorizontal(Z, inpR, h, env); if (!(Z.P && Z.P.sansFigures)) pasFigure(Z, inpR, h); pasVertical(Z, h, env, t0 + (i + 1) * h); if (Z.retourne) pasRetourne(Z, h); }
     Z.t = t0 + dt;
     if (!Z.retourne) regime(Z, dt);
     Z.choc *= Math.exp(-dt * 8);

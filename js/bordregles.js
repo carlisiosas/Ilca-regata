@@ -85,5 +85,11 @@
     const q = ILCA.bordVie.taches[k]; if (!q) return false; const V = b.vie || (b.vie = {}); if (q.cat === "imprevu" ? !imprevu(k, graineDe(b), t, V[k] || 0, neDe(b)) : t < (V[k] || 0) + q.h * Hh) return false;
     V[k] = t; b.en = Math.min(100, b.en + (q.energie || 0)); b.etat = Math.min(100, b.etat + (q.etat || 0)); return true;
   }
-  ILCA.bordRegles = { imprevu, graineDe, neDe, gainVie, soin, sol, marcher, creer, bonne, reglee, rangee, caseDe, rendement, actions, avancer, finir, suite, chemin, risDe, NOMS };
+  // --- boire, manger, dormir (data/bordobjets.js bordBesoins) : b.be = { soif, faim, sommeil }, réserves de 0 à 100
+  const BE = ILCA.bordBesoins, SOINS = ["soif", "faim", "sommeil"], besoins = b => b.be || (b.be = { soif: BE.debut, faim: BE.debut, sommeil: BE.debut });
+  // h heures passent ; quand personne ne s'en occupe, le marin finit par se servir tout seul, tard
+  function vivre(b, h) { const e = besoins(b); for (const k of SOINS) { const q = BE[k]; e[k] = clamp(e[k] + (k === "sommeil" && b.dort ? q.dort : -q.h) * h, 0, 100); if (e[k] <= q.auto) e[k] = q.remet; } }
+  function consommer(b, k) { const c = BE.conso[k]; if (!c) return false; const e = besoins(b); for (const s in c) e[s] = clamp(e[s] + c[s], 0, 100); return true; }
+  const forme = b => { let g2 = 1; if (b.be) for (const k of SOINS) if (b.be[k] < BE.bas) g2 *= BE.freine; return g2; };   // réserve trop basse : le bateau va un peu moins vite
+  ILCA.bordRegles = { besoins, vivre, consommer, forme, imprevu, graineDe, neDe, gainVie, soin, sol, marcher, creer, bonne, reglee, rangee, caseDe, rendement, actions, avancer, finir, suite, chemin, risDe, NOMS };
 })(typeof window !== "undefined" ? window : globalThis);

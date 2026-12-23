@@ -4,6 +4,13 @@
 (function (g) {
   const ILCA = g.ILCA = g.ILCA || {};
   ILCA.nouveautes = [
+    { v: "1.94", d: "2026-12-23", points: [
+      ["À bord du trimaran, tout se touche : plus de cent choses à prendre, poser, lancer, ouvrir, allumer. Les points blancs montrent ce qui est à portée", "On board the trimaran, everything can be touched: over a hundred things to take, put down, throw, open, switch on. White dots show what's in reach"],
+      ["Un vrai pilote automatique : un boîtier entre les barres, avec ses boutons, son mode cap ou vent, son alarme. En veille, personne ne barre", "A real autopilot: a box between the wheels, with its buttons, heading or wind mode, and alarm. On standby, nobody steers"],
+      ["Il faut boire, manger et dormir : remplis ta gourde, fais bouillir l'eau pour ton plat, règle ton réveil", "You need to drink, eat and sleep: fill your bottle, boil water for your meal, set your alarm"],
+      ["Tableau électrique, ordinateur, VHF, téléphone et musique ont de vrais boutons", "Switch panel, computer, VHF, phone and music have real buttons"],
+      ["À bord, l'image est plus fluide et on ne voit plus la mer à travers le bateau", "Smoother on board, and the sea no longer shows through the boat"]
+    ] },
     { v: "1.93", d: "2026-12-23", points: [
     ["Course au large : monte à bord du trimaran en vue première personne et marche partout, sur le pont, dans les filets, dans la cabine et dans la soute", "Offshore racing: go on board the trimaran in first person and walk everywhere, on deck, in the nets, in the cabin and in the hold"],
     ["Pour changer de voile, tu affales, tu plies, tu vas chercher le sac dans la soute, tu l'accroches à l'avant et tu moulines pour hisser. Bien fait, tu perds bien moins de temps qu'avec un ordre sur la carte", "To change sail you drop it, pack it, fetch the bag from the hold, hook it on at the bow and grind to hoist. Done well, you lose far less time than with an order on the map"],

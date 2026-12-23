@@ -376,7 +376,7 @@
         uDet: { value: R.texDet }, uMo: { value: R.texMousse || (R.texMousse = texMousse()) },
         uRid: { value: 1 }, uFA: { value: R.texFA }, uFAs: { value: R.texFAs }, uFB: { value: R.texFB },
         uFP: { value: new T.Vector4(37, 1, 0.5, 0) }, uFQ: { value: new T.Vector4(5.9, 0.5, 0, 0) }, uNG: { value: 0.9 },
-        uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uKc: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(1, 1.9, 0, 0)) }, uKh: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
+        uTr: { value: R.trail.tex }, uTrP: { value: new T.Vector4(0, 0, 180, 0) }, uKb: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uKc: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(1, 1.9, 0, 0)) }, uBoat: { value: new T.Matrix4() }, uBoatOn: { value: 0 }, uKh: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }, uDev: { value: (ILCA.physique.devent && ILCA.physique.devent.longueur) || 20 },
         uFC: { value: R.texFC }, uFCs: { value: R.texFCs }, uFR: { value: new T.Vector4(263, 0.2, 0.25, 0) }, uSSS: { value: 1 },
         uNuitT: R.UA.uNuitM, uNuit: R.UA.uNuit, uCielH: R.UA.uCielH, uCielZ: R.UA.uCielZ, uSol: R.UA.uSol, uSolBas: R.UA.uSolBas, uChaud: R.UA.uChaud, uEcume: R.UA.uEcume, uNuage: R.UA.uNuage, uGrain: R.UA.uGrain, uCouches: R.UA.uCouches, uVentC: R.UA.uVentC, uGradC: R.UA.uGradC, uGradF: R.UA.uGradF, uGradK: R.UA.uGradK,
         uCote: { value: null }, uCoteP: { value: new T.Vector4(0, 0, 1, 1) }, uCoteOn: { value: 0 },
@@ -428,7 +428,12 @@
         uniform float uT,uFoam,uMerFx,uChop,uLoin,uRid,uNG;uniform vec4 uW[${MAXO}];uniform vec4 uP[${MAXO}];uniform vec4 uS[${NS}];uniform vec4 uSP[${NS}];uniform vec4 uG[24];uniform sampler2D uFA,uFAs,uFB,uFCs;uniform vec4 uFP,uFQ,uFR;uniform float uSSS;uniform sampler2D uDet,uTr,uCote,uRefl;uniform vec4 uCoteP;uniform float uCoteOn,uRefOn,uRefH;uniform mat4 uRefM;uniform vec4 uTrP;uniform vec4 uKb[6];uniform vec4 uKc[6];uniform vec4 uKh[6];uniform float uDev;uniform vec3 uCam,uSun,uFog,uFogNF,uHole,uDeep,uScat,uCreux,uCorps,uCrete,uEcume;uniform vec4 uBeau,uBeau2;uniform float uAmpTot;uniform vec2 uWind,uFlux;
         varying vec3 vW;varying vec3 vN;varying float vJ;varying float vH;varying vec3 vB;uniform vec4 uBr,uBv;uniform sampler2D uMo;
         vec2 wv(vec2 p,vec2 d,float k,float a){float ph=k*dot(d,p)-sqrt(9.81*k)*uT;return d*k*a*cos(ph);}
+        uniform mat4 uBoat;uniform float uBoatOn;
         void main(){
+          // à bord du trimaran (js/bord.js) : aucune goutte de mer dans le volume de la coque centrale, quelle que soit la vague (mêmes formes que js/bordmodele.js)
+          if(uLoin<.5&&uBoatOn>.5){vec3 b=(uBoat*vec4(vW,1.)).xyz;float s=(b.z+16.)/32.;if(s>0.&&s<1.&&abs(b.x)<1.86){
+            float w=max(.36,1.85*pow(max(sin(min(1.,s*2.5)*1.5708),0.),.75))*(s>.8?1.-.5*(s-.8):1.)*.985,q=abs(b.x)/w;
+            if(q<1.){float sa=pow(q,1.5385),d=.75*sin(min(1.,s*1.3+.06)*2.6704),y=2.18-(2.18+d)*pow(sqrt(max(0.,1.-sa*sa)),.65);if(b.y>y)discard;}}}
           vec2 p=vW.xz;
           float dh=length(p-uHole.xy);
           if(uLoin>.5&&uHole.z>0.&&dh<uHole.z)discard;
@@ -3273,7 +3278,7 @@
     });
     const pts = new T.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 3; scene.add(pts);
     const P = []; for (let i = 0; i < N; i++) P.push({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, l0: 1, taille: 0.2, brume: 0 });
-    return { geo, pos, vie, tai, bru, foyers: [], P, i: 0, mat, chocPrec: 0, tImpact: -9 };
+    return { pts, geo, pos, vie, tai, bru, foyers: [], P, i: 0, mat, chocPrec: 0, tImpact: -9 };
   }
   // Flocons d'écume posés sur l'eau autour du bateau : ils restent sur place et défilent
   // quand on avance (repère de vitesse, comme en vrai).
@@ -4414,13 +4419,17 @@
     }
     c.lookAt(camLook);
     if (roll) c.rotateZ(roll);
+    { const on = opts.modele && opts.modele.inverse ? 1 : 0; for (const m of R.waterMats) { m.uniforms.uBoatOn.value = on; if (on) m.uniforms.uBoat.value.copy(opts.modele.inverse); } R.water.renderOrder = R.waterFar.renderOrder = on; R.sky.renderOrder = on * 2;   // à bord : le bateau d'abord, la mer ne se calcule que là où elle se voit
+    }
     if (opts.camera) {   // caméra tenue par un autre module : les yeux du marin qui marche à bord (js/bord.js)
       const K = opts.camera; c.position.copy(K.p); c.quaternion.copy(K.q); if (Math.abs(c.fov - K.fov) > 0.01 || c.near !== K.near) { c.fov = K.fov; c.near = K.near; c.updateProjectionMatrix(); } camInit = false;
     }
     for (const m of R.waterMats) m.uniforms.uCam.value.copy(c.position);
     if (R.Q && R.Q.reflets && !V.top && !opts.camera) rendreReflets(c, s, t); else R.UA.uRefOn.value = 0;
-    if (nImg % 2 === 0 || dt === 0) R.renderer.shadowMap.needsUpdate = true;
-    R.renderer.render(R.scene, c);
+    if (nImg % (opts.ombresSur || 2) === 0 || dt === 0) R.renderer.shadowMap.needsUpdate = true;
+    // au fond du bateau, sans fenêtre : inutile de dessiner la mer ; sous la casquette : pas d'embruns
+    let caches = null; if (opts.sansMer || opts.sansEmbruns) { caches = []; if (opts.sansMer) { if (!R.mers) { R.mers = []; R.scene.traverse(m => { if (m.isMesh && R.waterMats.includes(m.material)) R.mers.push(m); }); } caches.push(...R.mers); } if (opts.sansEmbruns && R.embruns) caches.push(R.embruns.pts); caches = caches.filter(m => m && m.visible); for (const m of caches) m.visible = false; }
+    R.renderer.render(R.scene, c); if (caches) for (const m of caches) m.visible = true;
     if (R.apresRendu) R.apresRendu();   // clip vidéo/GIF (js/clip.js) : copie l'image juste après le rendu
   };
 

@@ -22,7 +22,7 @@
       { n: "filet", r: [1.7, 10.6, -4.6, 9.2], y: 2.05, deux: 1, mou: 1 }, { n: "flotteur", r: [10.55, 11.45, -13, 13], y: 2.15, deux: 1 }
     ],
     // ce qui barre le passage : cercles [x, z, rayon], par niveau de pied (b = en bas)
-    murs: [{ c: [0, -2.2, 0.55] }, { c: [0, 9, 0.42] }, { c: [0.78, 11.3, 0.3] }, { c: [-0.78, 11.3, 0.3] }, { c: [0, -8.6, 0.42] }],
+    murs: [{ c: [0, -2.2, 0.55] }, { c: [0, 9, 0.42] }, { c: [0.78, 11.3, 0.3] }, { c: [-0.78, 11.3, 0.3] }, { c: [0, -8.6, 0.42] }, { c: [-0.26, 10.94, 0.15] }],
     // --- postes : où (x, y de la main, z) ; a = où on se tient pour y arriver par le guide
     postes: {
       colonne: { p: [0, 2.25, 9], a: [0, 9.7], nom: ["Colonne de winch", "Winch pedestal"] },

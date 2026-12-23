@@ -13,7 +13,7 @@ const path = require("path"), http = require("http"), fs = require("fs"), crypto
 const { WebSocketServer } = require("ws");
 
 const RACINE = path.join(__dirname, "..");
-const MODULES = ["data/nouveautes.js", "data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js", "data/carriere.js", "data/carriereplus.js", "data/bord.js", "data/bordvie.js", "data/large.js", "data/cotes.js"]
+const MODULES = ["data/nouveautes.js", "data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js", "data/carriere.js", "data/carriereplus.js", "data/bord.js", "data/bordvie.js", "data/bordobjets.js", "data/large.js", "data/cotes.js"]
   .concat(fs.readdirSync(path.join(RACINE, "data")).filter(f => f.startsWith("relief-")).map(f => "data/" + f))
   .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/semirigide.js", "js/carriere.js", "js/carriereplus.js", "js/bordregles.js", "js/large.js"]);
 for (const f of MODULES) require(path.join(RACINE, f));

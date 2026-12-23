@@ -38,7 +38,7 @@
       video: { cat: "nav", poste: "video", nom: ["Filmer un message", "Film a message"], tenir: 4, h: 8, energie: 2, fait: ["Vidéo envoyée, les messages arrivent : ça remonte le moral", "Video sent, messages pour in: great for morale"] },
       // le marin : il faut boire, manger, se laver, dormir
       eau: { cat: "moi", poste: "eau", nom: ["Faire de l'eau douce", "Make fresh water"], tape: 12, h: 3, energie: 2, fait: ["Gourdes pleines", "Bottles full"] },
-      cafe: { cat: "moi", poste: "cuisine", nom: ["Boire un café", "Drink a coffee"], tenir: 3, h: 3, energie: 3, fait: ["Un café, et ça repart", "Coffee, and off we go"] },
+      cafe: { cat: "moi", main: 1, poste: "cuisine", nom: ["Boire un café", "Drink a coffee"], tenir: 3, h: 3, energie: 3, fait: ["Un café, et ça repart", "Coffee, and off we go"] },
       terre: { cat: "moi", poste: "vhf", nom: ["Appeler la terre", "Call home"], tenir: 4, h: 10, energie: 3, fait: ["Un coup de fil à la famille, le moral est bon", "A call home, spirits are up"] },
       soin: { cat: "moi", poste: "pharmacie", nom: ["Soigner ses mains", "Treat your hands"], tenir: 3, h: 20, energie: 2, fait: ["Pansements faits", "Hands patched up"] },
       seau: { cat: "moi", poste: "seau", nom: ["Passer aux toilettes", "Use the bucket"], tenir: 3, h: 8, energie: 1, fait: ["Un seau, comme sur tous les bateaux de course", "A bucket, like on every race boat"] },

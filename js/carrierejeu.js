@@ -10,6 +10,7 @@
   try { K = JSON.parse(localStorage.getItem(CLE) || "null"); if (K && K.v !== 1) K = null; } catch (e) { K = null; }
   const sauver = () => { try { K ? localStorage.setItem(CLE, JSON.stringify(K)) : localStorage.removeItem(CLE); } catch (e) {} };
 
+  const BATEAU = '<svg viewBox="0 0 34 24"><path d="M2 17h30l-3 4H5z" fill="currentColor"/><path d="M15 1c7 4 10 9 10 14H15z" fill="currentColor"/><path d="M13 5v10H6z" fill="currentColor" opacity=".6"/></svg>';   // petit bateau des couloirs de course
   // ---------------------------------------------------------------- petits outils d'affichage (textes toujours posés avec textContent)
   const el = (p, tag, cl, t) => { const e = document.createElement(tag); if (cl) e.className = cl; if (t != null) e.textContent = t; if (p) p.appendChild(e); return e; };
   const btn = (p, cl, t, f) => { const b = el(p, "button", cl, t); b.onclick = f; return b; };
@@ -17,6 +18,7 @@
   const IC = {
     bureau: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', equipage: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-4 3.2-6 6.5-6s5.7 2 6.5 6"/><path d="M16 4.800a3.5 3.5 0 0 1 0 6.400M18 14.500c2 .8 3.2 2.7 3.5 5.5"/>', marche: '<path d="M4 8h13l-3.5-3.500M20 16H7l3.5 3.5"/>',
     bateau: '<path d="M12 3v12M12 3c4 3 6 7 6 12H6"/><path d="M3 19h18M7 19v2M17 19v2"/>', base: '<path d="M3 21V9l6 4V9l6 4V4h6v17z"/>', courrier: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 7l8 6 8-6"/>', saison: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+    ligne: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>',
     vent: '<path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3"/>', argent: '<circle cx="12" cy="12" r="8.5"/><path d="M15 8.800a4 4 0 1 0 0 6.400M7.5 11h5M7.5 13.300h5"/>', rech: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.400A2 2 0 0 0 19 18l-5-9V3"/>', fans: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>', cible: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>',
     fermer: '<path d="M7 7l10 10M17 7L7 17"/>', cadenas: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', ok: '<path d="M5 12.500l4.5 4.500L19 7.5"/>', non: '<path d="M7 7l10 10M17 7L7 17"/>', micro: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.500a6.5 6.5 0 0 0 13 0M12 18v3"/>', fleche: '<path d="M9 6l6 6-6 6"/>'
   };
@@ -51,7 +53,7 @@
   }
   // ---------------------------------------------------------------- cadre
   function ouvrir() { ILCA.ui.montrer("m_carriere"); onglet = "bureau"; sous = null; if (!K) { creation(); return; } monterDecor(); vue(); }
-  async function quitter() { arreterCourse(); sauver(); decor = null; $("charg").hidden = false; await new Promise(r => setTimeout(r, 30)); await ILCA.ui.quitter(); ILCA.equipeJeu.ouvrir(); }
+  async function quitter() { arreterCourse(); ILCA.ecuriesJeu.sortir(); sauver(); decor = null; $("charg").hidden = false; await new Promise(r => setTimeout(r, 30)); await ILCA.ui.quitter(); ILCA.equipeJeu.ouvrir(); }
   function page(titre, o) {   // vide le panneau ; renvoie le corps
     const c = $("caCorps"), haut = o && o.garder ? c.scrollTop : 0; c.innerHTML = ""; $("m_carriere").dataset.vue = (o && o.vue) || onglet; if (titre) { const h = el(c, "h1", "", titre); if (o && o.retour) { const b = btn(null, "caRet", "", o.retour); svg(b, '<path d="M15 6l-6 6 6 6"/>'); b.setAttribute("aria-label", L2("Retour", "Back")); h.prepend(b); } } requestAnimationFrame(() => { c.scrollTop = haut; }); return c;
   }
@@ -63,13 +65,13 @@
     }
     const x = btn(h, "rond", "", quitter); svg(x, IC.fermer); x.setAttribute("aria-label", L2("Quitter la carrière", "Leave career"));
     const r = $("caRail"); r.innerHTML = ""; r.hidden = !!libre; if (libre) return;
-    const N = { bureau: ["Bureau", "Office"], equipage: ["Équipage", "Crew"], marche: ["Marché", "Market"], bateau: ["Bateau", "Boat"], base: ["Base", "Base"], courrier: ["Courrier", "Mail"], saison: ["Saison", "Season"] };
+    const N = { bureau: ["Bureau", "Office"], equipage: ["Équipage", "Crew"], marche: ["Marché", "Market"], bateau: ["Bateau", "Boat"], base: ["Base", "Base"], courrier: ["Courrier", "Mail"], saison: ["Saison", "Season"], ligne: ["En ligne", "Online"] };
     for (const k in N) { const b = btn(r, k === onglet ? "on" : "", "", () => { onglet = k; sous = null; vue(true); }); svg(b, IC[k]); el(b, "span", "t", nom(N[k])); const neuf = k === "courrier" ? K.mails.filter(m => m.neuf).length : 0; if (neuf) el(b, "i", "pt", neuf); }
   }
   function vue(debut) {
-    if (!K) return creation(); if (!debut && $("m_carriere").hidden) return; const special = { sponsor: vSponsor, gp: vGP, bilan: vBilan, saison: vFinSaison }[K.phase];
+    if (!K) return creation(); if (ILCA.ecuriesJeu.actif()) return ILCA.ecuriesJeu.vue(); if (!debut && $("m_carriere").hidden) return; const special = { sponsor: vSponsor, gp: vGP, bilan: vBilan, saison: vFinSaison }[K.phase];
     cadre(!!special || !!K.evt); if (special) return special(); if (K.evt) return vEvenement();
-    ({ bureau: vBureau, equipage: vEquipage, marche: vMarche, bateau: vBateau, base: vBase, courrier: vCourrier, saison: vSaison })[onglet](!debut); trophees();
+    ({ bureau: vBureau, equipage: vEquipage, marche: vMarche, bateau: vBateau, base: vBase, courrier: vCourrier, saison: vSaison, ligne: () => ILCA.ecuriesJeu.vue() })[onglet](!debut); trophees();
   }
   function trophees() { if (!K.neufTrophee || !K.neufTrophee.length) return; const t = K.neufTrophee.splice(0).map(id => nom(D.trophees[id])); sauver(); Pt.bandeau(L2("Trophée : ", "Trophy: ") + t.join(", "), "info"); ILCA.son.ding(3); }
 
@@ -208,7 +210,7 @@
   function arreterCourse() { clearTimeout(tCourse); course = null; }
   function vCourse() {
     const C = course.C, c = page(null, { vue: "course" }), h = el(c, "div", "caCh"); el(h, "b", "", lieu(K.cal[K.gp].lieu) + " · " + C.v + " " + L2("nds", "kn")); const s = el(h, "span", "caSegm"); D.segments.forEach((p, i) => el(s, "i", i < C.i ? "ok" : i === C.i ? "on" : "", nom(D.phases[p].nom)));
-    const p = el(c, "div", "caPiste"); const L = ["moi"].concat(K.rivaux.map(r => r.id)); course.el = {}; for (const id of L) { const l = el(p, "div", id === "moi" ? "moi" : ""); logo(l, id, 22); const r = el(l, "span", "ru"), b = el(r, "span", "bt"); b.style.color = A.coulDe(K, id); b.innerHTML = '<svg viewBox="0 0 34 24"><path d="M2 17h30l-3 4H5z" fill="currentColor"/><path d="M15 1c7 4 10 9 10 14H15z" fill="currentColor"/><path d="M13 5v10H6z" fill="currentColor" opacity=".6"/></svg>'; el(l, "span", "rg", ""); course.el[id] = l; }
+    const p = el(c, "div", "caPiste"); const L = ["moi"].concat(K.rivaux.map(r => r.id)); course.el = {}; for (const id of L) { const l = el(p, "div", id === "moi" ? "moi" : ""); logo(l, id, 22); const r = el(l, "span", "ru"), b = el(r, "span", "bt"); b.style.color = A.coulDe(K, id); b.innerHTML = BATEAU; el(l, "span", "rg", ""); course.el[id] = l; }
     course.com = el(c, "div", "caCom"); poser(0); dire(course.log[0] || L2("Les six F50 se placent derrière la ligne.", "Six F50s line up behind the start."));
   }
   const dire = t => { if (!course) return; course.log.unshift(t); if (course.com && course.et !== "choix") { course.com.innerHTML = ""; el(course.com, "p", "gros", t); } };
@@ -219,7 +221,7 @@
   }
   function jouer() { const C = course.C, a = C.i ? A.ordreDe(C).indexOf("moi") : -1, ph = D.segments[C.i]; course.et = "avance"; A.avancer(K, C); [...document.querySelectorAll(".caSegm i")].forEach((e, i) => { e.className = i < C.i ? "ok" : i === C.i ? "on" : ""; }); poser(2100); const b = A.ordreDe(C).indexOf("moi"), d = a < 0 ? 0 : a - b, chef = A.ordreDe(C)[0]; tCourse = setTimeout(() => { dire(ph === "depart" ? L2("Départ donné : tu sors " + rangTxt(b + 1) + " de la ligne.", "They're off: you come out " + rangTxt(b + 1) + ".") : d > 0 ? L2("Tu gagnes " + d + (d > 1 ? " places" : " place") + " au " + nom(D.phases[ph].nom).toLowerCase() + ".", "You gain " + d + (d > 1 ? " places " : " place ") + nom(D.phases[ph].nom).toLowerCase() + ".") : d < 0 ? L2("Tu perds " + -d + (d < -1 ? " places" : " place") + ".", "You lose " + -d + (d < -1 ? " places." : " place.")) : chef === "moi" ? L2("Tu mènes la course.", "You lead the race.") : A.nomDe(K, chef) + L2(" mène. Tu tiens ta place.", " lead. You hold your place.")); tCourse = setTimeout(avance, 900); }, 1700); }
   function proposer(S) {
-    if (!course) return; course.et = "choix"; const c = course.com; c.innerHTML = ""; el(c, "p", "gros", nom(S.txt)); const g = el(c, "div", "caOpt"); S.o.forEach((o, k) => { const p = A.chance(K, o), b = btn(g, "", "", () => { const r = A.decider(K, course.C, k); course.et = "avance"; ILCA.son.ding(r.ok ? 2 : 0); if (!r.ok) ILCA.son.contact(r.chute ? 1 : 0.3); dire(r.chute ? L2("Le bateau plante et se couche ! L'équipage le relève, tu perds gros.", "Nosedive and capsize! The crew rights it, but it costs you.") : r.ok ? L2("Ça passe ! ", "It works! ") + nom(o.t) + "." : L2("Raté : le coup ne paie pas.", "It doesn't pay off.")); poser(700); tCourse = setTimeout(jouer, 1500); }); el(b, "b", "", nom(o.t)); el(b, "small", "", nom(COURT[o.poste]) + " · " + Math.round(p * 100) + " %"); const j = el(b, "i", "ch"), q = el(j, "b"); q.style.width = p * 100 + "%"; q.className = p > 0.7 ? "sur" : p > 0.45 ? "" : "ris"; if (o.chute) el(b, "small", "moins", L2("Risque de chavirage", "Capsize risk")); });
+    if (!course) return; course.et = "choix"; const c = course.com; c.innerHTML = ""; el(c, "p", "gros", nom(S.txt)); const g = el(c, "div", "caOpt"); S.o.forEach((o, k) => { const p = A.chance(K, o), b = btn(g, "", "", () => { const r = A.decider(K, course.C, k); course.et = "avance"; ILCA.son.ding(r.ok ? 2 : 0); if (!r.ok) ILCA.son.contact(r.chute ? 1 : 0.3); dire(r.chute ? L2("Le bateau plante et se couche ! L'équipage le relève, tu perds gros.", "Nosedive and capsize! The crew rights it, but it costs you.") : r.ok ? L2("Ça passe ! ", "It works! ") + nom(o.t) + "." : L2("Raté : le coup ne paie pas.", "It doesn't pay off.")); poser(700); tCourse = setTimeout(jouer, 1500); }); el(b, "b", "", nom(o.t)); el(b, "small", "", nom(COURT[o.poste]) + " · " + Math.round(p * 100) + " %" + (o.chute ? L2(" · chavirage possible", " · may capsize") : "")).classList.toggle("moins", !!o.chute); const j = el(b, "i", "ch"), q = el(j, "b"); q.style.width = p * 100 + "%"; q.className = p > 0.7 ? "sur" : p > 0.45 ? "" : "ris"; });
   }
 
   // ---------------------------------------------------------------- manche en 3D : le chapitre « coach à la radio » de l'équipe technique avec les vraies écuries
@@ -245,5 +247,5 @@
     const Q = F.contrats.map(id => A.de(K, id)).filter(P => P && P.c <= 0); if (Q.length) { el(c, "h2", "", L2("Contrats terminés : qui restera ?", "Contracts ending: who stays?")); const h = el(c, "div", "caGens"); for (const P of Q) cartePers(h, P, () => faire(A.prolonger(K, P.id), P.pre + " " + P.nom + L2(" prolonge", " extends")), L2("Prolonger ", "Extend ") + euro(A.nouveauSalaire(P)), ""); el(c, "p", "small", L2("Ceux que tu ne prolonges pas partent. Il faut six équipiers pour courir.", "Anyone not extended leaves. You need six sailors to race.")); }
     btn(el(c, "div", "row"), "go", L2("Saison ", "Season ") + (K.saison + 1), async () => { A.nouvelleSaison(K); onglet = "bureau"; sauver(); vue(true); await monterDecor(); }); trophees();
   }
-  ILCA.carriereJeu = { ouvrir, finDirect, resume: () => K ? { nom: K.nom, saison: K.saison, gp: K.gp + 1, rang: A.classer(K.pts).indexOf("moi") + 1 } : null, get K() { return K; }, set K(x) { K = x; sauver(); }, vue, onglet(k) { onglet = k; sous = null; vue(true); } };
+  ILCA.carriereJeu = { sauver, outils: { el, btn, svg, IC, L2, nom, euro, rangTxt, lieu, page, cadre, clamp, COURT, BATEAU }, ouvrir, finDirect, resume: () => K ? { nom: K.nom, saison: K.saison, gp: K.gp + 1, rang: A.classer(K.pts).indexOf("moi") + 1 } : null, get K() { return K; }, set K(x) { K = x; sauver(); }, vue, onglet(k) { onglet = k; sous = null; vue(true); } };
 })();

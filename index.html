@@ -483,6 +483,9 @@ body:not(.equipeT) #eqTop,body:not(.equipeT) #eqAide{display:none}
 .caCh{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.caSegm{display:flex;gap:5px}.caSegm i{font-style:normal;font-size:11.5px;padding:3px 9px;border-radius:10px;background:var(--fill);color:var(--ink2)}.caSegm .on{background:var(--acc);color:var(--acc-ink)}.caSegm .ok{background:var(--fill2);color:var(--ink)}
 .caPiste{margin-top:8px;border-radius:16px;padding:5px 9px;background:linear-gradient(180deg,#1d6f8d,#0f4660);color:#fff}.caPiste>div{display:flex;align-items:center;gap:8px;height:clamp(20px,6vh,30px)}.caPiste .moi{background:rgba(255,255,255,.12);border-radius:9px}.caPiste .ru{position:relative;flex:1;height:100%;margin-right:34px;border-bottom:1px dashed rgba(255,255,255,.18)}.caPiste .bt{position:absolute;left:0;bottom:0;width:31px;height:22px;filter:drop-shadow(0 0 1px #fff)}.caPiste svg{width:31px;height:22px}.caPiste .rg{width:16px;font-weight:700}.caPiste .caLogo{border-radius:6px}
 .caCom{min-height:104px;padding:9px 2px 0}.caOpt{display:flex;gap:8px;margin-top:8px}.caOpt button{flex:1;flex-direction:column;align-items:flex-start;gap:4px;background:var(--fill);border-radius:14px;padding:9px 11px;white-space:normal;text-align:left;line-height:1.2;min-height:62px}.ch{width:100%}.ch .sur{background:#2FA85A}.ch .ris{background:var(--bad)}.ch b{background:#E0A100}
+.caMin{display:block;height:4px;border-radius:2px;background:var(--fill2);overflow:hidden;margin:0 0 7px}h1 .caMin{flex:1;margin:0 0 0 10px}.caMin b{display:block;height:100%;background:var(--acc);animation:caMin linear forwards;transform-origin:left}@keyframes caMin{to{transform:scaleX(0)}}
+.caCode{display:flex;gap:8px;margin-top:9px}.caCode .caIn{flex:1;text-transform:uppercase}.caCode .caIn::placeholder{text-transform:none}.caPiste .nmB{position:absolute;left:36px;bottom:3px;font-size:11px;font-weight:600;color:#fff;white-space:nowrap;opacity:.85}#caCorps .caPiste .cv{min-height:22px;height:22px;padding:0 10px;font-size:11.5px;border-radius:11px;background:rgba(255,255,255,.2);color:#fff;position:relative}#caCorps .caPiste .cv::before{content:"";position:absolute;inset:-5px -4px}.caPiste .couv .bt{opacity:.55}
+.caOpt .pris{box-shadow:inset 0 0 0 2px var(--acc)!important}.caOpt .non{opacity:.45}
 #eqRyt{position:absolute;right:calc(100% + 12px);bottom:0;min-height:40px;border-radius:20px;touch-action:none}#eqRyt[data-r=attaque]{background:var(--acc);color:var(--acc-ink)}
 @media (max-height:360px){#caRail .t{display:none}}
 @media (max-width:640px){.caVal span:nth-child(3){display:none}.caArbre{grid-template-columns:repeat(2,1fr)}}
@@ -1087,6 +1090,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/equipejeu.js"></script>
 <script src="js/carriere.js"></script>
 <script src="js/carrierejeu.js"></script>
+<script src="js/ecuriesjeu.js"></script>
 <script src="js/garage.js"></script>
 <script src="js/notifs.js"></script>
 <script src="js/idees.js"></script>

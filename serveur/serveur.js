@@ -13,9 +13,9 @@ const path = require("path"), http = require("http"), fs = require("fs"), crypto
 const { WebSocketServer } = require("ws");
 
 const RACINE = path.join(__dirname, "..");
-const MODULES = ["data/nouveautes.js", "data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js"]
+const MODULES = ["data/nouveautes.js", "data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js", "data/carriere.js"]
   .concat(fs.readdirSync(path.join(RACINE, "data")).filter(f => f.startsWith("relief-")).map(f => "data/" + f))
-  .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/semirigide.js"]);
+  .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/semirigide.js", "js/carriere.js"]);
 for (const f of MODULES) require(path.join(RACINE, f));
 const ILCA = globalThis.ILCA, S = ILCA.sim;
 
@@ -516,6 +516,7 @@ function recevoir(m, msg) {
     case "testCourse": if (process.env.ILCA_TEST && p) { p.C.t = Math.max(p.C.t, 5); p.C.etat = "course"; if (msg.axe) { ILCA.physique.changementParcours.duree = 1; p.C.axeVent -= msg.axe; } for (const [id, i] of Object.entries(msg.i || {})) { const b = p.bateaux.get(id === "moi" ? m.id : id); if (b) b.P.i = i; }
       if (msg.pt != null) p.t = +msg.pt; for (const [id, xz] of Object.entries(msg.pos || {})) { const b = p.bateaux.get(id); if (b) { b.s.x = xz[0]; b.s.z = xz[1]; } } for (const id of msg.chav || []) { const b = p.bateaux.get(id); if (b) b.s.chavire = 1; } } break;
     case "quitter": sortir(m); envoyer(m, { t: "sorti" }); break;
+    case "ecurie": ECURIES.recevoir(m, msg); break;   // écuries F50 en ligne
     case "ping": envoyer(m, { t: "pong", c: msg.c, s: Date.now() }); break;
   }
 }
@@ -693,6 +694,8 @@ function routeClassement(req, res, url) {
 const SERIES_OK = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17", "J70", "J80", "AC40", "AC75", "F50"];
 // idées des joueurs, présence et compte admin (serveur/admin.js)
 const ADMIN = require("./admin.js")({ version: ILCA.version, dossier: DOSSIER_DONNEES, log, hashCode, codeOk, bloque, rate, nomPropre, series: SERIES_OK, salons, comptes: () => comptes, classement: () => CL });
+// écuries F50 des joueurs les unes contre les autres (serveur/ecuries.js)
+const ECURIES = require("./ecuries.js")({ envoyer, log, codeLibre: pris => { let c; do c = code4(); while (pris(c)); return c; } });
 const serveurHttp = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || "/").split("?")[0]);
   if (ADMIN.routes[p]) { ADMIN.routes[p](req, res, req.url || "/"); return; }
@@ -742,11 +745,12 @@ wss.on("connection", ws => {
       m.zod = zodPropre(msg.zod);   // garage du zod (v1.64) : moteurs, couleurs, accessoires, nom
       envoyer(m, { t: "bienvenue", id: m.id, jeton: m.jeton });
       if (m.salon) { diffuser(m.salon, infoSalon(m.salon)); if (m.salon.partie) envoyerDepart(m.salon, m); }
+      ECURIES.revient(m);
       return;
     }
     recevoir(m, msg);
   });
-  ws.on("close", () => { if (m && m.ws === ws) { m.ws = null; m.deco = Date.now(); if (m.salon) diffuser(m.salon, infoSalon(m.salon)); } });
+  ws.on("close", () => { if (m && m.ws === ws) { m.ws = null; m.deco = Date.now(); if (m.salon) diffuser(m.salon, infoSalon(m.salon)); ECURIES.parti(m); } });
   ws.on("error", () => {});
 });
 
@@ -764,7 +768,7 @@ setInterval(() => {
     for (const m of s.membres.values()) if (!m.ws && m.deco && now - m.deco > (s.phase === "course" ? DECO_DNF : 30) * 1000) sortir(m);
     if (!s.membres.size && s.tVide && now - s.tVide > 60000) { salons.delete(s.code); log("salon fermé", s.code); }
   }
-  for (const [j, m] of parJeton) if (!m.ws && !m.salon && m.deco && now - m.deco > 600000) parJeton.delete(j);
+  for (const [j, m] of parJeton) if (!m.ws && !m.salon && !m.ecurie && m.deco && now - m.deco > 600000) parJeton.delete(j);
 }, 25);
 
 serveurHttp.listen(PORT, () => log("Régate ILCA : serveur multijoueur sur le port", PORT));

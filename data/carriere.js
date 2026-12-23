@@ -97,7 +97,7 @@
     // --- Trophées de carrière
     trophees: {
       manche: ["Première manche gagnée", "First race win"], podium: ["Premier podium", "First podium"], gp: ["Premier Grand Prix gagné", "First Grand Prix win"], triple: ["Trois manches sur trois", "Three races out of three"], titre: ["Champion du monde", "World champion"], double: ["Deux titres de suite", "Back-to-back titles"],
-      star: ["Un équipier à 90", "A 90-rated sailor"], bateau: ["Une pièce au niveau 6", "A level 6 part"], recherche: ["Une branche de recherche terminée", "A completed research branch"], formation: ["Un jeune de l'académie à 80", "An academy graduate at 80"], foule: ["100 000 supporters", "100,000 fans"], riche: ["5 M€ en caisse", "€5M in the bank"]
+      star: ["Un équipier à 90", "A 90-rated sailor"], bateau: ["Une pièce au niveau 6", "A level 6 part"], recherche: ["Une branche de recherche terminée", "A completed research branch"], formation: ["Un jeune de l'académie à 80", "An academy graduate at 80"], foule: ["100 000 supporters", "100,000 fans"], riche: ["5 M€ en caisse", "€5M in the bank"], ligne: ["Un Grand Prix en ligne gagné", "An online Grand Prix win"]
     },
     difficultes: { facile: { nom: ["Tranquille", "Relaxed"], d: -4 }, normal: { nom: ["Compétition", "Competition"], d: 0 }, legende: { nom: ["Légende", "Legend"], d: 5 } },
 
@@ -170,6 +170,10 @@
       malin: { gagne: ["Votre meilleur équipier s'ennuie chez vous, non ?", "Your best sailor looks bored, no?"], perd: ["Bien joué. J'ai noté quelques noms dans votre équipage.", "Well played. I wrote down a few names from your crew."] },
       fou: { gagne: ["J'ai tout tenté et c'est passé ! Incroyable !", "I tried everything and it worked! Unreal!"], perd: ["La prochaine fois j'attaque encore plus fort.", "Next time I attack even harder."] }
     },
-    chanceEvenement: 0.8
+    chanceEvenement: 0.8,
+
+    // --- Écuries en ligne (serveur/ecuries.js, js/ecuriesjeu.js) : durées en secondes, couvrir = le coup tactique joué une fois par manche
+    ligne: { max: 6, attente: 25, reglage: 30, choix: 14, coup: 3.4, nav: 3, manche: 12, absent: 60, couvre: { perte: 3.2, cout: 0.9 }, bots: [0, 2, 0, -2, -4, -6],
+      lieux: ["marseille", "hyeres", "garda", "la-rochelle", "palma", "le-havre", "kiel"], gains: [140, 110, 85, 65, 50, 40], fans: [8, 5, 3, 2, 1, 0], pr: 1 }
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -4,6 +4,13 @@
 (function (g) {
   const ILCA = g.ILCA = g.ILCA || {};
   ILCA.nouveautes = [
+    { v: "1.95", d: "2026-12-23", points: [
+      ["À bord du trimaran, Biscotte, l'ours du bord, te montre tout en trois minutes. On peut la couper, et refaire le tour quand on veut", "On board the trimaran, Biscotte the bear shows you everything in three minutes. You can hush her, and redo the tour whenever you like"],
+      ["31 petits mots jaunes collés sur le bateau : touche-les, ils expliquent tout, à sa façon", "31 yellow notes stuck around the boat: tap them, they explain everything, her way"],
+      ["Bouton « ? » : touche ensuite n'importe quoi, un objet ou un bouton, et ça s'explique", "“?” button: then tap anything, an object or a button, and it explains itself"],
+      ["Plus simple : un appui bref suffit pour presque tout, et le bon côté s'allume quand il faut mouliner", "Easier: a quick tap is enough for almost everything, and the right side lights up when grinding"],
+      ["« À faire » et « Voiles » disent à quoi sert chaque ligne", "“To do” and “Sails” say what each line is for"]
+    ] },
     { v: "1.94", d: "2026-12-23", points: [
       ["À bord du trimaran, tout se touche : plus de cent choses à prendre, poser, lancer, ouvrir, allumer. Les points blancs montrent ce qui est à portée", "On board the trimaran, everything can be touched: over a hundred things to take, put down, throw, open, switch on. White dots show what's in reach"],
       ["Un vrai pilote automatique : un boîtier entre les barres, avec ses boutons, son mode cap ou vent, son alarme. En veille, personne ne barre", "A real autopilot: a box between the wheels, with its buttons, heading or wind mode, and alarm. On standby, nobody steers"],

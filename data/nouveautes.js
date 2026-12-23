@@ -4,6 +4,12 @@
 (function (g) {
   const ILCA = g.ILCA = g.ILCA || {};
   ILCA.nouveautes = [
+    { v: "1.93", d: "2026-12-23", points: [
+    ["Course au large : monte à bord du trimaran en vue première personne et marche partout, sur le pont, dans les filets, dans la cabine et dans la soute", "Offshore racing: go on board the trimaran in first person and walk everywhere, on deck, in the nets, in the cabin and in the hold"],
+    ["Pour changer de voile, tu affales, tu plies, tu vas chercher le sac dans la soute, tu l'accroches à l'avant et tu moulines pour hisser. Bien fait, tu perds bien moins de temps qu'avec un ordre sur la carte", "To change sail you drop it, pack it, fetch the bag from the hold, hook it on at the bow and grind to hoist. Done well, you lose far less time than with an order on the map"],
+    ["Une cinquantaine de gestes : barrer, régler les foils et la grand-voile, matosser, grimper au mât, recoudre le filet, pomper la cale, faire de l'eau, télécharger la météo, appeler un cargo, pêcher, dormir…", "Around fifty things to do: steer, set the foils and mainsail, stack gear, climb the mast, mend the net, pump the bilge, make water, get the weather, call a ship, fish, sleep…"],
+    ["Bouton « Visiter le trimaran » dans Course au large pour s'entraîner sans course", "“Tour the trimaran” button in Offshore racing to practise without a race"]
+  ] },
     { v: "1.92", d: "2026-12-23", points: [
     ["Un bouton de manœuvre apparaît quand tu changes d'allure : choquer, border, envoyer ou affaler le spi, relever la dérive, régler les foils (touche B sur ordinateur). Appuie vite, le bateau relance. Si tu ne fais rien, l'équipage finit par le faire, sans relance", "A crew button shows up when you change point of sail: ease, trim in, hoist or drop the spinnaker, raise the daggerboard, trim the foils (B key on a computer). Press quickly and the boat gets a boost. If you do nothing, the crew does it in the end, with no boost"],
     ["Les équipages bougent sur tous les bateaux : on les voit border, choquer, hisser le spi et traverser le bateau au virement", "Crews move on every boat: you see them trim, ease, hoist the spinnaker and cross the boat in tacks"],

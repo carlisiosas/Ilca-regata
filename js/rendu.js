@@ -635,7 +635,7 @@
           if(uLoin<.5&&dist<120.)for(int i=0;i<6;i++){vec4 kh=uKh[i];if(kh.w<.05)continue;vec4 kb=uKb[i];vec2 d0=p-kb.xy;if(dot(d0,d0)>kh.x*kh.x*2.5+kh.z*kh.z*2.)continue;
             float al=-dot(d0,vec2(sin(kb.z),-cos(kb.z)))/kh.x,la=abs(abs(dot(d0,vec2(cos(kb.z),sin(kb.z))))-kh.z),u=clamp((al+1.)*.5,0.,1.);
             float hw=kh.y*(u<.55?pow(max(sin(u/.55*1.5708),0.),.75):1.-.16*(u-.55)/.45);
-            if(kh.w>.9&&la<hw*.68&&al>-.35&&al<.93)discard;   // l'eau ne remplit jamais le cockpit
+            if(kh.w>.9&&la<hw*.68&&al>-.35&&al<.93||kh.w>1.9&&la<hw*.96&&al>-.8&&al<.95)discard;   // l'eau ne remplit jamais le cockpit
             float de=max(la-hw,(abs(al)-1.)*kh.x),vv=clamp((abs(kb.w)-.7)/3.,0.,1.);
             c*=1.-.42*min(kh.w,1.)*exp(-max(de,0.)*4.5)*(1.-.6*smoothstep(.8,1.05,al));
             vec2 q=vec2(al*kh.x-abs(kb.w)*uT*.55,la*2.);float b1=texture2D(uMo,q/2.3).r*.6+texture2D(uMo,q/.9+.37).g*.55;
@@ -1310,6 +1310,7 @@
     const g = new T.Group(); R.reliefG = g; R.scene.add(g); R.villesPts = null;
     R.setAmbiance(lieu.ambiance);
     for (const m of R.waterMats || []) m.uniforms.uCoteOn.value = 0;
+    if (lieu.large) return;   // au large : aucune terre à l'horizon (js/bord.js)
     if (lieu.relief && ILCA.vent) { const Rl = ILCA.vent.chargerRelief(lieu.relief); construireRelief(g, Rl); texCote(Rl); return; }
     const Pl = R.pal || ILCA.palette();
     [[3400, new T.Color(Pl.vegetation).lerp(new T.Color(Pl.horizon), 0.35), 1.0, 0], [4300, new T.Color(Pl.roche).lerp(new T.Color(Pl.horizon), 0.45), 1.5, 2]].forEach(([Rr, col, hm, off]) => {
@@ -3204,6 +3205,7 @@
   // empreinte de la coque sur l'eau (demi-longueur, demi-largeur, écart des coques, posée + coup d'étrave)
   function coquePosee(v, o) {
     if (!o || !o.V || o.s.semi) { v.set(0, 0, 0, 0); return; }
+    if (o.V.coqueEau) { o.V.coqueEau(v, o.s); return; }   // trimaran de la course au large (js/bordmodele.js)
     const V = o.V, D = V.D, s = o.s, vol = (D && (D.cata || D.ac)) || V.planche ? S.clamp(s.vol || 0, 0, 1) : 0, H = s.coque || V.coqueR, air = H && H.vol > 0.04 ? 0.6 : 1;
     const L = D ? D.L : V.kite ? 1.45 : V.planche ? 2.2 : 4.1, l = D ? D.larg * (D.cata || D.ac ? 1 : 0.86) : V.kite ? 0.22 : V.planche ? 0.44 : 0.58;
     v.set(L * 0.485, l, D && D.cata ? D.ecart : 0, s.chavire ? 0 : S.clamp(1 - vol * 2.5, 0, 1) * air * (1 + 0.8 * Math.min(1, s.choc || 0)));
@@ -4255,7 +4257,7 @@
       else if (!R.Czero) { const a = R.ocean.C.amp; R.ocean.C.amp = 0; R.ocean.C.calculer(t, 0, dt); R.ocean.C.amp = a; R.texFC.needsUpdate = true; R.texFCs.needsUpdate = true; R.Czero = true; }   // qualité basse : longues vagues à plat
     }
     // s = état suivi par la caméra ; opts.joueur = état du bateau du joueur (par défaut s)
-    const sj = opts.joueur || s, B = opts.visuelCible || R.bateau;
+    const sj = opts.joueur || s, B = opts.visuelCible || opts.modele || R.bateau, BJ = opts.modele || R.bateau;   // modele : bateau construit ailleurs (js/bordmodele.js)
     R.bateau.root.visible = !opts.cacherJoueur;
     if (!opts.cacherJoueur) majBateau(R.bateau, sj, t, dt, false);
     majFaune(t, dt, sj);
@@ -4270,9 +4272,9 @@
     R.semisVus = [];
     for (const q of (opts.semis || [])) { if (!q.V || !q.Z) continue; R.majSemi(q.V, q.Z, t, dt); R.semisVus.push(q.Z); }
     R.semiSuivi = sj.semi ? sj : null;
-    majSillage(R.sillage, sj, t, dt, genreDe(sj, R.bateau));
-    majTrail(sj, opts.autres || [], t, dt, sj.semi ? null : R.bateau);
-    majEmbruns(R.embruns, sj, t, dt, genreDe(sj, R.bateau)); majFlocons(R.flocons, sj, t);
+    majSillage(R.sillage, sj, t, dt, genreDe(sj, BJ));
+    majTrail(sj, opts.autres || [], t, dt, sj.semi ? null : BJ);
+    majEmbruns(R.embruns, sj, t, dt, genreDe(sj, BJ)); majFlocons(R.flocons, sj, t);
     const bobY = B.bobY;
     R.wakeMat.uniforms.uT.value = t;
     // La grille fine se recale exactement d'une maille (200 m / 320) : ses sommets retombent sur
@@ -4299,7 +4301,7 @@
     R.water.visible = !haut;
     R.waterMats[1].uniforms.uHole.value.z = haut ? -1 : 99;
     const near = haut ? 20 : Vv.bord && !s.semi ? 0.3 : 0.1;   // à bord : ses propres bras ne bouchent pas la vue
-    if (R.cam.near !== near) { R.cam.near = near; R.cam.updateProjectionMatrix(); }
+    if (!opts.camera && R.cam.near !== near) { R.cam.near = near; R.cam.updateProjectionMatrix(); }
     R.sky.position.set(s.x, 0, s.z);
     R.skyMat.uniforms.uT.value = t;
     // nuages ancrés au monde (on peut passer dessous) qui avancent avec le vent, ~1,6 × le vent de surface
@@ -4312,6 +4314,7 @@
       for (let i = 0; i < 3; i++) { const g = G[i]; R.UA.uGrain.value[i].set(g ? g.x0 * kN : 0, g ? g.z0 * kN : 0, g ? g.r * kN * 1.3 : 1, g ? g.I : 0); } }
     R.sun.position.set(s.x + R.sunDir.x * 30, R.sunDir.y * 30, s.z + R.sunDir.z * 30);
     R.sun.target.position.set(s.x, 0, s.z);
+    if (opts.ombre) { R.sun.position.copy(opts.ombre).addScaledVector(R.sunDir, 30); R.sun.target.position.copy(opts.ombre); }   // ombres nettes autour du marin, pas du centre du bateau
     if (opts.risees) {
       const P = opts.risees.puffs, F = opts.risees.fondu, G = opts.risees.grains || [], N = opts.risees.nuage || { x: 0, z: 0 };
       // les grains d'abord (pression sous le nuage, molle derrière, comme dans js/vent.js M.a), puis les risées
@@ -4411,12 +4414,18 @@
     }
     c.lookAt(camLook);
     if (roll) c.rotateZ(roll);
+    if (opts.camera) {   // caméra tenue par un autre module : les yeux du marin qui marche à bord (js/bord.js)
+      const K = opts.camera; c.position.copy(K.p); c.quaternion.copy(K.q); if (Math.abs(c.fov - K.fov) > 0.01 || c.near !== K.near) { c.fov = K.fov; c.near = K.near; c.updateProjectionMatrix(); } camInit = false;
+    }
     for (const m of R.waterMats) m.uniforms.uCam.value.copy(c.position);
-    if (R.Q && R.Q.reflets && !V.top) rendreReflets(c, s, t); else R.UA.uRefOn.value = 0;
+    if (R.Q && R.Q.reflets && !V.top && !opts.camera) rendreReflets(c, s, t); else R.UA.uRefOn.value = 0;
     if (nImg % 2 === 0 || dt === 0) R.renderer.shadowMap.needsUpdate = true;
     R.renderer.render(R.scene, c);
     if (R.apresRendu) R.apresRendu();   // clip vidéo/GIF (js/clip.js) : copie l'image juste après le rendu
   };
+
+  R.outils = { coqueLoft, foilLoft, fuseau, lien, unitCyl, profil };   // formes partagées avec js/bordmodele.js
+  R.gicler = gicler;
 
   // décale l'image horizontalement (fraction de la largeur) : sur l'accueil, le bateau à droite du titre
   let decal = 0, decalW = 0;

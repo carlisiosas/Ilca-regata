@@ -339,6 +339,7 @@
   let barreTouch = null, barreKey = 0, ecouteBtn = 0, ecouteT0 = 0, pompeDemande = false, surfDemande = false;
   addEventListener("keydown", e => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+    if (ILCA.bord && ILCA.bord.actif) return;   // à bord : touches de js/bord.js
     if (document.body.classList.contains("menu")) { if (e.code === "Escape") ILCA.ui.echap(); return; }
     keys[e.code] = true;
     const k = e.code;
@@ -2150,6 +2151,7 @@
   function frame(now) {
     const dtR = Math.min(0.05, (now - last) / 1000); last = now;
     const j = J;
+    if (ILCA.bord && ILCA.bord.actif) { try { ILCA.bord.image(dtR); } catch (e) { console.error(e); } requestAnimationFrame(frame); return; }   // à bord du trimaran (js/bord.js) : c'est lui qui dessine
     if (!j || (ILCA.ecranPlein && ILCA.ecranPlein())) { requestAnimationFrame(frame); return; }   // écran plein (carte de la course au large) : la scène 3D cachée ne coûte rien
     if (ILCA.replay.actif()) { ILCA.replay.image(dtR); requestAnimationFrame(frame); return; }
     const B = j.moi.s, dt = dtR;
@@ -2263,7 +2265,7 @@
   R.resize(); addEventListener("resize", R.resize);
   R.setQualite(ST.options.qualite || "auto");
   ILCA.partie = {
-    construire, get J() { return J; }, orbite,
+    construire, get J() { return J; }, orbite, oublierLieu() { lieuRendu = null; },
     pause(v) { if (J) J.pause = v && !J.multi; },
     abandonner() { if (J && J.moi.P && J.moi.P.statut === "course") { J.moi.P.statut = "DNF"; if (J.flotte.length > 1) J.accel = ILCA.physique.accelSpectateur || 3; else finDeCourse(); } },
     toast, bandeau, majSon, fmtT1, fmtT, fmtH, hex

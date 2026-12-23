@@ -61,6 +61,8 @@ ILCA.traces = {
                     vol: [{ av: 0.7, lat: 2.6, sv: 1, l: 0.6, f: 1 }, { av: -9.8, lat: 0, l: 0.4, f: 0.75 }] },
   F50:            { coque: [{ av: -7.4, lat: 4.1, deux: 1, l: 0.6, f: 0.8 }], avant: 7.3, ecart: 4.1,
                     vol: [{ av: 1.6, lat: 4.1, sv: 1, l: 0.4, f: 1 }, { av: -7.15, lat: 4.1, deux: 1, l: 0.24, f: 0.6 }] },
+  trimaran:       { coque: [{ av: -15.5, lat: 0, l: 1.5, f: 0.9 }, { av: -13.5, lat: 11, sv: 1, l: 0.9, f: 0.9 }], etrave: { av: 9, lat: 1.4 }, avant: 14.5,
+                    vol: [{ av: 1.2, lat: 9.6, sv: 1, l: 0.7, f: 1 }, { av: -15, lat: 0, l: 0.35, f: 0.8 }, { av: -13.4, lat: 11, sv: 1, l: 0.35, f: 0.7 }] },
   semi:           { coque: [{ av: -3.2, lat: 0, l: 1.2, f: 1.1 }], etrave: { av: 0.4, lat: 1.15 }, avant: 1.9 }
 };
 ILCA.qualiteUnique = "unique";

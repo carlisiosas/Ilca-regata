@@ -842,5 +842,5 @@
     $("bJuryRien").onclick = () => { ILCA.reseau.envoyer({ t: "verdict", n: m.n, sanction: false }); prochainJury(); };
   }
 
-  ILCA.ui = { montrer, accueil, quitter, pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger, lancer, urlCompte, appelCompte, creerCompte };
+  ILCA.ui = { montrer, accueil, vitrine, quitter, pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger, lancer, urlCompte, appelCompte, creerCompte };
 })();

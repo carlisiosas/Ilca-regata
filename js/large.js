@@ -46,7 +46,7 @@
   const meilleureVoile = (f, twa) => { let k = "genois", m = -1; for (const v in D.voiles) { const x = rendement(v, f, twa); if (x > m + 1e-6) { m = x; k = v; } } return k; };
   const noter = (b, t, k, x) => { if (!b.j) return; b.j.push({ t, k, x }); if (b.j.length > 40) b.j.shift(); };
   const duree = (b, mn) => mn * 60000 * (b.en < D.manoeuvre.fatigue ? 2 : 1);
-  function creerBateau(C, t) { const L = D.parcours[C]; return { lat: L.depart[0], lon: L.depart[1], cap: 300, twa: 0, v: 0, nav: { k: "route", l: L.guides.map(p => p.slice()) }, voile: "genois", auto: true, en: 100, etat: 100, man: 0, prog: [], m: 0, s: 0, att: 0, tr: [[L.depart[0], L.depart[1]]], arr: 0, j: [], d: 0, tj: t }; }
+  function creerBateau(C, t) { const L = D.parcours[C]; return { ne: t, lat: L.depart[0], lon: L.depart[1], cap: 300, twa: 0, v: 0, nav: { k: "route", l: L.guides.map(p => p.slice()) }, voile: "genois", auto: true, en: 100, etat: 100, man: 0, prog: [], m: 0, s: 0, att: 0, tr: [[L.depart[0], L.depart[1]]], arr: 0, j: [], d: 0, tj: t }; }
   // cap voulu par le pilote ; vmg = true quand il doit louvoyer pour y arriver
   function capVoulu(b, w) {
     const n = b.nav; if (n.k === "twa") return { cap: n360(w.dir - n.v) }; if (n.k === "cap") return { cap: n.v }; const p = n.l[0]; if (!p) return { cap: b.cap };
@@ -54,12 +54,27 @@
     const c1 = n360(w.dir - lim), c2 = n360(w.dir + lim), g1 = Math.cos(n180(c1 - az) * RD), g2 = Math.cos(n180(c2 - az) * RD), s = b.s || (g1 >= g2 ? 1 : -1), un = s > 0 ? g1 : g2, deux = s > 0 ? g2 : g1, change = deux - un > 0.22; return { cap: (s > 0) !== change ? c1 : c2, autre: (s > 0) !== change ? c2 : c1, vmg: true };
   }
   function changerVoile(b, v, t) { if (!D.voiles[v] || b.voile === v) return false; b.voile = v; b.man = Math.max(b.man, t) + duree(b, D.manoeuvre.voile); b.en = Math.max(0, b.en - D.manoeuvre.energie.voile); b.att = 0; return true; }
+  // ce que le skipper fait à bord, de ses mains (js/bord.js ; réglages data/bord.js course) ; renvoie null, ou pourquoi c'est refusé [fr, en]
+  function aBord(b, o, t) {
+    const Q = ILCA.bordData.course;
+    if (o.k === "debut") { b.mq = t; b.dort = 0; return null; }
+    if (o.k === "voile") {   // voile changée à la main : presque pas de temps perdu, moins de fatigue
+      if (!D.voiles[o.v] || !b.mq || t - b.mq < Q.voile.min * 1000) return ["Manœuvre trop courte.", "That was too quick."]; b.mq = 0; if (b.voile === o.v) return null;
+      b.voile = o.v; b.auto = false; b.att = 0; b.man = Math.max(b.man, t) + duree(b, Q.voile.duree); b.en = Math.max(0, b.en - Q.voile.energie); noter(b, t, "main", o.v); return null;
+    }
+    if (o.k === "vie") { ILCA.bordRegles.soin(b, String(o.v || ""), t); return null; }   // les autres gestes : data/bordvie.js
+    if (o.k === "regler") { b.rg = t + Q.regle.h * H; return null; }
+    if (o.k === "dormir") { b.dort = 1; noter(b, t, "dodo"); return null; } if (o.k === "reveil") { b.dort = 0; return null; }
+    if (o.k === "manger") { if (t < (b.mg || 0)) return ["Tu n'as pas encore faim.", "You're not hungry yet."]; b.mg = t + Q.repas.h * H; b.en = Math.min(100, b.en + Q.repas.energie); return null; }
+    if (o.k === "ronde") { if (t < (b.rd || 0)) return ["Tout a été vérifié il y a peu.", "Everything was checked recently."]; b.rd = t + Q.ronde.h * H; b.etat = Math.min(100, b.etat + Q.ronde.etat); noter(b, t, "ronde"); return null; }
+    return ["Action inconnue.", "Unknown action."];
+  }
   // un pas de cinq minutes ; C = parcours ; renvoie true quand le bateau est arrivé
   function pas(W, C, b, t, k) {
     if (b.arr) return true; const dt = D.pas, L = D.parcours[C]; while (b.prog.length && b.prog[0].t <= t) { const o = b.prog.shift(); if (o.nav) b.nav = JSON.parse(JSON.stringify(o.nav)); if (o.voile) { b.auto = false; changerVoile(b, o.voile, t); } noter(b, t, "prog"); }
     const w = vent(W, b.lat, b.lon, t); if (b.nav.k === "route") { while (b.nav.l.length && dist(b.lat, b.lon, b.nav.l[0][0], b.nav.l[0][1]) < Math.max(0.8, b.v * dt / 3600 * 0.55)) b.nav.l.shift(); if (!b.nav.l.length) { b.nav = { k: "cap", v: Math.round(b.cap) }; noter(b, t, "route"); } }
     const q = capVoulu(b, w); let cap = q.cap, twa = n180(w.dir - cap), v = 0, p = null;
-    const calcul = () => { twa = n180(w.dir - cap); v = polaire(w.f, twa) * rendement(b.voile, w.f, twa) * (1 - (100 - b.etat) * D.etat.effet) * (k || 1); if (t < b.man) v *= D.manoeuvre.freine; const nm = v * dt / 3600, s = avance(b.lat, b.lon, cap, nm + D.securite); p = avance(b.lat, b.lon, cap, nm); return !terre(b.lat, b.lon, s[0], s[1]) && p[0] > D.limites.y0 && p[0] < D.limites.y1 && p[1] > D.limites.x0 && p[1] < D.limites.x1; };
+    const calcul = () => { twa = n180(w.dir - cap); v = polaire(w.f, twa) * rendement(b.voile, w.f, twa) * (1 - (100 - b.etat) * D.etat.effet) * (k || 1) * (b.rg > t ? ILCA.bordData.course.regle.gain : 1) * (b.vie ? ILCA.bordRegles.gainVie(b, t) : 1) * (b.dort ? ILCA.bordData.course.dort.vitesse : 1); if (t < b.man) v *= D.manoeuvre.freine; const nm = v * dt / 3600, s = avance(b.lat, b.lon, cap, nm + D.securite); p = avance(b.lat, b.lon, cap, nm); return !terre(b.lat, b.lon, s[0], s[1]) && p[0] > D.limites.y0 && p[0] < D.limites.y1 && p[1] > D.limites.x0 && p[1] < D.limites.x1; };
     let libre = calcul(); if (!libre && q.autre != null) { const c = cap; cap = q.autre; libre = calcul(); if (!libre) cap = c; }
     if (libre) b.bord = 0; else if (b.nav.k === "route") {   // sur une route, le pilote longe la côte toujours du même côté jusqu'à ce que la voie soit libre
       const c0 = cap; let m = null; for (const sens of b.bord ? [b.bord] : [1, -1]) for (let e = 10; e <= 180; e += 10) { cap = n360(c0 + e * sens); if (Math.abs(n180(w.dir - cap)) < 35 || !calcul()) continue; if (!m || e < m.e) m = { e, c: cap, sens }; break; }
@@ -68,7 +83,7 @@
     const s = Math.abs(twa) < 0.5 || Math.abs(twa) > 179.5 ? b.s : Math.sign(twa); if (b.s && s !== b.s && libre) { b.man = Math.max(b.man, t) + duree(b, D.manoeuvre.virer); b.en = Math.max(0, b.en - D.manoeuvre.energie.virer); calcul(); } b.s = s;
     b.cap = Math.round(cap * 10) / 10; b.twa = Math.round(twa); b.f = Math.round(w.f * 10) / 10; b.dir = Math.round(w.dir);
     if (b.auto) { const m = meilleureVoile(w.f, twa); if (m !== b.voile && rendement(m, w.f, twa) - rendement(b.voile, w.f, twa) > D.voileAuto.gain) { if (++b.att >= D.voileAuto.attente) changerVoile(b, m, t); } else b.att = 0; }
-    const h = dt / 3600, E = D.energie; b.en = clamp(b.en + h * (w.f > E.tempete[0] ? E.tempete[1] : w.f > E.brise[0] ? E.brise[1] : E.repos), 0, 100); b.etat = clamp(b.etat + h * (w.f > D.voiles[b.voile].tws[1] + D.etat.trop ? -D.etat.perte : D.etat.soin), 0, 100);
+    const h = dt / 3600, E = D.energie; if (b.dort && b.en >= 100) { b.dort = 0; noter(b, t, "reveil"); } b.en = clamp(b.en + h * (b.dort ? ILCA.bordData.course.dort.energie : w.f > E.tempete[0] ? E.tempete[1] : w.f > E.brise[0] ? E.brise[1] : E.repos), 0, 100); b.etat = clamp(b.etat + h * (w.f > D.voiles[b.voile].tws[1] + D.etat.trop ? -D.etat.perte : D.etat.soin), 0, 100);
     if (w.f > 38 && !b.coup) { b.coup = 1; noter(b, t, "vent", Math.round(w.f)); } else if (w.f < 30) b.coup = 0;
     const M = L.marques[b.m], A = L.arrivee.l, fini = b.m >= L.marques.length && b.d > 20 && v > 0 ? coupe(b.lon, b.lat, p[1], p[0], A[0][1], A[0][0], A[1][1], A[1][0]) : -1;
     if (fini >= 0) { b.arr = Math.round(t + fini * dt * 1000); b.d += v * h * fini; b.lat += (p[0] - b.lat) * fini; b.lon += (p[1] - b.lon) * fini; b.v = 0; b.bloque = 0; b.tr.push([+b.lat.toFixed(3), +b.lon.toFixed(3)]); noter(b, b.arr, "arrivee"); return true; }
@@ -105,5 +120,5 @@
   }
   // classement : arrivés d'abord (heure), puis distance restante ; les abandons à la fin
   const classer = L => [...L].sort((a, b) => (a.ab ? 1 : 0) - (b.ab ? 1 : 0) || (a.arr && b.arr ? a.arr - b.arr : a.arr ? -1 : b.arr ? 1 : a.r - b.r));
-  ILCA.large = { n180, n360, dist, azimut, avance, terre, cotes, vent, meteoSimulee, polaire, angles, rendement, meilleureVoile, creerBateau, changerVoile, pas, reste, projeter, router, meilleureRoute, classer, coupe, H };
+  ILCA.large = { n180, n360, dist, azimut, avance, terre, cotes, vent, meteoSimulee, polaire, angles, rendement, meilleureVoile, creerBateau, changerVoile, aBord, pas, reste, projeter, router, meilleureRoute, classer, coupe, H };
 })(typeof window !== "undefined" ? window : globalThis);

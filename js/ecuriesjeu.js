@@ -7,7 +7,7 @@
   let E = null, enCours = false, attente = null, piste = null, vuFin = null, texte = "";
   const moi = () => E.eq.find(x => x.id === E.moi), eq = id => E.eq.find(x => x.id === id), course = () => E && ["choix", "coup", "nav"].includes(E.phase);
   const ERR = { code: ["Aucun salon avec ce code", "No room with this code"], course: ["Ce Grand Prix est déjà parti", "This Grand Prix has already started"], plein: ["Ce salon est complet", "This room is full"], serveur: ["Le salon a été fermé", "The room was closed"] };
-  function fiche() { const K = C.K; return { nom: K.nom, coul: K.coul, coul2: K.coul2, motif: K.motif, numero: K.numero, nation: K.nation, gens: D.places.map(pl => { const P = A.aBord(K, pl); return P && !P.abs ? { poste: P.poste, t: P.t, p: P.p, m: P.m, forme: P.forme, moral: P.moral } : { t: 40, p: 40, m: 40 }; }), bateau: K.bateau, rech: Object.keys(K.rech) }; }
+  function fiche() { const K = C.K; return { nom: K.nom, coul: K.coul, coul2: K.coul2, motif: K.motif, numero: K.numero, nation: K.nation, gens: D.places.map(pl => { const P = A.aBord(K, pl); return P && !P.abs ? { poste: P.poste, t: P.t, p: P.p, m: P.m, forme: P.forme, moral: P.moral, tr: A.traitDe(P), ge: P.ge, cap: K.cap === P.id, av: (P.av && P.av[A.famille(pl)]) || 0 } : { t: 40, p: 40, m: 40 }; }), bateau: K.bateau, rech: Object.keys(K.rech), cont: K.cont }; }
   const envoyer = o => N.envoyer(Object.assign({ t: "ecurie" }, o));
   async function aller(o) {
     if (enCours) return; enCours = true; Pt.toast(L2("Connexion au serveur", "Connecting")); try { await N.connecter(ILCA.stock.profil); envoyer(Object.assign({ f: fiche() }, o)); } catch (e) { Pt.toast(L2("Le serveur ne répond pas", "The server is not answering")); } enCours = false;

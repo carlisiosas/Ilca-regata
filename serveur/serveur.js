@@ -13,9 +13,9 @@ const path = require("path"), http = require("http"), fs = require("fs"), crypto
 const { WebSocketServer } = require("ws");
 
 const RACINE = path.join(__dirname, "..");
-const MODULES = ["data/nouveautes.js", "data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js", "data/carriere.js"]
+const MODULES = ["data/nouveautes.js", "data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js", "data/carriere.js", "data/carriereplus.js"]
   .concat(fs.readdirSync(path.join(RACINE, "data")).filter(f => f.startsWith("relief-")).map(f => "data/" + f))
-  .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/semirigide.js", "js/carriere.js"]);
+  .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/semirigide.js", "js/carriere.js", "js/carriereplus.js"]);
 for (const f of MODULES) require(path.join(RACINE, f));
 const ILCA = globalThis.ILCA, S = ILCA.sim;
 
@@ -575,6 +575,7 @@ function profilPropre(p) {
   if (["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470", "Nacra 17", "J70", "J80", "AC40", "AC75", "F50"].includes(p.serie)) o.serie = p.serie;
   return o;
 }
+const fichierCarriere = c => { if (!c.id) c.id = crypto.randomBytes(9).toString("hex"); return path.join(DOSSIER_DONNEES, "ecuries", c.id + ".json"); };   // numéro propre au compte : changer de pseudo ne perd pas l'écurie
 const nomPropre = n => String(n || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);
 const essaisCompte = new Map();    // ip → { n, t } : 30 requêtes par minute au plus
 function routeCompte(req, res) {
@@ -585,9 +586,9 @@ function routeCompte(req, res) {
   const e = essaisCompte.get(ip) || { n: 0, t: now }; if (now - e.t > 60000) { e.n = 0; e.t = now; } e.n++; essaisCompte.set(ip, e);
   if (e.n > 30) return fin(429, { erreur: "Trop d'essais, réessaie dans une minute." });
   let corps = "";
-  req.on("data", d => { corps += d; if (corps.length > 4096) req.destroy(); });
+  req.on("data", d => { corps += d; if (corps.length > 160000) req.destroy(); });   // 160 Ko : une écurie F50 entière tient dans 40 Ko
   req.on("end", () => {
-    let q; try { q = JSON.parse(corps); } catch (err) { return fin(400, { erreur: "JSON" }); }
+    let q; try { q = JSON.parse(corps); if (q.a !== "carriere" && corps.length > 4096) throw 0; } catch (err) { return fin(400, { erreur: "JSON" }); }
     const nom = nomPropre(q.nom), min = nom.toLowerCase();
     if (q.a === "creer") {
       if (nom.length < 2) return fin(400, { erreur: "Pseudo trop court." });
@@ -601,6 +602,17 @@ function routeCompte(req, res) {
     const cle = q.a === "maj" ? nomPropre(q.ancien || q.nom).toLowerCase() : min, c = comptes[cle];
     if (bloque(cle)) return fin(429, { erreur: "Trop d'essais, réessaie dans une minute." });
     if (!c || c.h !== hashCode(cle, q.code)) { rate(cle); return fin(403, { erreur: q.a === "maj" ? "Code incorrect." : "Pseudo ou code incorrect." }); }
+    if (q.a === "carriere") {   // écurie de la carrière F50 : un fichier par compte ; sans K = lire. Une autre écurie déjà là passe dans « avant » (3 au plus)
+      const F = fichierCarriere(c); let S = { K: null, avant: [] }; try { S = JSON.parse(fs.readFileSync(F, "utf8")); } catch (e) {}
+      if (q.K != null) {
+        let K; try { K = JSON.parse(String(q.K)); } catch (e) { return fin(400, { erreur: "JSON" }); }
+        if (!K || K.v !== 1 || !Array.isArray(K.gens) || String(q.K).length > 120000) return fin(400, { erreur: "Sauvegarde illisible." });
+        if (S.K && S.K.dep !== K.dep) S.avant = [S.K].concat(S.avant.filter(x => x.dep !== S.K.dep && x.dep !== K.dep)).slice(0, 3); S.K = K; c.vu = now;
+        try { fs.mkdirSync(path.dirname(F), { recursive: true }); fs.writeFileSync(F + ".tmp", JSON.stringify(S)); fs.renameSync(F + ".tmp", F); sauverComptes(); } catch (e) { log("écurie : sauvegarde impossible", e.message); return fin(500, { erreur: "Sauvegarde impossible sur le serveur." }); }
+        return fin(200, { avant: S.avant });
+      }
+      return fin(200, { K: S.K, avant: S.avant });
+    }
     if (q.a === "ouvrir") { c.vu = now; sauverComptes(); return fin(200, { nom: c.nom, profil: c.profil }); }
     if (q.a === "maj") {
       if (nom && min !== cle) {   // changement de pseudo : il doit être libre

@@ -224,6 +224,11 @@
     else if (L.motif === "vagues") for (let k = 0; k < 3; k++) { c.beginPath(); for (let i = 0; i <= 40; i++) c.lineTo(x + i / 40 * w, y + h * (0.32 + k * 0.24 + 0.07 * Math.sin(i / 40 * 14 + k * 1.7))); for (let i = 40; i >= 0; i--) c.lineTo(x + i / 40 * w, y + h * (0.4 + k * 0.24 + 0.07 * Math.sin(i / 40 * 14 + k * 1.7 + 0.5))); c.fill(); }
     else if (L.motif === "damier") { const t = Math.min(w, h) / 4, nx = Math.ceil(w / t); for (let i = 0; i < nx; i++) for (let j = 0; j < Math.ceil(h / t); j++) if ((i + j) % 2 && i / nx > 0.35 + 0.1 * (j % 3)) c.fillRect(x + i * t, y + j * t, t + 0.5, t + 0.5); }
     else if (L.motif === "fondu") { const g = c.createLinearGradient(x, y + h, x + w, y); g.addColorStop(0.15, a); g.addColorStop(0.95, b); c.fillStyle = g; c.fillRect(x, y, w, h); }
+    else if (L.motif === "diagonale") { P([[0.3, 0], [0.62, 0], [0.42, 1], [0.1, 1]]); P([[0.72, 0], [0.78, 0], [0.58, 1], [0.52, 1]]); }
+    else if (L.motif === "etoile") for (let k = 0; k < 9; k++) { const r = h * (0.2 - 0.012 * k), cx = x + w * (0.05 + k * 0.115), cy = y + h * (k % 2 ? 0.72 : 0.32); c.beginPath(); for (let i = 0; i < 10; i++) { const q = i % 2 ? r * 0.42 : r, t = -Math.PI / 2 + i * Math.PI / 5; c.lineTo(cx + q * Math.cos(t), cy + q * Math.sin(t)); } c.fill(); }
+    else if (L.motif === "soleil") for (let k = 0; k < 9; k++) { const t = Math.PI * (k / 9), u = Math.PI * ((k + 0.5) / 9), R = Math.hypot(w, h); c.beginPath(); c.moveTo(x + w * 0.5, y + h); c.lineTo(x + w * 0.5 - R * Math.cos(t), y + h - R * Math.sin(t)); c.lineTo(x + w * 0.5 - R * Math.cos(u), y + h - R * Math.sin(u)); c.fill(); }
+    else if (L.motif === "brise") { P([[0, 1], [0.18, 0.35], [0.26, 1]]); P([[0.24, 0], [0.44, 0], [0.36, 0.7]]); P([[0.42, 1], [0.6, 0.3], [0.66, 1]]); P([[0.66, 0], [0.88, 0], [0.76, 0.62]]); P([[0.84, 1], [1, 0.4], [1, 1]]); }
+    else if (L.motif === "lignes") for (let k = 0; k < 6; k++) c.fillRect(x, y + h * (0.12 + k * 0.15), w, h * 0.035);
     c.restore();
   };
   // couleur de texte lisible sur une couleur

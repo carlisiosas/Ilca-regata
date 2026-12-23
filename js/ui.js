@@ -455,6 +455,7 @@
     if (!r.ok) throw new Error(TR(j.erreur || "Erreur"));
     return j;
   }
+  async function creerCompte(code) { const p = ST.profil, r = await appelCompte({ a: "creer", nom: p.nom, code, profil: profilServeur(p) }); p.compte = { nom: r.nom, code }; ST.sauver(); return r; }
   const profilServeur = p => ({ numero: p.numero, nation: p.nation, gilet: p.gilet, poids: p.poids, serie: p.serie });
   function syncCompte() {   // après un changement de profil : on l'envoie au serveur (sans bloquer)
     const p = ST.profil; if (!p.compte || !urlCompte()) return;
@@ -515,7 +516,7 @@
       $("bProfCompte").onclick = async () => {
         const code = $("profCode").value.trim();
         if (!/^\d{4}$/.test(code)) { Pt.toast(T("Le code a 4 chiffres.")); return; }
-        try { const r = await appelCompte({ a: "creer", nom: p.nom, code, profil: profilServeur(p) }); p.compte = { nom: r.nom, code }; ST.sauver(); Pt.toast(T("Compte créé")); profil(); }
+        try { await creerCompte(code); Pt.toast(T("Compte créé")); profil(); }
         catch (e) { Pt.toast(e.message); }
       };
     }
@@ -841,5 +842,5 @@
     $("bJuryRien").onclick = () => { ILCA.reseau.envoyer({ t: "verdict", n: m.n, sanction: false }); prochainJury(); };
   }
 
-  ILCA.ui = { montrer, accueil, quitter, pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger, lancer };
+  ILCA.ui = { montrer, accueil, quitter, pause, echap, resultats, recommencer: () => lancer(cfgCourant), apresReplay, aJuger, lancer, urlCompte, appelCompte, creerCompte };
 })();

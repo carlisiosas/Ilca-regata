@@ -2079,8 +2079,12 @@
       x.strokeStyle = "rgba(200,206,212,.5)"; x.lineWidth = 7;
       for (let i = 1; i < 10; i++) { const yy = H - i * H / 10.5; x.beginPath(); x.moveTo(8, yy); x.lineTo(W * (0.98 - 0.02 * i), yy - 6); x.stroke(); }
       const col = "#" + new T.Color(o.gilet != null ? o.gilet : 0x1d58b0).getHexString();
+      if (o.livree) {   // livrée d'écurie (carrière F50) : motif en bas de l'aile, nom en long
+        ILCA.details.motif(x, o.livree, 0, H * 0.6, W, H * 0.4); x.save(); x.translate(W * 0.34, H * 0.8); x.scale(1, 0.62); x.fillStyle = ILCA.details.surCouleur(o.livree.c1); x.strokeStyle = o.livree.c1; x.lineWidth = 14; x.lineJoin = "round"; x.textAlign = "center"; x.font = "italic 900 74px system-ui,Arial,sans-serif";
+        const mo = String(o.livree.nom || "").toUpperCase().split(" "); mo.slice(0, 3).forEach((m, i) => { const yy = (i - (Math.min(3, mo.length) - 1) / 2) * 84 + 26; x.strokeText(m, 0, yy, W * 0.6); x.fillText(m, 0, yy, W * 0.6); }); x.restore();
+      } else {
       x.fillStyle = col; x.beginPath(); x.moveTo(0, H * 0.86); x.lineTo(W, H * 0.6); x.lineTo(W, H * 0.7); x.lineTo(0, H * 0.97); x.fill();
-      x.fillStyle = "rgba(255,255,255,.85)"; x.beginPath(); x.moveTo(0, H * 0.83); x.lineTo(W, H * 0.575); x.lineTo(W, H * 0.59); x.lineTo(0, H * 0.845); x.fill();
+      x.fillStyle = "rgba(255,255,255,.85)"; x.beginPath(); x.moveTo(0, H * 0.83); x.lineTo(W, H * 0.575); x.lineTo(W, H * 0.59); x.lineTo(0, H * 0.845); x.fill(); }
       const natA = String(o.nation || "FRA").slice(0, 3).toUpperCase(), numA = String(o.numero || "206").slice(0, 6);
       x.fillStyle = "#ffffff"; x.textAlign = "center"; x.font = "900 150px system-ui,Arial,sans-serif";
       x.save(); x.scale(1, 0.62); x.fillText(natA, W * 0.42, H * 0.4 / 0.62); x.font = "900 110px system-ui,Arial,sans-serif"; x.fillText(numA, W * 0.4, H * 0.5 / 0.62); x.restore();
@@ -3931,6 +3935,7 @@
   };
   // Change le numéro / drapeau / gilet du bateau du joueur
   R.setProfil = function (o) {
+    o = Object.assign({ livree: null }, o);
     R.profil = o;
     if (!R.bateau) return;
     const m = R.bateau.voile.material; if (m.map) m.map.dispose(); m.map = R.bateau.texFn ? R.bateau.texFn(Object.assign({}, R.bateau.o, o)) : R.bateau.planche ? texVoilePlanche(o) : texVoile(o); m.needsUpdate = true;

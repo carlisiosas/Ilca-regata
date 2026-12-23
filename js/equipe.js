@@ -237,12 +237,12 @@
     }
     if (!s.volOn) { C.h += (0.5 - C.h) * Math.min(1, dt); C.haut = 0; C.k = 1; s.hVol = 0; return; }
     if (E.t > C.finEv) C.derive = 0;
-    C.tEv -= dt; if (C.tEv <= 0) { C.tEv = al(K.ecartEv[0], K.ecartEv[1]); C.derive = (E.rnd() < 0.5 ? -1 : 1) * al(K.derive[0], K.derive[1]); C.finEv = E.t + al(K.dureeEv[0], K.dureeEv[1]); }
+    C.tEv -= dt; if (C.tEv <= 0) { C.tEv = al(K.ecartEv[0], K.ecartEv[1]); C.derive = (E.rnd() < 0.5 ? -1 : 1) * al(K.derive[0], K.derive[1]) * (E.derive || 1) * (E.rythme ? E.rythme.vol : 1); C.finEv = E.t + al(K.dureeEv[0], K.dureeEv[1]); }
     C.trim *= 1 - Math.min(1, dt / K.oubli);
     const raf = E.rafale ? 0.9 : clamp((C.f - C.fm) * K.rafale, -0.2, 0.22);
     C.vise = 0.5 + C.derive + raf + C.trim; C.h += (C.vise - C.h) * Math.min(1, dt / K.reponse); C.h = clamp(C.h, 0, 1.02);
     const e = C.h - 0.5, vert = Math.abs(e) < K.vert; C.vert = vert; n.vol += dt; if (vert) n.vert += dt;
-    C.k += ((vert ? K.bonus : C.h < 0.2 ? K.bas : C.h > 0.83 ? K.haut : K.neutre) - C.k) * Math.min(1, dt * 1.5);
+    C.k += ((vert ? K.bonus : C.h < 0.2 ? K.bas : C.h > 0.83 ? K.haut : K.neutre) + (E.rythme ? E.rythme.vit : 0) - C.k) * Math.min(1, dt * 1.5);
     s.x += (s.vx || 0) * (C.k - 1) * dt; s.z += (s.vz || 0) * (C.k - 1) * dt; s.hVol = e * 1.5;
     C.haut = C.h > K.tropHaut ? C.haut + dt : 0;
     if (C.haut > K.tTropHaut) {

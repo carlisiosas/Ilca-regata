@@ -132,6 +132,7 @@
   // Interface (menus, HUD) : style iOS, monochrome + UNE couleur d'accent, mode clair et mode sombre.
   // Les menus et le HUD ne prennent leurs couleurs qu'ici (écrites en variables CSS au démarrage).
   ILCA.interface = {
+    gainClair: "#1E8E4E", gainSombre: "#4CD07D",   // argent gagné, progrès (carrière)
     accent: "#E4570B",          // la seule couleur vive de l'interface (boutons principaux, cap du vent)
     accentTexte: "#FFFFFF",
     alerte: "#FF3B30",          // fausse panne critique, rappel, réclamation

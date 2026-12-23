@@ -36,7 +36,8 @@
     const Z = EQ.creerRib({ x: r.x, z: r.z, cap: r.cap, zod: rib.zod, charges: rib.charges });
     j.semi = { Z, V: R.ajouterSemi({ zod: ILCA.semirigide.normaliserZod(rib.zod), sansJury: true }) };
     e.f50 = true; j.eq = { E, W: EQ.creerSillage(), rib, f50: e, laboure: 0, gel: E.etape !== "course" };
-    j.heureEq = D.chapitres[id].heure; if (C && j.eq.gel) C.t = -90;
+    const Ca = j.cfg.carriere; if (Ca) { E.derive = Ca.derive; E.carriere = true; rythme = "normal"; E.rythme = ILCA.carriereData.direct.rythme.normal; }   // carrière : l'équipage tient plus ou moins bien le vol
+    j.heureEq = Ca ? j.cfg.heure : D.chapitres[id].heure; if (C && j.eq.gel) C.t = -90;
     gaz = 0; joy = null; action = appuiNeuf = false; placerGaz(); viderScene();
     decor = creerPonton(E.ponton); const g = { x: P.x + f.x * 95, z: P.z + f.z * 95 };   // le chenal : en sortant, rouge à droite et verte à gauche
     scene = creerPortes([{ b: { x: g.x - f.z * 17, z: g.z + f.x * 17 }, t: { x: g.x + f.z * 17, z: g.z - f.x * 17 } }]);
@@ -94,6 +95,7 @@
     EQ.pasJournee(E, Z, s, dt, { vent: ws, courant: vent.courant(s.x, s.z), ventA: vent.a, I: e.I, action: appuiNeuf, course: C ? { t: C.t, etat: C.etat, fini: C.etat !== "procedure" && P && P.statut !== "course" } : null }); appuiNeuf = false;
     if (!c.estEau(s.x, s.z)) { s.x -= (s.vx || 0) * dt * 2; s.z -= (s.vz || 0) * dt * 2; s.v *= 0.9; }
     if (e.I) e.I.but = E.etape === "convoi" ? () => E.ligne : E.etape === "rentrer" ? () => E.largage : null;
+    if (E.carriere) for (const a of j.flotte) if (a.perf && a.s.volOn) { a.s.x += (a.s.vx || 0) * (a.perf - 1) * dt; a.s.z += (a.s.vz || 0) * (a.perf - 1) * dt; }
     while (E.evts.length) evenement(j, E, E.evts.shift(), c);
     // l'heure avance avec la journée
     const hv = E.id === "journee" ? D.heures[E.etape] : null; if (hv && j.heureEq < hv) j.heureEq = Math.min(hv, j.heureEq + dt * 0.08);
@@ -147,6 +149,10 @@
     else q.rep = { t: j.t, x: r === "bon" ? L2("Reçu !", "Copy!") : L2("Reçu… tu es sûr ?", "Copy… are you sure?") };
     ILCA.son.ding(r === "bon" ? 1 : 0);
   }
+  // carrière : consigne de rythme à l'équipage (calme, normal, attaque)
+  let rythme = "normal"; const RY = { calme: ["Calme", "Calm"], normal: ["Normal", "Normal"], attaque: ["Attaque", "Attack"] };
+  function changerRythme() { const j = ILCA.partie.J; if (!j || !j.eq || !j.eq.E.carriere || j.pause) return; const L = Object.keys(RY); rythme = L[(L.indexOf(rythme) + 1) % 3]; j.eq.E.rythme = ILCA.carriereData.direct.rythme[rythme]; j.eq.rep = { t: j.t, x: { calme: L2("Compris, on assure", "Copy, playing it safe"), normal: L2("Compris, rythme normal", "Copy, normal pace"), attaque: L2("Compris, on attaque !", "Copy, attacking!") }[rythme] }; ILCA.son.ding(rythme === "attaque" ? 1 : 0); }
+  const ordreCourse = j => { const C = j.C, cle = p => p.statut === "arrive" ? 1e6 - p.arriveeT : p.statut !== "course" ? -1 : (() => { const b = j.parId[p.id], t = ILCA.course.cible(C, p); return p.i * 1e4 - (b && t ? Math.hypot(t.x - b.s.x, t.z - b.s.z) : 0); })(); return C.flotte.filter(p => p.statut !== "jury").sort((a, b) => cle(b) - cle(a)).map(p => p.id); };
   const pointMort = () => { gaz = 0; placerGaz(); };
 
   // ---------------------------------------------------------------- balises : rouge (cylindre) à gauche, verte (cône) à droite
@@ -276,6 +282,7 @@
     ecrire("eqTxt", txt); ecrire("eqChr", chr); $("eqChr").hidden = !chr; $("eqTop").hidden = false;
     const f = $("eqFl"); f.style.display = v ? "" : "none"; if (v) f.style.transform = "rotate(" + S.wrap180((Math.atan2(v.x - Z.x, -(v.z - Z.z)) - Z.cap) * 180 / Math.PI).toFixed(0) + "deg)";
     const a = texteAide(j); ecrire("eqAide", a); $("eqAide").hidden = !a;
+    { const ry = $("eqRyt"); ry.hidden = !E.carriere || e !== "course" || E.etat === "fini"; if (!ry.hidden) { ecrire("eqRyt", nom(RY[rythme])); ry.dataset.r = rythme; } }
     // jauge de vol du F50 (radio) ou tension du bout
     const jv = $("eqVol"), vol = voi && !Cc.loin && (e !== "course" || C.etat === "course" || s.volOn); jv.hidden = !vol;
     if (vol) { $("eqPt").style.bottom = (4 + 92 * clamp(Cc.h, 0, 1)).toFixed(1) + "%"; $("eqPt").classList.toggle("ok", !!Cc.vert && !!s.volOn); jv.classList.toggle("pose", !s.volOn); ecrire("eqVv", nd(s.sog || s.v || 0)); $("eqMoins").classList.toggle("pret", !!s.volOn && (Cc.h > 0.72 || (Cc.risee > 1.8 && Cc.h > 0.42))); $("eqPlus").classList.toggle("pret", !!s.volOn && Cc.h < 0.28); }
@@ -341,6 +348,7 @@
     $("eqStats").innerHTML = barre(L2("Vitesse", "Speed"), m.pointe / 95, Math.round(m.pointe) + " " + ILCA.t("nds")) + barre(L2("Traction", "Pull"), tr / 2400, Math.round(tr / 10) * 10 + " kg") + barre(L2("Départ", "Launch"), 1.15 - m.tPlane / 8, m.tPlane > 40 ? L2("ne plane pas", "won't plane") : L2("plane en ", "planes in ") + vg(m.tPlane.toFixed(1)) + " s") + barre(L2("Virage", "Turning"), 1.1 - m.rayon / 32, L2("rayon ", "radius ") + Math.round(m.rayon) + " m");
     $("eqBatir").textContent = L2("Construire mon bateau", "Build my own boat");
     const L = $("eqListe"); L.innerHTML = "";
+    { const b = document.createElement("button"), q = ILCA.carriereJeu.resume(); b.className = "grand carr"; b.innerHTML = '<span class="tx"><b></b><small></small></span><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>'; b.querySelector("b").textContent = L2("Carrière de manager", "Manager career"); b.querySelector("small").textContent = q ? q.nom + " · " + L2("saison ", "season ") + q.saison : L2("Fonde ton écurie de F50 et gagne le championnat", "Found your F50 team and win the championship"); b.onclick = () => ILCA.carriereJeu.ouvrir(); L.appendChild(b); }
     for (const k of D.ordre) {
       const e = D.chapitres[k], b = document.createElement("button"), n = ST.equipe.etoiles[k] || 0;
       b.innerHTML = '<span class="tx"><b></b><small></small></span>' + etoiles(n); b.querySelector("b").textContent = nom(e.nom); b.querySelector("small").textContent = nom(e.sous); if (k === "journee") b.classList.add("grand"); b.onclick = () => partir(k); L.appendChild(b);
@@ -351,6 +359,7 @@
 
   // bilan : une étoile par critère
   function resultat(j) {
+    if (j.cfg.carriere) { ILCA.carriereJeu.finDirect(j, ordreCourse(j), j.eq.E.note); return; }
     const E = j.eq.E, n = E.note, Q = ST.equipe, id = E.id, best = Q.temps[id], tps = !!E.o.temps, rec = tps && (!best || E.t < best), pl = (n, a, b) => n + " " + (n > 1 ? b : a);
     Q.etoiles[id] = Math.max(Q.etoiles[id] || 0, E.etoiles); if (rec) Q.temps[id] = +E.t.toFixed(1); ST.sauverEquipe();
     const place = p => en() ? (["", "1st", "2nd", "3rd"][p] || p + "th") : p === 1 ? "1er" : p + "e", nb = j.C ? j.C.flotte.filter(p => p.statut !== "jury").length : 0;
@@ -364,8 +373,9 @@
     $("eqRRe").textContent = L2("Rejouer", "Replay"); $("eqRRe").onclick = () => partir(id); $("eqRRet").textContent = L2("Autre RIB", "Other RIB"); $("eqRRet").onclick = async () => { await ILCA.ui.quitter(); ouvrir(); };
     ILCA.ui.montrer("eqRes");
   }
+  $("eqRyt").addEventListener("pointerdown", e => { changerRythme(); e.preventDefault(); });
   $("bEquipe").onclick = ouvrir; $("eqRetour").onclick = () => ILCA.ui.accueil(); $("eqPrec").onclick = () => changerRib(-1); $("eqSuiv").onclick = () => changerRib(1);
   $("eqBatir").onclick = () => { ST.equipe.rib = "moi"; ST.sauverEquipe(); ILCA.garageRetour = ouvrir; $("bAccGarage").click(); };
 
-  ILCA.equipeJeu = { camera, demarrer, avantCourse, pas, voile, image, apres, hud, carte, pointsCarte, cartePort, appui, ordre, pointMort, viderScene, ouvrir, resultat, placeDe, get gaz() { return gaz; }, commander(g, v) { gaz = g; joy = v; }, agir() { appuiNeuf = true; } };
+  ILCA.equipeJeu = { cfgDe, changerRythme, camera, demarrer, avantCourse, pas, voile, image, apres, hud, carte, pointsCarte, cartePort, appui, ordre, pointMort, viderScene, ouvrir, resultat, placeDe, get gaz() { return gaz; }, commander(g, v) { gaz = g; joy = v; }, agir() { appuiNeuf = true; } };
 })();

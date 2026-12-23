@@ -120,7 +120,7 @@
     const nEq = j.mode === "regate" && !net ? (cfg.equipes | 0) : 0;
     const nIA = nEq ? 2 * nEq - 1 : j.mode === "chat" ? ILCA.modesFun.chat.bots : ["regate", "champ", "entr-depart", "survie", "equipe"].includes(j.mode) ? clamp(cfg.flotte | 0, 0, 19) : 0;
     const ids = cfg.adversaires || genererAdversaires(nIA, j.rnd);
-    if (j.equipeT && ids[0]) Object.assign(ids[0], { nom: ST.profil.nom, numero: ST.profil.numero, nation: ST.profil.nation, gilet: ST.profil.gilet, niveau: 0.72 });   // le premier F50, c'est le tien
+    if (j.equipeT && ids[0] && !cfg.carriere) Object.assign(ids[0], { nom: ST.profil.nom, numero: ST.profil.numero, nation: ST.profil.nation, gilet: ST.profil.gilet, niveau: 0.72 });   // le premier F50, c'est le tien
     const CE = ILCA.couleursEquipes;
     if (nEq) { j.equipes = nEq; j.moi.equipe = "A"; ids.slice(0, nIA).forEach((a, i) => { a.equipe = i < nEq - 1 ? "A" : "B"; a.gilet = CE[a.equipe].gilet; }); R.setProfil(Object.assign(ST.visuelJoueur(), { gilet: CE.A.gilet })); }
     const niv = ILCA.iaParams.niveaux[cfg.niveau] != null ? ILCA.iaParams.niveaux[cfg.niveau] : 0.5;
@@ -136,8 +136,9 @@
       if (a.niveau == null) a.niveau = e.I.niv;
       if (j.C) { e.P = ILCA.course.inscrire(j.C, a.id, a.nom); s.fiche = e.P; }
       // bots : un sur trois a des skins (coque, liston, casquette, surtout communs)
-      let sk = ""; if (ILCA.skins && j.rnd() < 0.35) { const Ls = ILCA.skins.liste.filter(x => ["coque", "liston", "casquette", "voile"].includes(x.cat) && (x.rar === "c" || x.rar === "r" || (x.rar === "e" && j.rnd() < 0.3))); sk = [0, 1].map(() => Ls[Math.floor(j.rnd() * Ls.length)].id).join(","); }
-      e.V = R.ajouterBateau(Object.assign({ serie, numero: a.numero, nation: a.nation, gilet: a.gilet, skin: sk, id: i + 1 }, ST.drapeau(a.nation)));
+      let sk = ""; if (!cfg.carriere && ILCA.skins && j.rnd() < 0.35) { const Ls = ILCA.skins.liste.filter(x => ["coque", "liston", "casquette", "voile"].includes(x.cat) && (x.rar === "c" || x.rar === "r" || (x.rar === "e" && j.rnd() < 0.3))); sk = [0, 1].map(() => Ls[Math.floor(j.rnd() * Ls.length)].id).join(","); }
+      e.V = R.ajouterBateau(Object.assign({ serie, numero: a.numero, nation: a.nation, gilet: a.gilet, livree: a.livree, skin: sk, id: i + 1 }, ST.drapeau(a.nation)));
+      if (a.perf) e.perf = a.perf;   // carrière F50 : vitesse de l'écurie
       j.flotte.push(e);
     });
     j.adversaires = ids;
@@ -2177,9 +2178,10 @@
     if (vit) {
       j.tVit = (j.tVit || 0) + dtR; tR = j.t + j.tVit; dtV = dtR; vue = 0;
       orb = { yaw: 2.2 + j.tVit * 0.045, pitch: 0.06, zoom: 1.25 };
+      if (!document.getElementById("m_carriere").hidden) orb = { yaw: 1.9 + Math.sin(j.tVit * 0.09) * 0.5, pitch: 0.08, zoom: 1.02 };   // carrière : le F50 entier, à droite des panneaux
       if (j.heureVitrine != null) R.setHeure(j.heureVitrine);
     }
-    R.decalage(vit && !document.getElementById("m_accueil").hidden ? 0.17 : 0);
+    R.decalage(vit && !document.getElementById("m_accueil").hidden ? 0.17 : vit && !document.getElementById("m_carriere").hidden ? 0.29 : 0);
     if (j.C) majSpect();
     const suivi = j.spect && j.parId[j.spect] ? j.flotte.find(e => e.id === j.spect) : null;
     const semis = majSemisDistants(j, dtV, tR);

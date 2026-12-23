@@ -6,7 +6,7 @@
   const ILCA = window.ILCA, ST = ILCA.stock, Pt = ILCA.partie, S = ILCA.sim;
   const $ = id => document.getElementById(id);
   const T = s => ILCA.t(s), TR = s => ILCA.tr(s);
-  const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code", "m_bienv", "m_equipe", "eqRes"];
+  const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code", "m_bienv", "m_equipe", "eqRes", "m_carriere"];
   const TITRES = { multi: "Salon privé", regate: "Compétition", chat: "Chat et souris", survie: "Survie", champ: "Championnat", chrono: "Entraînement", libre: "Navigation libre", "entr-depart": "Entraînement : départs", "entr-virement": "Entraînement : virements", "entr-bouee": "Entraînement : bouées" };
   let menuPrec = "m_accueil", modePrep = "regate", cfgCourant = null;
   const C = ST.course;
@@ -26,7 +26,7 @@
     const sombre = mode === "sombre" || (mode === "auto" && !!(mqSombre && mqSombre.matches));
     const c = UI[sombre ? "sombre" : "clair"], st = document.documentElement.style;
     const v = { "--acc": UI.accent, "--acc-ink": UI.accentTexte, "--bad": UI.alerte, "--babord": UI.penonVent, "--tribord": UI.penonSous, "--glass": c.verre, "--glass2": c.verreFort, "--ink": c.texte, "--ink2": c.texte2,
-      "--line": c.trait, "--fill": c.remplissage, "--fill2": c.remplissageFort, "--knob": c.bouton, "--shadow": c.ombre, "--scrim": c.voile, "--grad": c.degrade, "--txtBtn": c.texte };
+      "--line": c.trait, "--fill": c.remplissage, "--fill2": c.remplissageFort, "--knob": c.bouton, "--shadow": c.ombre, "--scrim": c.voile, "--grad": c.degrade, "--txtBtn": c.texte, "--caOk": UI[sombre ? "gainSombre" : "gainClair"] };
     for (const k in v) st.setProperty(k, v[k]);
     st.setProperty("--chev", `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${c.texte2}' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>`)}")`);
     document.documentElement.dataset.theme = sombre ? "sombre" : "clair";

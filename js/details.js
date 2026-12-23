@@ -215,6 +215,27 @@
     const m = new T.Mesh(g, new T.MeshStandardMaterial({ map: tex(o), transparent: true, roughness: 0.34, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false })); m.receiveShadow = true; m.userData.detail = false; m.userData.tex = tex; return m;
   };
   const coul = (c, d) => "#" + new T.Color(c != null ? c : d || "#1D58B0").getHexString();
+  // ---------- LIVRÉE d'une écurie (carrière F50) : L = { c1, c2, motif, nom } ; peinte dans le rectangle (x, y, w, h)
+  D.motif = function (c, L, x, y, w, h) {
+    const a = L.c1 || "#1D58B0", b = L.c2 || "#FFFFFF"; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.fillStyle = a; c.fillRect(x, y, w, h); c.fillStyle = b;
+    const P = p => { c.beginPath(); p.forEach((q, i) => c[i ? "lineTo" : "moveTo"](x + q[0] * w, y + q[1] * h)); c.fill(); };
+    if (L.motif === "bandes") { P([[0, 0.62], [1, 0.3], [1, 0.42], [0, 0.74]]); P([[0, 0.82], [1, 0.5], [1, 0.55], [0, 0.87]]); }
+    else if (L.motif === "eclair") P([[0, 0.55], [0.42, 0.2], [0.36, 0.46], [1, 0.12], [0.5, 0.72], [0.56, 0.48], [0, 0.85]]);
+    else if (L.motif === "vagues") for (let k = 0; k < 3; k++) { c.beginPath(); for (let i = 0; i <= 40; i++) c.lineTo(x + i / 40 * w, y + h * (0.32 + k * 0.24 + 0.07 * Math.sin(i / 40 * 14 + k * 1.7))); for (let i = 40; i >= 0; i--) c.lineTo(x + i / 40 * w, y + h * (0.4 + k * 0.24 + 0.07 * Math.sin(i / 40 * 14 + k * 1.7 + 0.5))); c.fill(); }
+    else if (L.motif === "damier") { const t = Math.min(w, h) / 4, nx = Math.ceil(w / t); for (let i = 0; i < nx; i++) for (let j = 0; j < Math.ceil(h / t); j++) if ((i + j) % 2 && i / nx > 0.35 + 0.1 * (j % 3)) c.fillRect(x + i * t, y + j * t, t + 0.5, t + 0.5); }
+    else if (L.motif === "fondu") { const g = c.createLinearGradient(x, y + h, x + w, y); g.addColorStop(0.15, a); g.addColorStop(0.95, b); c.fillStyle = g; c.fillRect(x, y, w, h); }
+    c.restore();
+  };
+  // couleur de texte lisible sur une couleur
+  D.surCouleur = k => { const q = new T.Color(k); return q.r * 0.3 + q.g * 0.59 + q.b * 0.11 > 0.6 ? C.noir : C.blanc; };
+  // flanc de F50 aux couleurs de l'écurie : motif sur toute la longueur, nom en grand, nation et numéro
+  D.flancEcurie = function (o, opts) {
+    const L = o.livree, W = opts.W || 2048, H = opts.H || 176, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d"); D.motif(c, L, 0, 0, W, H);
+    c.textBaseline = "middle"; c.textAlign = "left"; c.lineJoin = "round"; const t1 = D.surCouleur(L.c1), y = H * 0.42; c.font = "italic 900 " + Math.round(H * 0.6) + "px Arial, sans-serif"; c.lineWidth = H * 0.09; c.strokeStyle = L.c1; const n = String(L.nom || "").toUpperCase(), w = Math.min(W * 0.52, c.measureText(n).width);
+    c.strokeText(n, W * 0.1, y, W * 0.52); c.fillStyle = t1; c.fillText(n, W * 0.1, y, W * 0.52); let x = W * 0.1 + w + W * 0.04; const s = (o.nation || "FRA").slice(0, 3) + " " + String(o.numero || "1").slice(0, 6); c.font = "800 " + Math.round(H * 0.34) + "px Arial, sans-serif"; c.lineWidth = H * 0.07; c.strokeText(s, x, y); c.fillText(s, x, y);
+    x += c.measureText(s).width + W * 0.015; const dr = o.drapeau || ["#1f4fbf", "#ffffff", "#e0242c"], fw = H * 0.5, fh = H * 0.32; dr.forEach((k, i) => { c.fillStyle = k; if (o.drapeauHoriz) c.fillRect(x, y - fh / 2 + i * fh / dr.length, fw, fh / dr.length + 0.5); else c.fillRect(x + i * fw / dr.length, y - fh / 2, fw / dr.length + 0.5, fh); });
+    const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t;
+  };
   // texture de flanc : double bande couleur du gilet qui s'affine vers l'étrave, série, nation, numéro, drapeau
   D.texFlanc = function (o, nom, opts) {
     opts = opts || {}; const W = opts.W || 1024, H = opts.H || 128, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d"), col = coul(o.gilet), fonce = opts.fonce;
@@ -378,7 +399,7 @@
   };
   DOUBLE.F50 = function (B, pl, o, H, S) {
     const L = new Lot(), n = !o.leger, E = S.ecart, yP = B.yPont, Hs = [-1, 1].map(sx => Object.assign({}, H, { x0: sx * E, k: 2 })), zA = S.mat, zB = S.mat + 5.6, col = D.lin(coul(o.gilet)).toArray();
-    pl.add(B.decoF = D.decoFlancs(Hs.flatMap(h => [-1, 1].map(sx => ({ H: h, sx, s0: 0.04, s1: 0.72, v0: 0.12, v1: 0.5 }))), q => D.texFlanc(q, "F50", { W: 2048, H: 176, sous: "CATAMARAN À FOILS" }), o, { nu: 34 }));
+    pl.add(B.decoF = D.decoFlancs(Hs.flatMap(h => [-1, 1].map(sx => ({ H: h, sx, s0: 0.04, s1: 0.72, v0: 0.12, v1: 0.5 }))), q => q.livree ? D.flancEcurie(q, { W: q.leger ? 1024 : 2048, H: q.leger ? 88 : 176 }) : D.texFlanc(q, "F50", { W: 2048, H: 176, sous: "CATAMARAN À FOILS" }), o, { nu: 34 }));
     for (const h of Hs) { ceinture(L, h, () => 0.6, () => 1, C.carbone, 0.01, 0.02, 1, 28); ceinture(L, h, () => 0.57, () => 0.6, col, 0.012, 0.02, 1, 28); }
     // filet de plateforme : laizes et ralingues, sangles de passage, gros numéro au centre laissé au carbone
     const x1 = E - 0.55, y = yP + 0.108; for (let i = 0; i <= 14; i++) L.boite(0.02, 0.006, zB - zA - 0.4, i % 7 === 0 ? C.filetCouture : C.filet, { x: -x1 + i / 14 * 2 * x1, y, z: (zA + zB) / 2 }); for (let i = 0; i <= 10; i++) L.boite(2 * x1, 0.006, 0.02, i % 5 === 0 ? C.filetCouture : C.filet, { y, z: zA + 0.3 + i / 10 * (zB - zA - 0.6) });
@@ -470,7 +491,8 @@
   };
   D.texFoc = function (o, cle) {
     const [cv, c] = D.toile(o), ac = /^AC|^F50/.test(cle), S = foc[ac ? "AC" : cle === "J80" ? "J70" : cle] || foc["470"], col = coul(o.gilet); D.peindreVoile(c, Object.assign({ couleur: col }, S));
-    if (ac) { c.fillStyle = col; c.beginPath(); c.moveTo(0, 860); c.lineTo(512, 600); c.lineTo(512, 700); c.lineTo(0, 970); c.fill(); c.fillStyle = "rgba(255,255,255,.85)"; c.beginPath(); c.moveTo(0, 835); c.lineTo(512, 575); c.lineTo(512, 588); c.lineTo(0, 848); c.fill(); c.save(); c.translate(250, 470); c.scale(1, 0.6); c.fillStyle = "#fff"; c.font = "900 120px Arial, sans-serif"; c.textAlign = "center"; c.fillText(String(o.nation || "FRA").slice(0, 3), 0, 0); c.restore(); }
+    if (ac && o.livree) { D.motif(c, o.livree, 15, 560, 490, 420); c.save(); c.translate(262, 470); c.scale(1, 0.6); c.fillStyle = "#fff"; c.font = "900 92px Arial, sans-serif"; c.textAlign = "center"; c.fillText(String(o.livree.nom || "").toUpperCase().split(" ")[0], 0, 0, 330); c.restore(); }
+    else if (ac) { c.fillStyle = col; c.beginPath(); c.moveTo(0, 860); c.lineTo(512, 600); c.lineTo(512, 700); c.lineTo(0, 970); c.fill(); c.fillStyle = "rgba(255,255,255,.85)"; c.beginPath(); c.moveTo(0, 835); c.lineTo(512, 575); c.lineTo(512, 588); c.lineTo(0, 848); c.fill(); c.save(); c.translate(250, 470); c.scale(1, 0.6); c.fillStyle = "#fff"; c.font = "900 120px Arial, sans-serif"; c.textAlign = "center"; c.fillText(String(o.nation || "FRA").slice(0, 3), 0, 0); c.restore(); }
     return D.finirToile(cv);
   };
   // spi / gennaker : coupe tri-radiale, couleur du gilet et blanc, nation en grand

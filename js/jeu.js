@@ -170,6 +170,7 @@
       const NR = { equipier: "Équipier", n1: "N1 (avant)", n2: "N2 (piano)", regleur: "Régleur spi", gv: "Grand-voile", gvAC: "Régleur de grand-voile", focAC: "Régleur de foc", cycliste: "Cycliste", barreur2: "Barreur bâbord", aileF50: "Régleur d'aile", volF50: "Contrôle du vol", grinder: "Grinder", strat: "Stratège" };
       if (fM.equipage) bandeau(j.equipier ? T("Ton poste") + " : " + (net.roles || []).map(r => T(NR[r] || r)).join(" + ") + " · " + T("le barreur pilote") : T(/^AC|^F50/.test(serie) ? "Tu barres, ton équipage règle les voiles et pédale pour le vol" : "Tu barres, ton équipage envoie le spi et règle"), "info");
     } else { document.body.classList.remove("equipier", "eqChoquer"); $("bSpi").hidden = true; j.actions = null; }
+    j.man = j.equipier || j.jury || j.spectateur || j.mode === "vitrine" ? null : ILCA.manoeuvres.creer(serie);
     j.parId = {}; j.flotte.forEach(e => j.parId[e.id] = e);
     j.etats = j.flotte.filter(e => !((j.jury || j.spectateur) && e.joueur)).map(e => e.s);   // le jury ne court pas : pas de voilier à lui sur l'eau
     // fantôme (contre-la-montre)
@@ -363,6 +364,7 @@
     if (k === "KeyT" && !e.repeat) tours();
     if (k === "KeyQ" && !e.repeat) pompeDemande = true;
     if (k === "KeyF" && !e.repeat) surfDemande = true;
+    if (k === "KeyB" && !e.repeat) manAppui();   // bouton de manœuvre selon l'allure
     if (k === "KeyX" && !e.repeat) protester();
     if (k === "KeyE" && !e.repeat) $("hails").hidden = !$("hails").hidden;
     if (!$("hails").hidden && /^Digit[1-8]$/.test(k)) { $("hails").hidden = true; emote((J && J.spectateur ? ROUE_S : ROUE_J)[+k.slice(5) - 1]); }
@@ -738,6 +740,20 @@
     if (e.j !== surfVu.j) el.style.setProperty("--j", e.j);
     surfVu = e;
   }
+  // Bouton de manœuvre : il apparaît quand on change d'allure ; l'anneau se vide jusqu'à ce que l'équipage le fasse tout seul
+  let manVu = {};
+  function majMan() {
+    const M = J.man, k = M && !J.auto && !J.toursAuto && !J.moi.s.chavire ? M.file[0] || "" : "", r = k ? Math.round(M.reste * 40) / 40 : 0, el = $("bMan");
+    if (k !== manVu.k) { el.hidden = !k; if (k) el.textContent = T(ILCA.manoeuvresCfg.actions[k].nom); }
+    if (r !== manVu.r) el.style.setProperty("--j", r);
+    manVu = { k, r };
+  }
+  function manAppui() {
+    if (!J || !J.man || $("bMan").hidden) return;
+    const r = ILCA.manoeuvres.appuyer(J.man, J.moi.s); if (!r) return;
+    vibrer(r.relance ? [25, 30, 45] : 20); if (r.relance && ILCA.son && ILCA.son.ding) ILCA.son.ding(1);
+  }
+  $("bMan").addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); manAppui(); });
   // Repère sur la barre : de quel côté pousser pour passer la vague (lofer en montant, abattre en descendant). Seulement quand il y a des vagues à jouer.
   let vagVu = { o: -1, p: 9 };
   function majRepereVague() {
@@ -753,6 +769,7 @@
     const bl = [], lim = ILCA.physique.byTheLeeMax || 38;
     if (B.surf > 0.6) bl.push('<span class="surf">' + T("SURF") + ((B.surfCombo || 0) > 1 ? " x" + B.surfCombo : "") + ((B.surfPousse || 0) > 0.04 ? " +" + fmt(B.surfPousse * (B.vPol || 0), 1) + " " + T("nds") : "") + "</span>");   // combo : vagues enchaînées bien placées
     const gv = (B.jeu || 0) * (B.jeuForce || 0) * ILCA.physique.barreVagues.gain * (B.vPol || 0); if (gv > 0.08 && !(B.vol > 0.5)) bl.push('<span class="surf">' + T("VAGUES") + " +" + fmt(gv, 1) + " " + T("nds") + "</span>");   // bien barré dans les vagues
+    if ((B.relance || 0) > 0.02) bl.push('<span class="surf">' + T("RELANCE") + " +" + fmt(B.relance * (B.vPol || 0), 1) + " " + T("nds") + "</span>");
     if (B.btl > 3 && Math.abs(B.TWA) > 140) bl.push('<span class="' + (B.btl > lim - 10 ? "alerte" : "btl") + '">' + T("Fausse panne") + " " + fmt(B.btl) + "°</span>");
     if (B.roulis > 0.35 && Math.abs(B.thd) > 0.25) majTele.tRoul = J.t;
     if (J.t - (majTele.tRoul || -9) < 2.5) bl.push('<span class="alerte">' + T("Roulis : borde un peu") + "</span>");
@@ -2003,7 +2020,8 @@
     const rq = j.multi ? chefRemorque(j) : null;
     if (rq) { ILCA.semirigide.remorquer(B, rq.chef, dt, rq.arr, (ILCA.semirigideData.remorque || {}).corde || 8); if (!j.vuRemorque) { j.vuRemorque = true; bandeau(T("Le jury te remorque"), "info"); } }
     else { if (j.vuRemorque) { j.vuRemorque = false; B.remorque = false; bandeau(T("Remorque larguée"), "info"); }
-    S.pas(B, dt, { assiste: true, choquer: choquerTenu || !!keys.ArrowDown || !!j.choquerEq, ecoute: 0, pompe: pompeDemande, surfer: surfDemande, manoeuvre: !!j.auto, empanner: !!(j.auto && j.auto.type === "empannage"), courant: vent.courant(B.x, B.z) }, w, j.mer, { poids: ILCA.physique.poidsMarin }); }
+    if (j.man) ILCA.manoeuvres.pas(j.man, B, dt, !j.duo);   // boutons selon l'allure (js/manoeuvres.js)
+    S.pas(B, dt, { assiste: true, choquer: choquerTenu || !!keys.ArrowDown || !!j.choquerEq, ecoute: 0, decalageEcoute: ILCA.manoeuvres.decalage(j.man), pompe: pompeDemande, surfer: surfDemande, manoeuvre: !!j.auto, empanner: !!(j.auto && j.auto.type === "empannage"), courant: vent.courant(B.x, B.z) }, w, j.mer, { poids: ILCA.physique.poidsMarin }); }
     pompeDemande = false; surfDemande = false;
     // vibrations (Charles) : l'étrave qui tape dans une vague, plus fort quand ça tape fort (B.choc : 0 à 1)
     { const ch = B.choc || 0; if (ch > 0.3 && !j.chocHaut && j.t - (j.tChocV == null ? -9 : j.tChocV) > 0.7) { vibrer(Math.round(12 + 40 * Math.min(1, ch))); j.tChocV = j.t; } j.chocHaut = ch > 0.25; }
@@ -2146,7 +2164,7 @@
       { const xB = ILCA.physique.barreExpo || 1, bc = j.barreCible || 0; cBarre.place(Math.sign(bc) * Math.pow(Math.abs(bc), 1 / xB)); }
       // réglages de voile automatiques : le marin suit le guide de réglage
       tRegl += dt;
-      if (tRegl > 0.5 && ST.options.regl !== "manuel" && B.ideal) { tRegl = 0; for (const k of QK) B.reg[k] += (B.ideal[k] - B.reg[k]) * 0.5; }
+      if (tRegl > 0.5 && ST.options.regl !== "manuel" && B.ideal) { tRegl = 0; for (const k of QK) if (k !== "derive" || !ILCA.manoeuvres.deriveAttend(j.man)) B.reg[k] += (B.ideal[k] - B.reg[k]) * 0.5; }
       if (((j.t * 2) | 0) !== ((j.t * 2 - dt * 2) | 0)) majMer(false);
       R.setHeure(j.heureVitrine != null ? j.heureVitrine : j.vent.heure());
       if (j.jury && j.semi) {
@@ -2227,7 +2245,7 @@
     volumeSono(j);
     for (const q of semis) q.Z.evts.length = 0;
     tHud += dt;
-    if (!(j.jury && j.semi)) { majSurf(); majRepereVague(); }
+    if (!(j.jury && j.semi)) { majSurf(); majMan(); majRepereVague(); }
     if (tHud > 0.1) { tHud = 0; if (j.com && !j.pause) majCommentaire(); if (j.jury && j.semi) { majJuryHud(); majCourseHud(); dessineCompas(j.semi.Z); } else { majTele(); majCourseHud(); if (j.chat) majChatHud(); if (j.surv) majSurvieHud(); majIdeal(); dessineCompas(B); } }
     if (j.jury && j.semi) $("jVolSvg").style.transform = "rotate(" + (j.semi.Z.volant * 540).toFixed(1) + "deg)";   // comme un vrai volant : 1,5 tour de chaque côté
     if (!j.vitrine && j.mode !== "vitrine") { ILCA.carte.maj(j, dt); ILCA.carte.balise(j); }

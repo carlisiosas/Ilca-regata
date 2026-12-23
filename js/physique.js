@@ -635,7 +635,7 @@
     // Choquer, le pompage, les réglages et le coup de barre.
     const strict = P.polaireStricte && inp.assiste && !inp.choquer && !B.choque && !B.chavire && !croise;
     const PrelV = strict ? 1 : Prel, fBtlV = strict ? fBtl / fRoul : fBtl;
-    const vt = vPol * fBtlV * (1 + (B.pompeK || 0) + (B.surfPousse || 0)) * Math.pow(PrelV, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
+    const vt = vPol * fBtlV * (1 + (B.pompeK || 0) + (B.surfPousse || 0) + (B.relance || 0)) * Math.pow(PrelV, P.sensibiliteReglage) * fPoids * fDerive * fPos * QR.f * (1 - P.traineeSafran * Math.sin(rud) ** 2);
     B.vCible = vt;
     // dans les vagues le vent apparent et la gîte font varier la vitesse cible à chaque vague : on la lisse,
     // le bateau garde son erre (Charles : jamais plus de 0,4 nd de perte en haut des vagues)

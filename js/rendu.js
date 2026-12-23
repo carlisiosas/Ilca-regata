@@ -1834,7 +1834,33 @@
     return out.copy(a).addScaledVector(dn, x).addScaledVector(p, h);
   }
   // pose du marin debout (planche, kite) : bassin, inclinaison, orientation, pieds et mains visés (repère de la planche)
-  function poseRider(B, hip, lean, yaw, piedAv, piedAr, hAv, hAr, side) {
+  // L'ÉQUIPAGE TRAVAILLE (v1.92, Charles) : on le voit border (tractions main sur main), choquer (il file), hisser le spi, traverser le bateau.
+  // travail : ce qu'il fait maintenant. Ordre du joueur (js/manoeuvres.js : s.geste), sinon lu sur l'allure (bots, joueurs en ligne) :
+  // l'allure se ferme = il borde, elle s'ouvre = il choque. a = intensité 0..1, sens 1 borde / -1 choque, ph = phase du geste.
+  function travail(B, s, dt) {
+    const W = B.trav || (B.trav = { a: 0, sens: 1, ph: 0, allure: null, tv: 0 }), al = Math.abs(s.TWA || 0);
+    if (!(dt > 0)) return W;
+    dt = Math.min(dt, 0.2);
+    W.tv += (S.clamp(W.allure == null ? 0 : (al - W.allure) / dt, -40, 40) - W.tv) * Math.min(1, dt * 1.5); W.allure = al;
+    const g = s.chavire ? 0 : s.gesteT > 0 && s.geste ? s.geste : Math.abs(W.tv) > 3.5 ? -Math.sign(W.tv) : 0;
+    if (g) W.sens = g;
+    W.a += ((g ? 1 : 0) - W.a) * Math.min(1, dt * (g ? 6 : 2.5)); W.ph += dt * (W.sens > 0 ? 7.5 : 4.5);
+    return W;
+  }
+  // passage d'une pose à l'autre sans saut : le corps glisse vers sa nouvelle place, il se lève pour traverser et enjambe
+  function poseDouce(M, dt, hip, lean, yaw, pAv, pAr, vite) {
+    const Q = M.pose;
+    if (!Q) { M.pose = { hip: hip.clone(), pAv: pAv.clone(), pAr: pAr.clone(), lean, yaw, haut: 0 }; return M.pose; }
+    dt = S.clamp(dt || 0, 0, 0.2);
+    const k = 1 - Math.exp(-dt * (vite || 3.5)), d = Math.min(1, Q.hip.distanceTo(hip) / 0.9);
+    Q.hip.lerp(hip, k); Q.pAv.lerp(pAv, k); Q.pAr.lerp(pAr, k); Q.lean += (lean - Q.lean) * k;
+    Q.yaw += Math.atan2(Math.sin(yaw - Q.yaw), Math.cos(yaw - Q.yaw)) * k; Q.haut += ((d > 0.12 ? d : 0) - Q.haut) * Math.min(1, dt * 6);
+    hip.copy(Q.hip); hip.y += 0.3 * Q.haut; pAv.copy(Q.pAv); pAv.y += 0.25 * Q.haut; pAr.copy(Q.pAr); pAr.y += 0.25 * Q.haut;
+    return Q;
+  }
+  // W (facultatif) : geste en cours { a, sens, ph, seul : main avant seulement (l'autre tient la barre), drisse : il hisse au-dessus de la tête }
+  function poseRider(B, hip, lean, yaw, piedAv, piedAr, hAv, hAr, side, W) {
+    if (W && W.a > 0.02) lean += W.a * (W.sens > 0 ? 0.1 * Math.sin(W.ph) + 0.04 : -0.06);
     const M = B.M, P = tmpV;
     M.torse.position.copy(hip);
     M.torse.rotation.set(lean, yaw, 0);   // face sous le vent, un peu tourné vers l'avant, pendu en arrière
@@ -1846,6 +1872,12 @@
     const avant = pres(hanche, piedAv, piedAr), pieds = [], mains = [];
     pieds[avant] = piedAv; pieds[1 - avant] = piedAr;
     const ea = pres(epaule, hAv, hAr); mains[ea] = hAv; mains[1 - ea] = hAr;
+    if (W && W.a > 0.02) for (let i = 0; i < 2; i++) {
+      if (W.seul && i !== ea) continue;
+      const c = 0.5 - 0.5 * Math.cos(W.ph + i * Math.PI), sx = (i ? 1 : -1) * 0.09, m = P[9];   // une main tire pendant que l'autre va chercher plus loin
+      if (W.drisse) m.set(sx * 0.6, 1.0 - 0.6 * c, -0.3); else if (W.sens > 0) m.set(sx, 0.3 + 0.06 * Math.sin(W.ph + i * Math.PI), -0.52 + 0.33 * c); else m.set(sx, 0.28, -0.3 - 0.2 * c);
+      mains[i].lerp(m.applyMatrix4(M.torse.matrix), W.a);
+    }
     const poleG = new T.Vector3(side, 0.3, -0.2), poleB = new T.Vector3(0, -1, 0.3);
     for (let i = 0; i < 2; i++) {
       const hp = hanche(i).clone(), pd = pieds[i].clone().setY(pieds[i].y + 0.06);
@@ -1894,13 +1926,15 @@
     B._ok = true;
     // gréement : quête arrière, inclinaison au vent selon la puissance ; à l'eau quand on tombe
     const tc = s.tChute != null && ch ? s.tChute : (ch ? 2 : 0), chute = ch ? Math.min(1, tc * 1.6) : 0;
-    const pp = s.tPompe != null ? Math.max(0, 1 - (s.t - s.tPompe) / 0.45) : 0, pompe = Math.sin(pp * Math.PI);
+    const W = travail(B, s, loin ? dt * 4 : dt), wa = ch ? 0 : W.a * (W.sens > 0 ? 0.6 * (0.5 - 0.5 * Math.cos(W.ph)) : -0.5 * Math.min(1, W.a));   // il borde le wishbone par à-coups, ou il l'ouvre
+    const pp = s.tPompe != null ? Math.max(0, 1 - (s.t - s.tPompe) / 0.45) : 0, pompe = Math.max(Math.sin(pp * Math.PI), Math.abs(wa)) * (wa < 0 ? -1 : 1);
     const puiss = S.clamp(((s.TWS || 10) - 4) / 10, 0.2, 1);
     B.gLean.rotation.x = 0.16 + 0.1 * pompe - 0.05 * lisse;
     B.gLean.rotation.z = (1 - chute) * side * (0.18 + 0.2 * puiss) + chute * (-side * 1.45);
     // angle de la voile autour du mât : comme la bôme de l'ILCA, un peu plus bordé (planche rapide, vent apparent en avant)
     const bv = side * S.clamp(Math.abs(s.AWA || 40) - 17, 6, 85);   // ~17° d'incidence sur le vent apparent (aussi pour les planches distantes)
-    B.gRot.rotation.y = (bv - side * 14 * pompe) * D2R;
+    B.bvV = B.bvV == null || dt <= 0 ? bv : B.bvV + (bv - B.bvV) * Math.min(1, (loin ? dt * 4 : dt) * 7);   // la voile passe d'un bord à l'autre sans saut
+    B.gRot.rotation.y = (B.bvV - side * 14 * pompe) * D2R;
     // voile
     const { sp, NU, NV, yW, Lw, hMat } = B, depth = 0.09 * (1 - 0.6 * S.clamp((10 - (s.incidence != null ? s.incidence : 14)) / 9, 0, 1));
     const vb = yW / hMat; let k = 0;
@@ -1932,10 +1966,12 @@
       lean = 0.9; piedAv.set(hip.x + 0.1, hip.y - 0.7, hip.z - 0.2); piedAr.set(hip.x - 0.1, hip.y - 0.75, hip.z + 0.2);
       hAv.set(hip.x + 0.3, hip.y + 0.5, hip.z - 0.4); hAr.set(hip.x - 0.2, hip.y + 0.6, hip.z - 0.2);
     } else {
-      lean = 0.25 + 0.45 * puiss * (0.4 + 0.6 * lisse);
-      hip = new T.Vector3(ws * (0.32 + 0.35 * Math.sin(lean)), 0.17 + 0.86 * Math.cos(lean * 0.8) - 0.12 * pompe, 0.5);
+      const pt = S.clamp((Math.abs(s.TWA || 0) - 95) / 40, 0, 1);   // au portant : plus droit, le poids un peu en arrière
+      lean = (0.25 + 0.45 * puiss * (0.4 + 0.6 * lisse)) * (1 - 0.35 * pt);
+      hip = new T.Vector3(ws * (0.32 + 0.35 * Math.sin(lean)), 0.17 + 0.86 * Math.cos(lean * 0.8) - 0.12 * Math.abs(pompe), 0.5 + 0.12 * pt);
     }
-    poseRider(B, hip, lean, Math.atan2(-side, S.clamp(0.35 - 0.2 * lisse, 0, 1)), piedAv, piedAr, hAv, hAr, side);
+    const Q = poseDouce(M, loin ? dt * 4 : dt, hip, lean, Math.atan2(-side, S.clamp(0.35 - 0.2 * lisse, 0, 1)), piedAv, piedAr, ch ? 9 : 6);
+    poseRider(B, hip, Q.lean, Q.yaw, piedAv, piedAr, hAv, hAr, side);
     const M2 = M, P2 = P;
     // bouts de harnais : du crochet au wishbone
     const cro = P2[6].set(0, 0.08, -0.17).applyMatrix4(M2.torse.matrix).clone();
@@ -2057,13 +2093,14 @@
       lean = 0.3 + 0.5 * puiss * (0.4 + 0.6 * lisse);
       hip = new T.Vector3(ws * (0.12 + 0.45 * Math.sin(lean)), 0.1 + 0.86 * Math.cos(lean * 0.8), 0.06);
     }
+    const W = travail(B, s, loin ? dt * 4 : dt), Q = poseDouce(B.M, loin ? dt * 4 : dt, hip, lean, Math.atan2(-side, 0.55), piedAv, piedAr, ch ? 9 : 6); lean = Q.lean;
     // aile : dans la fenêtre de vent, côté de la route ; haute posée, basse et puissante en vol, à l'eau après une chute
     const a = Math.abs(s.TWA != null ? s.TWA : 90) * D2R, dw = P[0].set(side * Math.sin(a), 0, Math.cos(a));
     const f = P[1].set(0, 0, -1).addScaledVector(dw, -(-dw.z)); if (f.lengthSq() < 1e-4) f.set(side, 0, 0); f.normalize();
     const beta = (ch ? 10 : 72 - 8 * sine) * D2R, kd = P[2].copy(dw).multiplyScalar(Math.cos(beta)).addScaledVector(f, Math.sin(beta)).normalize();
     const elevC = ch ? Math.min(B.kElev, 4) : (KF.elevation[0] + (KF.elevation[1] - KF.elevation[0]) * lisse) + 12 * sine;
     B.kElev += (elevC - B.kElev) * Math.min(1, dt * (ch ? Math.min(3, tc * 1.5) : 0.8));
-    const e = B.kElev * D2R, barre = P[3].copy(hip).add(P[8].set(0, 0.42, 0)).addScaledVector(kd, 0.5);
+    const e = B.kElev * D2R, barre = P[3].copy(hip).add(P[8].set(0, 0.42, 0)).addScaledVector(kd, 0.5 - (ch ? 0 : W.a * W.sens * (0.09 + 0.05 * Math.sin(W.ph))));   // il tire la barre pour border, il la laisse monter pour choquer
     const kp = P[4].copy(barre).addScaledVector(kd, KF.ligne * Math.cos(e)).addScaledVector(_kb.up, KF.ligne * Math.sin(e));
     kp.y = Math.max(kp.y, -B.pl.position.y - B.root.position.y + B.bobY - 0.05 + 0.3);
     // repère de l'aile : y = le long des lignes (vers l'extérieur), z = corde (bord d'attaque face au vent)
@@ -2079,7 +2116,7 @@
     const hA = g0.clone().lerp(barre, 0.35), hR = g1.clone().lerp(barre, 0.35), barreC = barre.clone();   // (poseRider réutilise les vecteurs temporaires)
     const avant = hA.z < hR.z;
     if (ch) { hA.set(hip.x + 0.3, hip.y + 0.5, hip.z - 0.4); hR.set(hip.x - 0.2, hip.y + 0.6, hip.z - 0.2); }
-    poseRider(B, hip, lean, Math.atan2(-side, 0.55), piedAv, piedAr, avant ? hA : hR, avant ? hR : hA, side);
+    poseRider(B, hip, lean, Q.yaw, piedAv, piedAr, avant ? hA : hR, avant ? hR : hA, side);
     // chicken loop : du crochet au milieu de la barre
     const cro = P[10].set(0, 0.08, -0.17).applyMatrix4(B.M.torse.matrix).clone();
     B.M.bouts[0].visible = !ch; B.M.bouts[1].visible = false; lien(B.M.bouts[0], cro, barreC);
@@ -2786,36 +2823,41 @@
       }
       SP.sg.attributes.position.needsUpdate = true; SP.sg.computeVertexNormals();
     }
-    // équipage : au trapèze dans la brise (équipier du 470, les deux sur le Nacra), au rappel sinon ; à l'eau quand on chavire
-    const tws = s.TWS || 10, puiss = S.clamp((tws - 5) / 9, 0, 1) * (aT < 150 ? 1 : 0.3);
-    const trapE = !ch && tws > (D.cata ? 8 : 10.5) && aT < (D.cata ? 160 : 140), trapB = !ch && D.cata && tws > 10 && aT < 160;
+    // équipage : au trapèze dans la brise (équipier du 470, les deux sur le Nacra), au rappel sinon ; rentré au portant ; à l'eau quand on chavire
+    const dtE = loin ? dt * 4 : dt, W = travail(B, s, dtE), hisse = !ch && !D.ac && !D.f50 && (spiOn ? sv < 0.93 : sv > 0.07);   // hisse : on envoie ou on affale le spi
+    const tws = s.TWS || 10, ouvert = S.clamp((aT - 95) / 50, 0, 1), puiss = S.clamp((tws - 5) / 9, 0, 1) * (1 - 0.85 * ouvert);
+    const trapE = !ch && !hisse && tws > (D.cata ? 8 : 10.5) && aT < (D.cata ? 160 : tws > 18 ? 135 : 112), trapB = !ch && D.cata && tws > 10 && aT < 160;
     const bordX = D.cata ? D.ecart + D.larg * 0.8 : D.larg * 0.9, yBord = yP + (D.cata ? 0.02 : 0);
     const poser = (M, zz, trap, avant, iT) => {
-      let hip, lean, pAv, pAr, hAv, hAr;
-      if (ch) { hip = new T.Vector3(ws * (bordX + 0.6), -0.5, zz); lean = 0.9; pAv = hip.clone().add(new T.Vector3(0.1, -0.7, -0.2)); pAr = hip.clone().add(new T.Vector3(-0.1, -0.75, 0.2)); hAv = hip.clone().add(new T.Vector3(ws * -0.3, 0.6, -0.3)); hAr = hip.clone().add(new T.Vector3(ws * -0.3, 0.6, 0.1)); }
-      else if (trap) {
+      const barreur = M === B.M, tire = hisse && !barreur; let hip, lean, pAv, pAr, yaw = Math.atan2(-side, avant);
+      if (ch) { hip = new T.Vector3(ws * (bordX + 0.6), -0.5, zz); lean = 0.9; pAv = hip.clone().add(new T.Vector3(0.1, -0.7, -0.2)); pAr = hip.clone().add(new T.Vector3(-0.1, -0.75, 0.2)); }
+      else if (tire) {
+        // debout au pied du mât : il hisse (ou affale) le spi à la drisse
+        const yF = D.cata ? yBord : 0.12; lean = -0.05; yaw = 0; hip = new T.Vector3(ws * 0.16, yF + 0.84, zM + 0.62);
+        pAv = new T.Vector3(ws * 0.02, yF, zM + 0.5); pAr = new T.Vector3(ws * 0.32, yF, zM + 0.72);
+      } else if (trap) {
         // debout sur le bord, corps presque à l'horizontale au bout du fil
         lean = 1.25 + 0.15 * puiss; hip = new T.Vector3(ws * (bordX + 0.62), yBord + 0.62, zz);
         pAv = new T.Vector3(ws * bordX, yBord, zz - 0.22); pAr = new T.Vector3(ws * bordX, yBord, zz + 0.26);
       } else {
-        // assis au rappel sur le bord, pieds sous les sangles
-        lean = 0.35 + 0.75 * puiss; hip = new T.Vector3(ws * (bordX - 0.02 + 0.25 * Math.sin(lean)), yBord + 0.08, zz);
+        // assis au rappel sur le bord, pieds sous les sangles ; au portant il rentre et se redresse
+        lean = 0.35 * (1 - 0.7 * ouvert) + 0.75 * puiss; hip = new T.Vector3(ws * (bordX - 0.02 - 0.16 * ouvert + 0.25 * Math.sin(lean)), yBord + 0.08, zz);
         const yF = D.cata ? yBord : 0.1;
-        pAv = new T.Vector3(ws * (bordX - 0.6), yF, zz - 0.25); pAr = new T.Vector3(ws * (bordX - 0.55), yF, zz + 0.2);
+        pAv = new T.Vector3(ws * (bordX - 0.6 - 0.1 * ouvert), yF, zz - 0.25); pAr = new T.Vector3(ws * (bordX - 0.55 - 0.1 * ouvert), yF, zz + 0.2);
       }
-      const yaw = Math.atan2(-side, avant);
-      if (!ch) {   // mains devant la poitrine (repère du corps) : l'écoute dans l'une, le stick ou le bout de réglage dans l'autre
-        corpsE.set(lean, yaw, 0); const cy = 0.02 * Math.sin(t * 1.7 + zz);
-        hAv = new T.Vector3(ws * 0.13, 0.36 + cy, -0.4).applyEuler(corpsE).add(hip); hAr = new T.Vector3(-ws * 0.15, 0.24 - cy, -0.36).applyEuler(corpsE).add(hip);
-      }
-      poseRider({ M }, hip, lean, yaw, pAv, pAr, hAv, hAr, side);
-      const tr = B.trap[iT]; tr.visible = !!trap;
-      if (trap) { const cro = tmpV[10].set(0, 0.08, -0.17).applyMatrix4(M.torse.matrix).clone(); lien(tr, cro, new T.Vector3(0, B.yH - 0.1, zM)); }
+      const Q = poseDouce(M, dtE, hip, lean, yaw, pAv, pAr, ch ? 9 : 4); lean = Q.lean; yaw = Q.yaw;
+      // mains devant la poitrine (repère du corps) : l'écoute dans l'une, le stick ou le bout de réglage dans l'autre
+      corpsE.set(lean, yaw, 0); const cy = 0.02 * Math.sin(t * 1.7 + zz);
+      const hAv = ch ? hip.clone().add(new T.Vector3(ws * -0.3, 0.6, -0.3)) : new T.Vector3(ws * 0.13, 0.36 + cy, -0.4).applyEuler(corpsE).add(hip);
+      const hAr = ch ? hip.clone().add(new T.Vector3(ws * -0.3, 0.6, 0.1)) : new T.Vector3(-ws * 0.15, 0.24 - cy, -0.36).applyEuler(corpsE).add(hip);
+      const G = ch ? null : tire ? { a: 1, sens: 1, ph: W.ph * 1.2, drisse: true } : barreur ? { a: W.a, sens: W.sens, ph: W.ph, seul: true } : { a: Math.max(W.a, 0.4 * sv), sens: W.a > 0.3 ? W.sens : 1, ph: W.a > 0.3 ? W.ph : t * 2.2 };   // sous spi, l'équipier règle sans arrêt
+      poseRider({ M }, hip, lean, yaw, pAv, pAr, hAv, hAr, side, G);
+      const tr = B.trap[iT]; tr.visible = !!trap && Q.lean > 0.9;
+      if (tr.visible) { const cro = tmpV[10].set(0, 0.08, -0.17).applyMatrix4(M.torse.matrix).clone(); lien(tr, cro, new T.Vector3(0, B.yH - 0.1, zM)); }
       // écoute de la main avant à sa poulie, stick de la main arrière à la barre (barreur) ou bout de spi (équipier)
       M.bouts[0].visible = M.bouts[1].visible = !ch;
       if (!ch) {
-        const barreur = M === B.M;
-        lien(M.bouts[0], hAv, barreur ? (D.cata ? tmpV[13].set(ws * 0.3, 0.63, 1.6) : tmpV[13].set(0, 0.17, 0.95)) : (D.cata ? tmpV[13].set(ws * 0.72, 0.6, D.mat + 0.1) : tmpV[13].set(ws * 0.5, 0.42, 0.2)));
+        lien(M.bouts[0], hAv, tire ? tmpV[13].set(0, yP + 2.6, zM + 0.06) : barreur ? (D.cata ? tmpV[13].set(ws * 0.3, 0.63, 1.6) : tmpV[13].set(0, 0.17, 0.95)) : (D.cata ? tmpV[13].set(ws * 0.72, 0.6, D.mat + 0.1) : tmpV[13].set(ws * 0.5, 0.42, 0.2)));
         lien(M.bouts[1], hAr, barreur ? (D.cata ? tmpV[14].set(ws * 0.2, 0.6, D.L / 2 - 0.55) : tmpV[14].set(0, 0.45, D.L / 2 - 1.1)) : (D.cata ? tmpV[14].set(0, 0.52, D.mat + 0.1) : tmpV[14].set(0, 0.4, D.mat + 0.15)));
         if (barreur) M.bouts[1].scale.x = M.bouts[1].scale.z = 2.2;   // le stick est une vraie barre, pas un bout
       }
@@ -2824,13 +2866,16 @@
       // F50 : les 6 équipiers dans les pods de la coque au vent (ils traversent à chaque virement), assis bas ;
       // barreur et régleur d'aile derrière, grinders qui moulinent devant
       const liste = [B.M, B.ME].concat(B.autres), yP = B.yPont, xC = ws * D.ecart;
+      B.phG = (B.phG || 0) + dtE * (3 + 8 * W.a);   // les grinders moulinent doucement, et à fond quand on règle l'aile
       liste.forEach((M, i) => {
-        const zz = D.places[i], dx = (i % 2 ? 0.16 : -0.16), x = xC + dx, gr = i >= 3, ph = t * 7 + i;
+        const zz = D.places[i], dx = (i % 2 ? 0.16 : -0.16), x = xC + dx, gr = i >= 3, regl = i === 1, ph = B.phG + i;
         const hip = new T.Vector3(x, yP + 0.25, zz), lean = gr ? -0.55 : -0.2;
         const pAv = new T.Vector3(x - 0.1, yP - 0.05, zz - 0.55), pAr = new T.Vector3(x + 0.1, yP - 0.05, zz - 0.5);
+        const Q = poseDouce(M, dtE, hip, lean, 0, pAv, pAr, 2.4 - 0.12 * i), course = Q.haut;   // au virement, ils courent sur le filet l'un après l'autre
         const cx = gr ? 0.12 * Math.cos(ph) : 0, cy = gr ? 0.12 * Math.sin(ph) : 0;
-        const hAv = new T.Vector3(x - 0.15, yP + 0.65 + cy, zz - 0.5 + cx), hAr = new T.Vector3(x + 0.15, yP + 0.65 - cy, zz - 0.5 - cx);
-        poseRider({ M }, hip, lean, 0, pAv, pAr, hAv, hAr, side);
+        if (course > 0.05) { hip.y += 0.35 * course; const f = 0.35 * course * Math.sin(t * 13 + i); pAv.x += f; pAr.x -= f; pAv.z += 0.45 * course; pAr.z += 0.45 * course; }
+        const hAv = new T.Vector3(hip.x - 0.15, hip.y + 0.4 + cy, hip.z - 0.5 + cx), hAr = new T.Vector3(hip.x + 0.15, hip.y + 0.4 - cy, hip.z - 0.5 - cx);
+        poseRider({ M }, hip, Q.lean, 0, pAv, pAr, hAv, hAr, side, regl && course < 0.3 ? W : null);
         M.bouts[0].visible = M.bouts[1].visible = false;
       });
       B.trap[0].visible = B.trap[1].visible = false;
@@ -2838,7 +2883,7 @@
       // AC75 / AC40 : équipiers dans les tranchées (seuls casques et épaules dépassent) : barreurs assis au volant,
       // cyclistes penchés sur le guidon, les pieds sur les pédales qui tournent (plus vite quand ça pompe)
       const liste = [B.M, B.ME].concat(B.autres), yF = B.yFond;
-      B.phPed = (B.phPed || 0) + dt * (s.tPompe != null && s.t - s.tPompe < 1.2 ? 14 : 8);
+      B.phPed = (B.phPed || 0) + dt * (s.tPompe != null && s.t - s.tPompe < 1.2 ? 14 : 6 + 9 * W.a);
       liste.forEach((M, i) => {
         const zz = D.places[i], sxk = i % 2 ? 1 : -1, x = sxk * B.xTr, cyc = i >= 2 && !!B.pedaliers[i];
         let hip, lean, pAv, pAr, hAv, hAr;
@@ -2857,16 +2902,29 @@
       });
       B.trap[0].visible = B.trap[1].visible = false;
     } else if (D.quille) {
-      // quillard : équipiers assis au rappel sur le bord au vent, jambes par-dessus les filières ; barreur assis à l'arrière
-      const Lc = D.L, wq = z => B.w((z + Lc / 2) / Lc), hq = z => B.h((z + Lc / 2) / Lc);
-      const liste = [B.M, B.ME].concat(B.autres);
+      // quillard. Au près dans la brise : barreur et régleur assis au vent face à la voile, les autres jambes dehors.
+      // Au portant (ou petit temps) : bateau à plat, tout le monde dans le cockpit : le régleur au spi, un équipier debout à la descente (c'est lui qui hisse).
+      const Lc = D.L, wq = z => B.w((z + Lc / 2) / Lc), hq = z => B.h((z + Lc / 2) / Lc), zc0 = D.places[D.places.length - 1] + 0.3;
+      if (B.dedans == null || aT > 98 || aT < 86) B.dedans = aT > 92 || tws < 6;
+      const ded = B.dedans || hisse || ch, liste = [B.M, B.ME].concat(B.autres);
       liste.forEach((M, k) => {
-        const zz = D.places[k], bx = wq(zz) * 0.95, yb = hq(zz);
-        let hip, lean, pAv, pAr, hAv, hAr;
-        if (k === 0) { lean = 0.3 + 0.25 * puiss; hip = new T.Vector3(ws * (bx - 0.15), yb + 0.08, zz); pAv = new T.Vector3(ws * (bx - 0.75), 0.32, zz - 0.3); pAr = new T.Vector3(ws * (bx - 0.7), 0.32, zz + 0.1); hAv = hip.clone().add(new T.Vector3(-ws * 0.4, 0.3, -0.3)); hAr = hip.clone().add(new T.Vector3(-ws * 0.3, 0.3, 0.1)); }
-        else { lean = 0.25 + 0.45 * puiss; hip = new T.Vector3(ws * (bx + 0.05), yb + 0.1, zz); pAv = new T.Vector3(ws * (bx + 0.55), yb - 0.55, zz - 0.15); pAr = new T.Vector3(ws * (bx + 0.5), yb - 0.6, zz + 0.15); hAv = hip.clone().add(new T.Vector3(ws * 0.34, 0.15, -0.17)); hAr = hip.clone().add(new T.Vector3(ws * 0.32, 0.15, 0.13)); }
-        poseRider({ M }, hip, k ? -lean * 0.55 : lean, k ? Math.atan2(side, 0.35) : Math.atan2(-side, 0.5), pAv, pAr, hAv, hAr, side);
-        M.bouts[0].visible = M.bouts[1].visible = false;
+        const dehors = k >= 2 && !ded, debout = k === 2 && ded, ssv = k === 4 && ded, w = ssv ? -ws : ws;
+        const zz = !ded || k < 2 ? D.places[k] : debout ? zc0 + 0.3 : zc0 + (ssv ? 1.0 : 0.62), bx = wq(zz) * 0.95, yb = hq(zz);
+        let hip, lean, yaw, pAv, pAr;
+        if (dehors) { lean = -0.55 * (0.25 + 0.45 * puiss); yaw = Math.atan2(side, 0.35); hip = new T.Vector3(w * (bx + 0.05), yb + 0.1, zz); pAv = new T.Vector3(w * (bx + 0.55), yb - 0.55, zz - 0.15); pAr = new T.Vector3(w * (bx + 0.5), yb - 0.6, zz + 0.15); }
+        else if (debout) { lean = hisse ? -0.05 : 0.06; yaw = hisse ? 0 : -side * 0.5; hip = new T.Vector3(w * 0.12, 0.32 + (hisse ? 0.88 : 0.82), zz); pAv = new T.Vector3(w * -0.04, 0.32, zz - 0.1); pAr = new T.Vector3(w * 0.3, 0.32, zz + 0.12); }
+        else { lean = ded ? 0.12 : 0.28 + 0.3 * puiss; yaw = Math.atan2(w, k === 0 ? 0.5 : 0.9); hip = new T.Vector3(w * (bx - (ded ? 0.24 : 0.13)), yb + 0.08, zz); pAv = new T.Vector3(w * (bx - 0.75), 0.32, zz - 0.3); pAr = new T.Vector3(w * (bx - 0.7), 0.32, zz + 0.1); }
+        const Q = poseDouce(M, dtE, hip, lean + 0.02 * Math.sin(t * 1.1 + k * 2), yaw, pAv, pAr, 3.6 - 0.35 * k);
+        corpsE.set(Q.lean, Q.yaw, 0);
+        const loc = (x, y, z) => new T.Vector3(x, y, z).applyEuler(corpsE).add(hip); let hAv, hAr, G = null;
+        if (k === 0) { hAv = hip.clone().add(new T.Vector3(-ws * 0.4, 0.3, -0.3)); hAr = hip.clone().add(new T.Vector3(-ws * 0.3, 0.3, 0.1)); G = { a: W.a * 0.7, sens: W.sens, ph: W.ph, seul: true }; }
+        else if (dehors) { hAv = hip.clone().add(new T.Vector3(ws * 0.34, 0.15, -0.17)); hAr = hip.clone().add(new T.Vector3(ws * 0.32, 0.15, 0.13)); }
+        else if (k === 1) { hAv = loc(ws * 0.12, 0.34, -0.4); hAr = loc(-ws * 0.12, 0.26, -0.32); G = { a: Math.max(W.a, 0.45 * sv), sens: W.a > 0.3 ? W.sens : 1, ph: W.a > 0.3 ? W.ph : t * 2.2 }; }   // il règle l'écoute, et le spi sans arrêt
+        else if (debout) { hAv = loc(-0.24, 0.12, -0.3); hAr = loc(0.24, 0.12, -0.3); if (hisse) G = { a: 1, sens: 1, ph: W.ph * 1.2, drisse: true }; }
+        else { hAv = loc(-0.16, 0.06, -0.36); hAr = loc(0.16, 0.06, -0.36); if (hisse || W.a > 0.3) G = { a: hisse ? 0.8 : W.a, sens: hisse ? 1 : W.sens, ph: W.ph + k }; }
+        poseRider({ M }, hip, Q.lean, Q.yaw, pAv, pAr, hAv, hAr, side, G);
+        M.bouts[1].visible = false; M.bouts[0].visible = !ch && (k === 1 || (debout && hisse));
+        if (M.bouts[0].visible) lien(M.bouts[0], hAv, k === 1 ? tmpV[13].set(side * D.larg * 0.8, hq(zz + 0.3) + 0.12, zz + 0.3) : tmpV[13].set(0, yP + 2.4, zM + 0.08));
       });
       B.trap[0].visible = B.trap[1].visible = false;
     } else {
@@ -3056,6 +3114,12 @@
     const toR = B.pRatchet.clone().sub(shF), dR = toR.length();
     let handF = shF.clone().add(toR.multiplyScalar(Math.min(0.5, dR * 0.7) / dR));
     if (B._pompe > 0) handF.lerp(shF.clone().add(new T.Vector3(ws * 0.1, -0.05, 0.12 + 0.1 * Math.max(0, B._pompe - 1))), Math.min(0.85, 0.55 * B._pompe));   // tire l'écoute vers soi (grand coup au surf)   // tire l'écoute vers soi
+    // il borde main sur main, ou il laisse filer l'écoute (v1.92)
+    const W = travail(B, s, B._tTrav != null ? S.clamp((t || 0) - B._tTrav, 0, 0.2) : 0); B._tTrav = t || 0;
+    if (W.a > 0.02 && env < 0.2) {
+      const c = 0.5 - 0.5 * Math.cos(W.ph), but = shF.clone().add(new T.Vector3(ws * 0.1, -0.02, 0.1)), loinM = shF.clone().add(toR.clone().normalize().multiplyScalar(0.54));
+      handF.lerp(W.sens > 0 ? loinM.lerp(but, c) : loinM.lerp(but, 0.3 * c), W.a);
+    }
     B.tire.visible = false;
     if (env > 0) {
       const a = B.anim;

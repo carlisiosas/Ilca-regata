@@ -182,6 +182,12 @@ body.equipier #helm,body.equipier #bVmg,body.equipier:not(.eqChoquer) #bChoq,bod
 #bChoq{height:44px;min-height:44px;border-radius:22px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
 #bChoq.on{background:var(--ink);color:var(--glass2)}
 #bVmg{height:44px;min-height:44px;border-radius:22px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
+#bMan{position:absolute;right:calc(var(--m) + var(--sr, 0px) + 176px);bottom:calc(86px + var(--sb));height:52px;min-height:52px;padding:0 22px;border-radius:26px;font-size:16px;font-weight:650;background:var(--accent,#E4570B);color:#fff;pointer-events:auto;white-space:nowrap;animation:manPop .28s cubic-bezier(.2,1.5,.4,1);--j:1}
+#bMan[hidden]{display:none}
+#bMan::after{content:"";position:absolute;inset:-6px;border-radius:999px;padding:3px;pointer-events:none;background:conic-gradient(#fff calc(var(--j)*360deg),rgba(255,255,255,.2) 0);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+#bMan:active{transform:scale(.95)}
+@keyframes manPop{from{transform:scale(.6);opacity:0}}
+body.jury #bMan,body.spectateur #bMan,body.equipier #bMan{display:none!important}
 #bVmg.on{background:var(--accent,#E4570B);color:#fff}
 #zbTrace{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:var(--glass);box-shadow:inset 0 0 0 .5px var(--line);opacity:0;transition:opacity .15s;pointer-events:none}
 #zoneBarre.on #zbTrace{opacity:.55}
@@ -678,11 +684,12 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
     <label><span data-t="Marin av./arr.">Marin av./arr.</span> <span class="w"><input type="range" id="q_position" min="-1" max="1" step="0.1"><i class="id aide">▼</i></span><output></output></label>
     <div id="qEff" class="aide"></div>
   </div>
+  <button class="hud jeu" id="bMan" hidden title="Manœuvre (B)"></button>
   <div class="hud jeu" id="rt">
     <canvas class="v" id="penons" width="176" height="100"></canvas>
     <div id="colD">
     <button id="bVmg" title="VMG : meilleur angle automatique (V)"><svg class="i" viewBox="0 0 24 24"><path d="M12 20V4"/><path d="M6 10l6-6 6 6"/></svg><span>VMG</span></button>
-    <button id="bChoq" title="Choquer (flèche bas)"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg><span data-t="Choquer">Choquer</span></button>
+    <button id="bChoq" title="Freiner : la voile est choquée en grand (flèche bas)"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg><span data-t="Freiner">Freiner</span></button>
     <button id="bTack"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg><span id="bTackT" data-t="Virer">Virer</span></button>
     </div>
   </div>
@@ -1030,6 +1037,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="data/nouveautes.js"></script>
 <script src="data/polaire.js"></script>
 <script src="data/physique.js"></script>
+<script src="data/manoeuvres.js"></script>
 <script src="data/ia.js"></script>
 <script src="data/lieux.js"></script>
 <script src="data/palette.js"></script>
@@ -1045,6 +1053,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/vent.js"></script>
 <script src="js/son.js"></script>
 <script src="js/physique.js"></script>
+<script src="js/manoeuvres.js"></script>
 <script src="js/semirigide.js"></script>
 <script src="js/course.js"></script>
 <script src="js/regles.js"></script>

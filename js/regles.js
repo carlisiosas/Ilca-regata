@@ -15,12 +15,14 @@
   const ILCA = G.ILCA;
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
   const wrap180 = a => ((a + 180) % 360 + 360) % 360 - 180;
-  const LONG = 4.06, DEMI = LONG / 2, ZONE = 3 * LONG, RCOQUE = 0.62;
+  const LONG = 4.06, ZONE = 3 * LONG;
+  // taille réelle de chaque série (data/physique.js reglesSeries) : avant, tous les bateaux se touchaient comme des ILCA, et les grands se traversaient
+  const TAILLES = {}, taille = b => TAILLES[b.serie] || (TAILLES[b.serie] = (r => ({ L: r.longueur || LONG, r: r.demiLargeur || 0.62 }))(ILCA.regleSerie ? ILCA.regleSerie(b.serie) : {}));
 
   const amures = b => b.coteBome < 0 ? "tribord" : "babord";      // bôme à bâbord = vent sur tribord
   const avant = b => ({ x: Math.sin(b.cap), z: -Math.cos(b.cap) });
-  const proue = b => { const f = avant(b); return { x: b.x + f.x * DEMI, z: b.z + f.z * DEMI }; };
-  const poupe = b => { const f = avant(b); return { x: b.x - f.x * DEMI, z: b.z - f.z * DEMI }; };
+  const proue = b => { const f = avant(b); return { x: b.x + f.x * taille(b).L / 2, z: b.z + f.z * taille(b).L / 2 }; };
+  const poupe = b => { const f = avant(b); return { x: b.x - f.x * taille(b).L / 2, z: b.z - f.z * taille(b).L / 2 }; };
   // en train de virer : du passage bout au vent jusqu'au près sur l'autre bord
   const vire = b => b.tVirement != null && b.t - b.tVirement < 6 && Math.abs(b.TWA) < 38 && !b._vireFini;
 
@@ -52,37 +54,37 @@
     return routeLibreDerriere(a, b) ? { s: a, regle: "12" } : { s: b, regle: "12" };
   }
 
-  // Distance entre deux coques (segments étrave-tableau) moins leurs demi-largeurs
-  function distCoques(a, b) {
-    const pa = poupe(a), qa = proue(a), pb = poupe(b), qb = proue(b);
-    const segPt = (p, q, x) => {
-      const vx = q.x - p.x, vz = q.z - p.z, t = Math.max(0, Math.min(1, ((x.x - p.x) * vx + (x.z - p.z) * vz) / (vx * vx + vz * vz)));
-      return Math.hypot(p.x + vx * t - x.x, p.z + vz * t - x.z);
-    };
-    return Math.min(segPt(pa, qa, pb), segPt(pa, qa, qb), segPt(pb, qb, pa), segPt(pb, qb, qa)) - 2 * RCOQUE;
+  // Écart entre deux coques. Chaque coque = un segment (axe) arrondi de sa demi-largeur. Renvoie d (négatif = elles se touchent),
+  // le point de contact, et n : direction dans laquelle le bateau a doit s'écarter
+  function ecartCoques(a, b) {
+    const ra = taille(a).r, rb = taille(b).r, axe = (q, r) => { const f = avant(q), h = Math.max(0.05, taille(q).L / 2 - r * 0.6); return { f, h, ax: q.x - f.x * h, az: q.z - f.z * h, bx: q.x + f.x * h, bz: q.z + f.z * h }; }, A = axe(a, ra), B = axe(b, rb);
+    let m = 1e9, pa = null, pb = null; const voir = (x, z, S) => { const vx = S.bx - S.ax, vz = S.bz - S.az, t = Math.max(0, Math.min(1, ((x - S.ax) * vx + (z - S.az) * vz) / (vx * vx + vz * vz))); return { x: S.ax + vx * t, z: S.az + vz * t }; };
+    for (const [x, z] of [[A.ax, A.az], [A.bx, A.bz]]) { const q = voir(x, z, B), d = Math.hypot(x - q.x, z - q.z); if (d < m) { m = d; pa = { x, z }; pb = q; } } for (const [x, z] of [[B.ax, B.az], [B.bx, B.bz]]) { const q = voir(x, z, A), d = Math.hypot(x - q.x, z - q.z); if (d < m) { m = d; pb = { x, z }; pa = q; } }
+    const c = (x, z, S) => (S.bx - S.ax) * (z - S.az) - (S.bz - S.az) * (x - S.ax), croise = c(A.ax, A.az, B) * c(A.bx, A.bz, B) < 0 && c(B.ax, B.az, A) * c(B.bx, B.bz, A) < 0;
+    let nx = pa.x - pb.x, nz = pa.z - pb.z; if (croise) { nx = -nx; nz = -nz; } let l = Math.hypot(nx, nz); if (l < 1e-4) { nx = a.x - b.x; nz = a.z - b.z; l = Math.hypot(nx, nz) || 1; }   // axes croisés : on ressort par le bout le plus court
+    return { d: (croise ? -m : m) - ra - rb, x: (pa.x + pb.x) / 2, z: (pa.z + pb.z) / 2, nx: nx / l, nz: nz / l };
   }
+  const distCoques = (a, b) => ecartCoques(a, b).d;
 
-  // Contacts : on sépare les coques et on freine les deux bateaux
-  function contacts(B) {
+  // Contacts : un choc entre deux coques qui se rapprochent, une seule fois ; ensuite elles glissent l'une contre l'autre et se dégagent.
+  // fixe(b) : bateau calculé ailleurs (joueur ou bot du serveur) : c'est nous qui nous écartons entièrement
+  function contacts(B, fixe) {
     const out = [];
     for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
-      const a = B[i], b = B[j];
-      if (Math.abs(a.x - b.x) > 6 || Math.abs(a.z - b.z) > 6) continue;
-      const d = distCoques(a, b);
-      if (d < 0) {
-        let nx = a.x - b.x, nz = a.z - b.z; const n = Math.hypot(nx, nz) || 1; nx /= n; nz /= n;
-        const push = Math.min(0.5, -d / 2 + 0.02);
-        a.x += nx * push; a.z += nz * push; b.x -= nx * push; b.z -= nz * push;
-        const choc = Math.min(1, Math.abs(((a.vx || 0) - (b.vx || 0)) * nx + ((a.vz || 0) - (b.vz || 0)) * nz) / 2);
-        // contact « fun » : léger rebond (les étraves s'écartent) + ralentissement, pas de casse
-        // le gros du ralentissement une seule fois par choc : répété à chaque pas, deux bateaux collés restaient à l'arrêt (Charles 23/12)
-        const neuf = !(a.tContact != null && a.t - a.tContact < 0.8 && a.t >= a.tContact) || !(b.tContact != null && b.t - b.tContact < 0.8 && b.t >= b.tContact);
-        a.tContact = a.t; b.tContact = b.t;
-        const fr = neuf ? 0.8 - 0.15 * choc : 0.997; a.v *= fr; b.v *= fr;
-        const kick = neuf ? 0.25 + 0.35 * choc : 0.02, sa = Math.sign(Math.sin(a.cap) * nz + Math.cos(a.cap) * nx) || 1, sb = Math.sign(Math.sin(b.cap) * -nz + Math.cos(b.cap) * -nx) || 1;
-        a.omega = (a.omega || 0) + kick * sa * 0.5; b.omega = (b.omega || 0) + kick * sb * 0.5;
-        out.push({ a, b, choc });
+      const a = B[i], b = B[j], Ta = taille(a), Tb = taille(b), port = (Ta.L + Tb.L) / 2 + Ta.r + Tb.r;
+      if (Math.abs(a.x - b.x) > port || Math.abs(a.z - b.z) > port) continue;
+      const k = ecartCoques(a, b); if (k.d >= 0) continue; const fa = !!(fixe && fixe(a)), fb = !!(fixe && fixe(b)); if (fa && fb) continue;
+      const ma = fa ? 1e9 : Math.pow(Ta.L, 2.5), mb = fb ? 1e9 : Math.pow(Tb.L, 2.5), pa = mb / (ma + mb), pousse = Math.min(0.15 * Math.max(Ta.L, Tb.L), -k.d + 0.01);
+      a.x += k.nx * pousse * pa; a.z += k.nz * pousse * pa; b.x -= k.nx * pousse * (1 - pa); b.z -= k.nz * pousse * (1 - pa);
+      const vn = ((a.vx || 0) - (b.vx || 0)) * k.nx + ((a.vz || 0) - (b.vz || 0)) * k.nz, choc = Math.min(1, Math.max(0, -vn) / 2.5), t = Math.max(a.t || 0, b.t || 0);
+      const cle = b.id || j, C = a.contactsT || (a.contactsT = {}), q = C[cle] && t - C[cle].fin < 1.5 && t >= C[cle].debut ? C[cle] : (C[cle] = { debut: t, fin: t, neuf: true }), neuf = q.neuf; q.neuf = false; q.fin = t; a.tContact = a.t; b.tContact = b.t;
+      const J = vn < 0 ? -1.15 * vn / (1 / ma + 1 / mb) : 0;   // choc mou : presque pas de rebond
+      for (const [e, m, s] of [[a, ma, 1], [b, mb, -1]]) {
+        if (m > 1e8) continue; const f = avant(e), ax = k.nx * s, az = k.nz * s, face = ax * f.x + az * f.z, v0 = e.v; let v = v0 + (neuf ? 1 : 0.35) * J / m * face; if (v0 > 0) v = Math.max(v0 * (neuf ? 0.35 : 0.985), Math.min(v0 * 1.03, v)); e.v = v;
+        // l'étrave dévie du côté où elle glisse le plus facilement ; coincé plus d'une seconde, on se met franchement parallèle
+        const cote = Math.sign(f.x * az - f.z * ax) || 1, dur = t - q.debut; e.omega = (e.omega || 0) + (neuf ? 0.14 + 0.22 * choc : dur > 1 ? 0.03 : 0.008) * cote * (face < 0.2 ? 1 : 0.2) * Math.min(1, 5 / taille(e).L);
       }
+      out.push({ a, b, choc, neuf });
     }
     return out;
   }
@@ -189,5 +191,5 @@
     return null;
   }
 
-  ILCA.regles = { priorite, amures, engages, routeLibreDerriere, distCoques, contacts, devent, creerArbitre, majArbitre, juger, jury42, LONG, ZONE };
+  ILCA.regles = { priorite, amures, engages, routeLibreDerriere, distCoques, contacts, devent, creerArbitre, majArbitre, juger, jury42, LONG, ZONE, ecartCoques, taille };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -25,7 +25,7 @@
     if (lieuRendu !== cfg.lieu) { R.setLieu(lieu); lieuRendu = cfg.lieu; }
     const serie = cfg.serie || ST.profil.serie || "ILCA 6";
     R.setModele(serie);   // planche iQFoil ou ILCA pour le joueur
-    { const RS = ILCA.regleSerie(serie); if (RS.resume) setTimeout(() => { if (J && J.cfg === cfg) bandeau(T(RS.resume)); }, 3000); }   // règles propres à la série (annexe B, F)
+    { const RS = ILCA.regleSerie(serie); if (RS.resume) setTimeout(() => { if (J && J.cfg === cfg) bandeau(T(RS.resume), "info"); }, 3000); }   // règles propres à la série (annexe B, F)
     R.lieuCle = cfg.lieu;   // bouées selon le spot
     const heure = reel && reel.heure != null ? reel.heure : cfg.heure;
     const sansRegime = !lieu.regimes && !lieu.journees;
@@ -382,7 +382,7 @@
     el.addEventListener("pointerup", fin); el.addEventListener("pointercancel", fin); el.addEventListener("lostpointercapture", fin);
     return { place, get actif() { return id !== null; } };
   }
-  const cBarre = curseur($("helm"), v => { barreTouch = v; if (v != null && J) { J.auto = null; J.toursAuto = false; vmgOff(); } });
+  const cBarre = curseur($("helm"), v => { barreTouch = v; if (v != null && J) vmgOff(); });
 
   // Barre au pouce (Charles, jeu simple) : on pose le pouce n'importe où sur la moitié gauche et on glisse
   // à gauche / à droite ; on lâche = barre au centre. Marche aussi à la souris sur PC.
@@ -398,7 +398,7 @@
     el.addEventListener("pointerdown", e => {
       if (zoneB.id !== null) return;
       zoneB.id = e.pointerId; el.setPointerCapture(e.pointerId); zoneB.x0 = e.clientX; zoneB.actif = true; el.classList.add("on");
-      maj(e); if (J) { J.auto = null; J.toursAuto = false; vmgOff(); } e.preventDefault();
+      maj(e); vmgOff(); e.preventDefault();   // la manœuvre ou le 360° en cours continue : on peut barrer et appuyer sur Virer / Empanner en même temps (Charles 23/12)
     });
     el.addEventListener("pointermove", e => { if (e.pointerId === zoneB.id) maj(e); });
     const fin = e => { if (e.pointerId !== zoneB.id) return; zoneB.id = null; zoneB.actif = false; barreTouch = null; el.classList.remove("on"); };
@@ -445,9 +445,11 @@
       else if (J.auto) J.auto.appui = B.t;                                         // avant : on jugera au passage
       return;
     }
-    if (J.auto) return;
-    const twa = B.TWA;
-    J.auto = { cible: -twa, type: Math.abs(twa) < 90 ? "virement" : "empannage", t0: J.t };
+    if (J.auto || J.toursAuto) return;
+    if (B.tEmpannage != null && B.t - B.tEmpannage < 0.8) return;   // la bôme vient de passer : un appui en retard ne la renvoie pas
+    // l'amure se lit sur le côté de la bôme : en fausse panne, l'angle au vent a déjà changé de signe et l'ancien calcul ramenait au bord de départ
+    const twa = B.TWA, a = B.coteBome < 0 ? 1 : B.coteBome > 0 ? -1 : Math.sign(twa) || 1, type = Math.abs(twa) < 90 ? "virement" : "empannage";
+    J.auto = { cible: type === "virement" ? -twa : -a * Math.min(165, Math.max(100, Math.abs(twa))), type, t0: J.t, bome: B.coteBome };
     B.rollJuge = false;
     J.toursAuto = false;
   }
@@ -461,7 +463,8 @@
     if (!J || !J.C || !J.moi.P) return;
     const P = J.moi.P;
     if (J.incJoueur && !J.incJoueur.tours && J.incJoueur.fautif === "moi") { P.penalite += 1; P.cumCap = 0; J.incJoueur.tours = true; if (J.multi) ILCA.reseau.envoyer({ t: "tours" }); }
-    if (P.penalite > 0) { J.toursAuto = true; J.toursSens = null; J.auto = null; toast(T("360° de pénalité")); }
+    if (P.penalite > 0) { J.toursAuto = true; J.toursSens = Math.abs(P.cumCap) > 30 ? Math.sign(P.cumCap) * 0.9 : null; if (Math.abs(P.cumCap) <= 30) P.cumCap = 0;   // déjà commencé à la main : on finit dans le même sens
+      J.auto = null; toast(T("360° de pénalité")); }
   }
   function deposer(par, contre) {
     if (J.protets.some(p => p.par === par && p.contre === contre && !p.jugee)) return false;
@@ -1955,8 +1958,18 @@
     if (j.auto) {
       const err = S.wrap180(j.auto.cible - B.TWA), fort = vent.base().force >= (ILCA.physique.rollVentMax || 13.5);
       const kA = fort ? 0.06 : 0.045, am = B.omega * ILCA.sim.amortiLourd(B, kA);   // AC : il anticipe la fin du virage
-      cible = fort ? clamp(-err * 0.06 - am, -0.95, 0.95) : clamp(-err * 0.045 - am, -0.85, 0.85);   // dans la brise : manœuvre classique, plus rapide
-      if (Math.abs(err) < 4 || j.t - j.auto.t0 > 12) j.auto = null;
+      let auto = fort ? clamp(-err * 0.06 - am, -0.95, 0.95) : clamp(-err * 0.045 - am, -0.85, 0.85);   // dans la brise : manœuvre classique, plus rapide
+      // le pouce (ou les flèches) aide la manœuvre : même sens = le plus fort des deux ; en sens contraire on reprend la main,
+      // mais un empannage demandé reste demandé : la bôme passe dès que le bateau y est
+      const passe = B.coteBome !== j.auto.bome, main = Math.abs(cible) > 0.12; if (main) { if (passe) j.auto = null; else if (cible * auto > 0) auto = Math.abs(cible) > Math.abs(auto) ? cible : auto; else if (j.auto.type === "empannage") auto = cible; else if (Math.abs(cible) > 0.5 && j.t - j.auto.t0 > 0.4) { auto = cible; j.auto = null; } }
+      if (!main || j.auto) cible = auto;
+      if (j.auto && ((Math.abs(err) < 4 && passe) || j.t - j.auto.t0 > (main ? 6 : 12))) j.auto = null;
+    } else if (j.toursAuto) {
+      // 360° (Charles 21/12) : on garde le même sens de rotation jusqu'au bout (lofer + virer + abattre + empanner).
+      // Avant, le sens suivait le côté de la bôme : après l'empannage la barre s'inversait et on réempannait.
+      if (j.toursSens == null) j.toursSens = B.coteBome < 0 ? -0.9 : 0.9;
+      cible = j.toursSens;
+      if (!P || P.penalite === 0) { j.toursAuto = false; toast(T("Pénalité effectuée")); }
     } else if (j.vmg && !tactile) {
       const auPres = Math.abs(B.TWA) < 90, opt = angleVmg(j.serie || "ILCA 6", Math.max(3, B.TWS || 8), auPres);
       const sg = B.coteBome < 0 ? 1 : B.coteBome > 0 ? -1 : Math.sign(B.TWA || 1);   // côté de la bôme = amure (évite de changer de bord au vent arrière)
@@ -1965,12 +1978,6 @@
       // trop fort à grande vitesse (un bateau rapide tourne plus vite à barre égale) : gain ramené à la vitesse, vrai amortissement
       const kv = Math.min(1, 4 / Math.max(1, B.v)), kp = 0.05 * kv;
       cible = clamp(-err * kp - B.omega * (0.35 * kv + ILCA.sim.amortiLourd(B, kp)), -0.6, 0.6);
-    } else if (j.toursAuto) {
-      // 360° (Charles 21/12) : on garde le même sens de rotation jusqu'au bout (lofer + virer + abattre + empanner).
-      // Avant, le sens suivait le côté de la bôme : après l'empannage la barre s'inversait et on réempannait.
-      if (j.toursSens == null) j.toursSens = B.coteBome < 0 ? -0.9 : 0.9;
-      cible = j.toursSens;
-      if (!P || P.penalite === 0) { j.toursAuto = false; toast(T("Pénalité effectuée")); }
     }
     j.barreCible = cible;
     B.barre += (cible - B.barre) * Math.min(1, dt * 12);
@@ -2016,7 +2023,7 @@
         s.evts.length = 0;
         if (e.P) while (e.P.evts.length) { const ev = e.P.evts.shift(); if (ev.k === "touche" && Math.hypot(s.x - B.x, s.z - B.z) < 60) hailIn(e.numero + " : " + T("touche la bouée")); }
       }
-      for (const k of ILCA.regles.contacts(j.etats)) if (k.a === B || k.b === B) effetContact(k.choc);
+      for (const k of ILCA.regles.contacts(j.etats, j.multi ? s => s !== B : null)) if (k.neuf && (k.a === B || k.b === B)) effetContact(k.choc);
       if (C && !j.multi) { for (const inc of ILCA.regles.majArbitre(j.A, j.etats, C, vent.base().dir, j.t)) traiterIncident(inc); majJury(); }
       if (j.juryIA) pasJuryIA(dt);
     }
@@ -2113,12 +2120,12 @@
   function frame(now) {
     const dtR = Math.min(0.05, (now - last) / 1000); last = now;
     const j = J;
-    if (!j) { requestAnimationFrame(frame); return; }
+    if (!j || (ILCA.ecranPlein && ILCA.ecranPlein())) { requestAnimationFrame(frame); return; }   // écran plein (carte de la course au large) : la scène 3D cachée ne coûte rien
     if (ILCA.replay.actif()) { ILCA.replay.image(dtR); requestAnimationFrame(frame); return; }
     const B = j.moi.s, dt = dtR;
     if (!j.pause) {
       const kd = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
-      if (kd) { barreKey = clamp(barreKey + kd * 2.2 * dt, -1, 1); j.auto = null; j.toursAuto = false; vmgOff(); }
+      if (kd) { barreKey = clamp(barreKey + kd * 2.2 * dt, -1, 1); vmgOff(); }
       else barreKey -= Math.sign(barreKey) * Math.min(Math.abs(barreKey), 3 * dt);
       acc += dt * j.accel;
       let n = 0;

@@ -334,13 +334,22 @@ ILCA.modesFun = {
 //   et la règle 18 ne s'applique pas entre kites sur des bords opposés ;
 // - dériveurs et quillards : règle 31 (toucher une marque = un tour), règle 42 (pompage sous pavillon O seulement).
 // toucherBouee : "penalite" | "libre" | "auVent" ; zone : en longueurs de coque, ou zoneM en mètres ; resume : affiché au départ.
-ILCA.reglesSeries = {
-  defaut: { toucherBouee: "penalite", pompage: "regle42", longueur: 4.06, zone: 3, r18BordsOpposes: true, resume: "" },
-  "470": { longueur: 4.7 }, "Nacra 17": { longueur: 5.25 }, J70: { longueur: 6.9 }, J80: { longueur: 8 },
-  AC75: { longueur: 20.7, pompage: "libre", resume: "AC75 : vire et empanne en vol, 3 longueurs de zone = 60 m" },
-  F50: { longueur: 15, pompage: "libre", resume: "F50 : vire et empanne en vol, 3 longueurs de zone = 45 m" },
-  AC40: { longueur: 12.1, pompage: "libre", resume: "AC40 : vire et empanne en vol, 3 longueurs de zone = 36 m" },
-  iQFoil: { annexe: "B", toucherBouee: "libre", pompage: "libre", longueur: 2.5, resume: "Règles iQFoil (annexe B) : toucher une bouée est permis, pompage libre" },
-  "Formula Kite": { annexe: "F", toucherBouee: "auVent", pompage: "libre", longueur: 1.6, zoneM: 30, r18BordsOpposes: false, resume: "Règles Formula Kite (annexe F) : seule la bouée au vent ne se touche pas, pompage libre, zone de 30 m" }
+ILCA.reglesSeries = {   // demiLargeur (m) : demi-largeur du bateau pour les contacts, coques et échelles comprises
+  defaut: { demiLargeur: 0.62, toucherBouee: "penalite", pompage: "regle42", longueur: 4.06, zone: 3, r18BordsOpposes: true, resume: "" },
+  "470": { longueur: 4.7, demiLargeur: 0.8 }, "Nacra 17": { longueur: 5.25, demiLargeur: 1.3 }, J70: { longueur: 6.9, demiLargeur: 1.1 }, J80: { longueur: 8, demiLargeur: 1.2 },
+  AC75: { longueur: 20.7, demiLargeur: 2.4, pompage: "libre", resume: "AC75 : vire et empanne en vol, 3 longueurs de zone = 60 m" },
+  F50: { longueur: 15, demiLargeur: 4.2, pompage: "libre", resume: "F50 : vire et empanne en vol, 3 longueurs de zone = 45 m" },
+  AC40: { longueur: 12.1, demiLargeur: 1.6, pompage: "libre", resume: "AC40 : vire et empanne en vol, 3 longueurs de zone = 36 m" },
+  iQFoil: { annexe: "B", toucherBouee: "libre", pompage: "libre", longueur: 2.5, demiLargeur: 0.45, resume: "Règles iQFoil (annexe B) : toucher une bouée est permis, pompage libre" },
+  "Formula Kite": { annexe: "F", toucherBouee: "auVent", pompage: "libre", longueur: 1.6, demiLargeur: 0.35, zoneM: 30, r18BordsOpposes: false, resume: "Règles Formula Kite (annexe F) : seule la bouée au vent ne se touche pas, pompage libre, zone de 30 m" }
 };
 ILCA.regleSerie = serie => Object.assign({}, ILCA.reglesSeries.defaut, ILCA.reglesSeries[serie] || {});
+
+// ---------------------------------------------------------------- vue « À bord » (Charles 23/12 : cassée sur plusieurs bateaux) : les yeux du barreur
+// x : décalage vers le vent (m), y : hauteur, z : vers l'arrière ; serre : ramène la tête vers l'axe ; devant / bas : point regardé (m devant, m sous les yeux)
+ILCA.vueBord = {
+  defaut: { x: 0, y: 0.05, z: 0, devant: 4.5, bas: 0.55 }, "470": { x: 0, y: 0.05, z: 0, devant: 5, bas: 0.6 }, "Nacra 17": { x: 0, y: 0.1, z: 0, devant: 6, bas: 0.7 },
+  J70: { x: 0.1, y: 0.22, z: 0.1, devant: 8, bas: 0.9 }, J80: { x: 0.1, y: 0.22, z: 0.1, devant: 9, bas: 0.9 },
+  iQFoil: { x: 0, y: 0.05, z: 0.1, devant: 3.2, bas: 0.95 }, "Formula Kite": { x: 0, y: 0.05, z: 0.1, devant: 3.2, bas: 0.85 },
+  AC40: { x: 0.35, y: 0.55, z: 0.2, devant: 14, bas: 1.6 }, AC75: { x: 0.5, y: 0.75, z: 0.3, devant: 20, bas: 2.2 }, F50: { x: 0.4, y: 0.6, z: 0.3, devant: 13, bas: 1.7 }
+};

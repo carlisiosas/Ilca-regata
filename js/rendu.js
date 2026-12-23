@@ -4191,7 +4191,7 @@
     const Vv = VUES[opts.vue] || VUES[0], haut = Vv.top && Vv.top * ((opts.orbite && opts.orbite.zoom) || 1) > 300;
     R.water.visible = !haut;
     R.waterMats[1].uniforms.uHole.value.z = haut ? -1 : 99;
-    const near = haut ? 20 : 0.1;
+    const near = haut ? 20 : Vv.bord && !s.semi ? 0.3 : 0.1;   // à bord : ses propres bras ne bouchent pas la vue
     if (R.cam.near !== near) { R.cam.near = near; R.cam.updateProjectionMatrix(); }
     R.sky.position.set(s.x, 0, s.z);
     R.skyMat.uniforms.uT.value = t;
@@ -4238,6 +4238,7 @@
     for (const q of (R.semis || [])) if (q.M) q.M.torse.visible = true;
     const VB = s.semi && opts.visuelCible && opts.visuelCible.semi ? opts.visuelCible : B;   // bateau où l'on est (voilier ou semi-rigide du jury)
     VB.M.torse.visible = !V.bord;   // à bord : on ne voit pas sa propre tête
+    if (!VB.semi && VB.bordVu !== !!V.bord) { VB.bordVu = !!V.bord; for (const k of ["bras", "coude", "brasAv", "brasAr", "coudeAv", "coudeAr"]) for (const q of [].concat(VB.M[k] || [])) q.visible = !V.bord; }   // ni le haut de ses bras, collé à l'œil
     if (camYaw === null) camYaw = s.cap;
     let dy = s.cap - camYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
     camYaw += dy * Math.min(1, dt * 2.4);
@@ -4260,9 +4261,12 @@
         tl = VB.root.localToWorld(new T.Vector3(-Math.sin(ob.yaw) * 14, 1.5 + ob.pitch * 8, -Math.cos(ob.yaw) * 14));
         roll = -(s.th || 0) * 0.5;
       } else {
-        const head = new T.Vector3(0, 0.82, -0.1).applyEuler(B.M.torse.rotation).add(B.M.torse.position);
-        tp = B.root.localToWorld(head.clone());
-        tl = B.root.localToWorld(new T.Vector3(-0.9 * s.coteBome - Math.sin(ob.yaw) * 10, 0.55 + ob.pitch * 7, -Math.cos(ob.yaw) * 10));
+        // la tête se place dans le repère du corps (plate-forme qui vole comprise : avant, sur foils, la caméra restait dans l'eau),
+        // le regard dans celui du bateau, vers un point devant l'étrave : on voit le bateau, la route et un peu les voiles
+        const D0 = B.M.torse.parent, plan = B.pl || B.root, tete = D0.localToWorld(new T.Vector3(0, 0.82, -0.1).applyEuler(B.M.torse.rotation).multiplyScalar(B.M.torse.scale.x || 1).add(B.M.torse.position)), q = plan.worldToLocal(tete.clone());
+        const VB1 = (ILCA.vueBord || {})[s.serie] || (ILCA.vueBord || {}).defaut || { x: 0, y: 0, z: 0, devant: 9, bas: 0.35 }; q.x *= VB1.serre != null ? VB1.serre : 1; q.y += VB1.y || 0; q.z += VB1.z || 0; q.x += (VB1.x || 0) * -s.coteBome;
+        const vx = -q.x * 0.8 - 0.5 * s.coteBome, vz = -VB1.devant, cy = Math.cos(ob.yaw), sy = Math.sin(ob.yaw); tp = plan.localToWorld(q.clone());
+        tl = plan.localToWorld(new T.Vector3(q.x + vx * cy + vz * sy, q.y - VB1.bas + ob.pitch * 7, q.z + vz * cy - vx * sy));
         roll = -s.th * s.coteBome * 0.75;
       }
     } else {

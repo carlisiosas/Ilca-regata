@@ -449,6 +449,27 @@ details.plus[open] summary::after{transform:rotate(45deg)}
 .caCh{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.caSegm{display:flex;gap:5px}.caSegm i{font-style:normal;font-size:11.5px;padding:3px 9px;border-radius:10px;background:var(--fill);color:var(--ink2)}.caSegm .on{background:var(--acc);color:var(--acc-ink)}.caSegm .ok{background:var(--fill2);color:var(--ink)}
 .caPiste{margin-top:8px;border-radius:16px;padding:5px 9px;background:linear-gradient(180deg,#1d6f8d,#0f4660);color:#fff}.caPiste>div{display:flex;align-items:center;gap:8px;height:clamp(20px,6vh,30px)}.caPiste .moi{background:rgba(255,255,255,.12);border-radius:9px}.caPiste .ru{position:relative;flex:1;height:100%;margin-right:34px;border-bottom:1px dashed rgba(255,255,255,.18)}.caPiste .bt{position:absolute;left:0;bottom:0;width:31px;height:22px;filter:drop-shadow(0 0 1px #fff)}.caPiste svg{width:31px;height:22px}.caPiste .rg{width:16px;font-weight:700}.caPiste .caLogo{border-radius:6px}
 .caCom{min-height:104px;padding:9px 2px 0}.caOpt{display:flex;gap:8px;margin-top:8px}.caOpt button{flex:1;flex-direction:column;align-items:flex-start;gap:4px;background:var(--fill);border-radius:14px;padding:9px 11px;white-space:normal;text-align:left;line-height:1.2;min-height:62px}.ch{width:100%}.ch .sur{background:#2FA85A}.ch .ris{background:var(--bad)}.ch b{background:#E0A100}
+/* course au large (js/largejeu.js) */
+#bLarge{gap:7px}.lgBadge{font-size:12px;font-weight:700;background:var(--acc);color:var(--acc-ink);border-radius:10px;padding:4px 7px}
+#m_large{padding:0;display:block;background:var(--glass2);-webkit-backdrop-filter:none;backdrop-filter:none;overflow:hidden}#m_large button{-webkit-backdrop-filter:none;backdrop-filter:none}#m_large p{margin:7px 0}#m_large .small{font-size:12.5px;color:var(--ink2);line-height:1.35}#m_large .gros{font-size:17px;font-weight:600}.lgI{display:inline-flex}
+.lgTete{position:absolute;top:calc(10px + var(--st));left:calc(16px + var(--sl));right:calc(16px + var(--sr));display:flex;gap:12px;align-items:center;height:46px}.lgTete h1{font-size:21px;margin:0;line-height:1.15}.lgTete small{color:var(--ink2);font-size:12.5px}.lgTete .rond{background:var(--fill);box-shadow:none;flex:none}
+.lgCorps{position:absolute;top:calc(64px + var(--st));left:0;right:0;bottom:0;padding:0 calc(16px + var(--sr)) calc(18px + var(--sb)) calc(16px + var(--sl));overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}.lgCorps::-webkit-scrollbar,.lgPC::-webkit-scrollbar{display:none}.lgCorps>*{max-width:900px}
+.lgCorps h2,.lgPC h2{font-size:12px;font-weight:600;margin:14px 0 6px;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}.lgCorps .row{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:10px}.lgCorps h2+.row{margin-top:0}.lgCorps .sec{background:var(--fill);box-shadow:none}.lgCorps .lgCode{width:150px;min-height:48px;text-transform:uppercase}.lgCorps .lgCode::placeholder{text-transform:none}
+.lgG{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}#m_large .lgCarte{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;text-align:left;white-space:normal;background:var(--fill);border-radius:16px;padding:11px 13px;box-shadow:none;line-height:1.3;font-weight:500}.lgCarte b{font-size:15.5px}.lgCarte small{font-size:12.5px;color:var(--ink2)}.lgCarte .act{margin-top:auto;padding-top:5px;font-size:13.5px;font-weight:600;color:var(--acc)}#m_large .lgCarte.on{color:var(--ink)}#m_large .lgCarte.moi,#m_large .lgCarte.on{box-shadow:inset 0 0 0 2px var(--acc)}
+.lgCoul{display:flex;gap:10px;flex-wrap:wrap;padding:3px}#m_large .lgCoul button{width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;box-shadow:inset 0 0 0 .5px var(--line)}#m_large .lgCoul .on{box-shadow:0 0 0 2.5px var(--glass2),0 0 0 5px var(--ink)}
+.lgRec{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;font-size:13px}.lgRec div{display:flex;flex-direction:column;gap:2px}.lgRec .moi{color:var(--acc);font-weight:600}.lgCred{margin-top:16px!important}
+.lgZone{position:absolute;inset:0;touch-action:none}.lgZone canvas{position:absolute;inset:0;width:100%;height:100%}
+.lgHaut{position:absolute;top:calc(10px + var(--st));left:calc(12px + var(--sl));right:calc(290px + var(--sr));display:flex;gap:8px;align-items:flex-start;pointer-events:none}.lgHaut>*{pointer-events:auto}#m_large .lgHaut .rond,#m_large .lgOut .petit{background:var(--glass2);flex:none}
+.lgInfo{display:flex;gap:4px 14px;flex-wrap:wrap;border-radius:16px;padding:6px 13px;background:var(--glass2)}.lgInfo div{display:flex;flex-direction:column;line-height:1.2}.lgInfo small{font-size:10.5px;color:var(--ink2)}.lgInfo b{font-size:14.5px;white-space:nowrap}.lgInfo .al b{color:var(--bad)}
+.lgOut{position:absolute;left:calc(12px + var(--sl));bottom:calc(66px + var(--sb));display:flex;flex-direction:column;gap:7px}
+.lgTemps{position:absolute;left:calc(12px + var(--sl));right:calc(290px + var(--sr));bottom:calc(10px + var(--sb));height:46px;border-radius:23px;display:flex;align-items:center;gap:10px;padding:0 14px 0 5px;background:var(--glass2)}#m_large .lgTemps .petit{background:var(--fill);box-shadow:none;flex:none}.lgTemps input{flex:1}.lgTemps .lab{font-size:13px;font-weight:600;width:112px;text-align:right;white-space:nowrap}
+.lgPan{position:absolute;right:calc(10px + var(--sr));top:calc(10px + var(--st));bottom:calc(10px + var(--sb));width:270px;border-radius:20px;padding:9px;display:flex;flex-direction:column;background:var(--glass2)}.lgPC{flex:1;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-top:8px}#m_large .seg button{padding:0 6px;background:transparent}#m_large .seg button.on{background:var(--knob)}.lgPied{display:flex;gap:7px}.lgPied:not(:empty){padding-top:8px}#m_large .lgPied button{flex:1;min-height:42px;font-size:15px;padding:0 8px;background:var(--fill);box-shadow:none}#m_large .lgPied .go{background:var(--acc)}
+.lgB{display:flex;flex-wrap:wrap;gap:6px}#m_large .lgB button{flex:1 1 45%;background:var(--fill);box-shadow:none;font-size:13px;min-height:38px;padding:0 6px;border-radius:12px}#m_large .lgB .on{background:var(--ink);color:var(--glass2)}
+.lgCap{display:grid;grid-template-columns:1fr 1fr 1.5fr 1fr 1fr;gap:5px;align-items:center;margin:9px 0}#m_large .lgCap button{background:var(--fill);box-shadow:none;padding:0;min-height:44px;border-radius:12px}.lgCap b{font-size:25px;text-align:center}.lgAl{color:var(--bad);font-size:13.5px;font-weight:600}.lgEta{font-size:13.5px;font-weight:600}
+.lgInv{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;background:var(--fill);border-radius:12px;padding:4px 4px 4px 12px}.lgInv b{letter-spacing:.14em}.lgInv .p{letter-spacing:0;font-size:13.5px}#m_large .lgInv button{background:var(--fill2);box-shadow:none;font-size:13px;min-height:34px;border-radius:9px}
+#m_large .lgL{display:flex;align-items:center;gap:9px;width:100%;text-align:left;justify-content:flex-start;white-space:normal;background:var(--fill);border-radius:12px;padding:6px 10px;margin-bottom:5px;min-height:44px;box-shadow:none;line-height:1.25;font-weight:500}.lgL .tx{flex:1;display:flex;flex-direction:column;gap:1px}.lgL b{font-size:14px;font-weight:600}.lgL small{font-size:12px;color:var(--ink2)}#m_large .lgL.moi,#m_large .lgL.on{box-shadow:inset 0 0 0 2px var(--acc);color:var(--ink)}.lgL .rg{width:18px;font-weight:600;color:var(--ink2)}.lgL .pas{width:12px;height:12px;border-radius:50%;flex:none}.lgL .pc{font-weight:700;font-size:14px}.lgL .pc.m{color:var(--caOk,#2FA85A)}#m_large .lgL .petit{background:var(--fill2);box-shadow:none}
+.lgBulle{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;border-radius:12px;padding:6px 11px;font-size:12.5px;background:var(--glass2);pointer-events:none;line-height:1.25;white-space:nowrap}.lgBulle b{font-size:14px}
+@media (min-width:1100px) and (min-height:620px){.lgPan{width:320px}.lgHaut,.lgTemps{right:calc(344px + var(--sr))}}
 /* carrière, la suite (js/carriereplusjeu.js) */
 .caJ.sans{grid-template-columns:1fr auto;margin-top:4px;width:100%}.caJ.large{grid-template-columns:28px 1fr auto}.caJ .bas{background:var(--bad)}.caJ .moy{background:#E0A100}.caJ .bon{background:#2FA85A}
 .caMis{display:flex;align-items:center;gap:12px;background:var(--fill);border-radius:16px;padding:10px 13px;margin-top:7px}.caMis .tx{flex:1;min-width:0}.caMis b{font-size:14.5px;font-weight:600}.caMis small{font-size:12px;color:var(--ink2)}.caMis.ok{box-shadow:inset 0 0 0 2px var(--acc)}.caMis .caJ b{background:var(--acc)}
@@ -719,6 +740,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 
 <div class="ov" id="cap" hidden><div class="card"><h1 data-t="Chavirage">Chavirage</h1><p data-t="Le bateau est couché sur l'eau.">Le bateau est couché sur l'eau.</p><div class="row" style="justify-content:center"><button class="go" id="bRight" data-t="Redresser">Redresser</button></div></div></div>
 
+<div class="ov" id="m_large" hidden></div>
 <div class="ov" id="m_accueil" hidden>
   <button id="accLieu" aria-label="Choisir le plan d'eau"><svg class="i" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span id="accLieuT">Garda</span><svg class="i ch" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
   <div id="accHaut">
@@ -737,6 +759,7 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
       <button id="bReprendre" class="go" data-t="Reprendre" hidden>Reprendre</button>
       <button class="go" id="bRegater" data-t="Compétition">Compétition</button>
       <button class="sec" id="bCarriere" data-t="Carrière F50">Carrière F50</button>
+      <button class="sec" id="bLarge"><span data-t="Course au large">Course au large</span></button>
       <button class="sec" id="bEntr" data-t="Entraînement">Entraînement</button>
       <button class="sec" id="bModes" data-t="Multijoueur">Multijoueur</button>
       <i class="saut"></i>
@@ -1037,11 +1060,15 @@ body.jury #rNext,body.jury #rt,body.jury #bl,body.jury #acts,body.jury #bQuick,b
 <script src="js/carte.js"></script>
 <script src="js/jeu.js"></script>
 <script src="js/ui.js"></script>
+<script src="data/large.js"></script>
+<script src="data/cotes.js"></script>
+<script src="js/large.js"></script>
 <script src="js/carriere.js"></script>
 <script src="js/carriereplus.js"></script>
 <script src="js/carriereplusjeu.js"></script>
 <script src="js/carrierejeu.js"></script>
 <script src="js/ecuriesjeu.js"></script>
+<script src="js/largejeu.js"></script>
 <script src="js/garage.js"></script>
 <script src="js/notifs.js"></script>
 <script src="js/idees.js"></script>

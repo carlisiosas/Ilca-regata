@@ -6,7 +6,7 @@
   const ILCA = window.ILCA, ST = ILCA.stock, Pt = ILCA.partie, S = ILCA.sim;
   const $ = id => document.getElementById(id);
   const T = s => ILCA.t(s), TR = s => ILCA.tr(s);
-  const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code", "m_bienv", "m_carriere"];
+  const MENUS = ["m_accueil", "m_modes", "m_prep", "m_profil", "m_options", "m_aide", "m_pause", "m_res", "m_champ", "m_salon", "m_code", "m_bienv", "m_carriere", "m_large"];
   const TITRES = { multi: "Salon privé", regate: "Compétition", chat: "Chat et souris", survie: "Survie", champ: "Championnat", chrono: "Entraînement", libre: "Navigation libre", "entr-depart": "Entraînement : départs", "entr-virement": "Entraînement : virements", "entr-bouee": "Entraînement : bouées" };
   let menuPrec = "m_accueil", modePrep = "regate", cfgCourant = null;
   const C = ST.course;

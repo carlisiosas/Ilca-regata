@@ -13,9 +13,9 @@ const path = require("path"), http = require("http"), fs = require("fs"), crypto
 const { WebSocketServer } = require("ws");
 
 const RACINE = path.join(__dirname, "..");
-const MODULES = ["data/nouveautes.js", "data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js", "data/carriere.js", "data/carriereplus.js"]
+const MODULES = ["data/nouveautes.js", "data/palette.js", "data/polaire.js", "data/physique.js", "data/ia.js", "data/lieux.js", "data/semirigide.js", "data/carriere.js", "data/carriereplus.js", "data/large.js", "data/cotes.js"]
   .concat(fs.readdirSync(path.join(RACINE, "data")).filter(f => f.startsWith("relief-")).map(f => "data/" + f))
-  .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/semirigide.js", "js/carriere.js", "js/carriereplus.js"]);
+  .concat(["js/vent.js", "js/physique.js", "js/course.js", "js/regles.js", "js/ia.js", "js/moteur.js", "js/semirigide.js", "js/carriere.js", "js/carriereplus.js", "js/large.js"]);
 for (const f of MODULES) require(path.join(RACINE, f));
 const ILCA = globalThis.ILCA, S = ILCA.sim;
 
@@ -707,11 +707,15 @@ const SERIES_OK = ["ILCA 4", "ILCA 6", "ILCA 7", "iQFoil", "Formula Kite", "470"
 // idées des joueurs, présence et compte admin (serveur/admin.js)
 const ADMIN = require("./admin.js")({ version: ILCA.version, dossier: DOSSIER_DONNEES, log, hashCode, codeOk, bloque, rate, nomPropre, series: SERIES_OK, salons, comptes: () => comptes, classement: () => CL });
 // écuries F50 des joueurs les unes contre les autres (serveur/ecuries.js)
+const LARGE = require("./large.js")({ log, dossier: DOSSIER_DONNEES, nomPropre, compte: (nom, code) => {   // course au large : renvoie l'identifiant du compte, ou null
+  const min = nomPropre(nom).toLowerCase(), c = comptes[min]; if (bloque(min)) return null; if (!c || c.h !== hashCode(min, code)) { rate(min); return null; }
+  if (!c.id) { c.id = crypto.randomBytes(8).toString("hex"); sauverComptes(); } return c.id; } });
 const ECURIES = require("./ecuries.js")({ envoyer, log, codeLibre: pris => { let c; do c = code4(); while (pris(c)); return c; } });
 const serveurHttp = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || "/").split("?")[0]);
   if (ADMIN.routes[p]) { ADMIN.routes[p](req, res, req.url || "/"); return; }
   if (p === "/compte") { routeCompte(req, res); return; }
+  if (p === "/large") { LARGE.route(req, res); return; }   // course au large de plusieurs jours
   if (p === "/classement") { routeClassement(req, res, req.url || "/"); return; }
   if (p === "/etat") { res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Access-Control-Allow-Origin": "*" }); res.end("Régate ILCA : serveur multijoueur en marche. Salons : " + salons.size + "\n"); return; }
   if (p === "/deezer") { chercherDeezer(req, res); return; }   // sono du jury : recherche de titres (extraits officiels de 30 s)

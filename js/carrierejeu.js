@@ -52,8 +52,9 @@
     R.setProfil(visuel(o));
   }
   // ---------------------------------------------------------------- cadre
-  function ouvrir() { ILCA.ui.montrer("m_carriere"); onglet = "bureau"; sous = null; if (!K) { creation(); return; } monterDecor(); vue(); }
-  async function quitter() { arreterCourse(); ILCA.ecuriesJeu.sortir(); sauver(); decor = null; $("charg").hidden = false; await new Promise(r => setTimeout(r, 30)); await ILCA.ui.quitter(); ILCA.equipeJeu.ouvrir(); }
+  let retourEquipe = false;   // ouverte depuis l'accueil (bouton Carrière F50) ou depuis l'Équipe technique : on revient d'où l'on vient
+  function ouvrir(equipe) { retourEquipe = equipe === true; ILCA.ui.montrer("m_carriere"); onglet = "bureau"; sous = null; if (!K) { creation(); return; } monterDecor(); vue(); }
+  async function quitter() { arreterCourse(); ILCA.ecuriesJeu.sortir(); sauver(); decor = null; $("charg").hidden = false; await new Promise(r => setTimeout(r, 30)); await ILCA.ui.quitter(); if (retourEquipe) ILCA.equipeJeu.ouvrir(); }
   function page(titre, o) {   // vide le panneau ; renvoie le corps
     const c = $("caCorps"), haut = o && o.garder ? c.scrollTop : 0; c.innerHTML = ""; $("m_carriere").dataset.vue = (o && o.vue) || onglet; if (titre) { const h = el(c, "h1", "", titre); if (o && o.retour) { const b = btn(null, "caRet", "", o.retour); svg(b, '<path d="M15 6l-6 6 6 6"/>'); b.setAttribute("aria-label", L2("Retour", "Back")); h.prepend(b); } } requestAnimationFrame(() => { c.scrollTop = haut; }); return c;
   }
@@ -247,5 +248,6 @@
     const Q = F.contrats.map(id => A.de(K, id)).filter(P => P && P.c <= 0); if (Q.length) { el(c, "h2", "", L2("Contrats terminés : qui restera ?", "Contracts ending: who stays?")); const h = el(c, "div", "caGens"); for (const P of Q) cartePers(h, P, () => faire(A.prolonger(K, P.id), P.pre + " " + P.nom + L2(" prolonge", " extends")), L2("Prolonger ", "Extend ") + euro(A.nouveauSalaire(P)), ""); el(c, "p", "small", L2("Ceux que tu ne prolonges pas partent. Il faut six équipiers pour courir.", "Anyone not extended leaves. You need six sailors to race.")); }
     btn(el(c, "div", "row"), "go", L2("Saison ", "Season ") + (K.saison + 1), async () => { A.nouvelleSaison(K); onglet = "bureau"; sauver(); vue(true); await monterDecor(); }); trophees();
   }
+  $("bCarriere").onclick = () => ouvrir();
   ILCA.carriereJeu = { sauver, outils: { el, btn, svg, IC, L2, nom, euro, rangTxt, lieu, page, cadre, clamp, COURT, BATEAU }, ouvrir, finDirect, resume: () => K ? { nom: K.nom, saison: K.saison, gp: K.gp + 1, rang: A.classer(K.pts).indexOf("moi") + 1 } : null, get K() { return K; }, set K(x) { K = x; sauver(); }, vue, onglet(k) { onglet = k; sous = null; vue(true); } };
 })();
